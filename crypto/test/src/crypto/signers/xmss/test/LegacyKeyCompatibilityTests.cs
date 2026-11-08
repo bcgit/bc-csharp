@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 
 using NUnit.Framework;
@@ -7,6 +8,8 @@ using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Utilities;
+using Org.BouncyCastle.Pkcs;
+using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.IO;
 using Org.BouncyCastle.Utilities.Test;
@@ -22,7 +25,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
     /// bc-java's <c>LegacyKeyCompatibilityTests</c>, XMSS and XMSS^MT. Of the releases there, only 1.87 writes the
     /// binary state encoding (version 1); 1.84 and 1.85 keep the state as a Java serialized object, which this port
     /// does not read, so their stored keys are checked through their signatures and their seeds. The key files are
-    /// PKCS#8 and X.509, which the key factories read once they arrive; here the raw key is taken out of them by hand.
+    /// PKCS#8 and X.509: <see cref="TestKeysThroughFactories"/> reads them with the key factories, and the rest take
+    /// the raw key out of them by hand.
     /// 1.85 and 1.87 write it as the parameter set's four byte identifier ahead of the key; 1.84 writes the older
     /// <c>PQCObjectIdentifiers</c> form, an ASN.1 SEQUENCE, and has no n = 24 sets.
     /// </remarks>
@@ -110,6 +114,68 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             CheckRebuiltKey(release, set);
         }
+
+        /// <summary>
+        /// The key files through the key factories: every public key reads, and its signatures verify as
+        /// <see cref="CheckSignatures"/> has them do; a 1.87 private key reads as the legacy key it is and signs at
+        /// index 2 as 1.87 did, and goes on being one when written out and read again; a 1.84 or 1.85 private key,
+        /// whose state is a Java serialized object, is refused.
+        /// </summary>
+        [Test]
+        public void TestKeysThroughFactories()
+        {
+            foreach (string release in Releases)
+            {
+                foreach (string set in N32Sets)
+                {
+                    CheckFactories(release, set, false);
+                }
+            }
+            foreach (string release in N24Releases)
+            {
+                foreach (string set in N24Sets)
+                {
+                    CheckFactories(release, set, true);
+                }
+            }
+        }
+
+        private static void CheckFactories(string release, string set, bool n24)
+        {
+            string label = release + "/" + set;
+
+            AsymmetricKeyParameter pub = PublicKeyFactory.CreateKey(Read(release, set, "pub.der"));
+            Assert.AreEqual(IsMT(set), pub is XmssMTPublicKeyParameters, label + ": public key family");
+            for (int i = 0; i != 3; i++)
+            {
+                Assert.AreEqual(!n24, Verify(pub, Read(release, set, "sig" + i + ".bin")),
+                    label + ": sig" + i + " by default");
+            }
+
+            byte[] privDer = Read(release, set, "priv.der");
+            if (Array.IndexOf(BinaryStateReleases, release) < 0)
+            {
+                ArgumentException e = Assert.Throws<ArgumentException>(() => PrivateKeyFactory.CreateKey(privDer),
+                    label);
+                StringAssert.Contains("unrecognized BDS state encoding", e.Message, label);
+                return;
+            }
+
+            AsymmetricKeyParameter priv = PrivateKeyFactory.CreateKey(privDer);
+            Assert.AreEqual(IsMT(set), priv is XmssMTPrivateKeyParameters, label + ": private key family");
+            Assert.IsTrue(IsLegacy(priv), label + ": legacy from the factory");
+
+            AsymmetricKeyParameter reread = PrivateKeyFactory.CreateKey(
+                PrivateKeyInfoFactory.CreatePrivateKeyInfo(priv).GetEncoded());
+            Assert.IsTrue(IsLegacy(reread), label + ": legacy after storing");
+
+            Assert.IsTrue(Arrays.AreEqual(Read(release, set, "sig2.bin"), Sign(priv)),
+                label + ": signature from the factory's key");
+        }
+
+        private static bool IsLegacy(AsymmetricKeyParameter priv) => (priv is XmssMTPrivateKeyParameters mt)
+            ? mt.Parameters.HasLegacyKeyDerivation
+            : ((XmssPrivateKeyParameters)priv).Parameters.HasLegacyKeyDerivation;
 
         /// <summary>
         /// n = 32 signatures verify as they always did; n = 24 ones only under a public key carrying the legacy
