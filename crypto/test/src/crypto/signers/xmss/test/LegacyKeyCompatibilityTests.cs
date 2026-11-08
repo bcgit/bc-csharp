@@ -19,7 +19,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
     /// toByte(x, 24) prefix. A key they stored has to go on signing the way it did: its public key was computed so.
     /// </summary>
     /// <remarks>
-    /// The XMSS half of bc-java's <c>LegacyKeyCompatibilityTests</c>. Of the releases there, only 1.87 writes the
+    /// bc-java's <c>LegacyKeyCompatibilityTests</c>, XMSS and XMSS^MT. Of the releases there, only 1.87 writes the
     /// binary state encoding (version 1); 1.84 and 1.85 keep the state as a Java serialized object, which this port
     /// does not read, so their stored keys are checked through their signatures and their seeds. The key files are
     /// PKCS#8 and X.509, which the key factories read once they arrive; here the raw key is taken out of them by hand.
@@ -40,8 +40,9 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         private const string Asn1KeyRelease = "1.84";
         /// <summary>The releases whose stored state this port reads.</summary>
         private static readonly string[] BinaryStateReleases = { "1.87" };
-        private static readonly string[] N32Sets = { "XMSS-SHA2_10_256" };
-        private static readonly string[] N24Sets = { "XMSS-SHA2_10_192", "XMSS-SHAKE256_10_192" };
+        private static readonly string[] N32Sets = { "XMSS-SHA2_10_256", "XMSSMT-SHA2_20-2_256" };
+        private static readonly string[] N24Sets =
+            { "XMSS-SHA2_10_192", "XMSS-SHAKE256_10_192", "XMSSMT-SHA2_20-2_192" };
 
         [Test]
         public void TestN32Keys()
@@ -101,7 +102,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
 
         /// <summary>
         /// The same keys rebuilt from their seeds and root alone, with no stored state to say what they are: the root
-        /// tells them apart, and they sign as the releases that wrote them did. Each builds two height 10 trees.
+        /// tells them apart, and they sign as the releases that wrote them did. Each builds two or more height 10
+        /// trees: an XMSS^MT key the top layer's twice to read the root, and both layers' to sign at index 2.
         /// </summary>
         [TestCaseSource(nameof(RebuiltKeys))]
         public void TestKeysRebuiltFromSeeds(string release, string set)
@@ -117,9 +119,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             string label = release + "/" + set;
 
-            XmssParameters parameters = XmssParameters.LookupByOid(ReadOid(release, set));
-            XmssPublicKeyParameters pub = ReadPublicKey(release, set, parameters);
-            XmssPublicKeyParameters legacyPub = ReadPublicKey(release, set, parameters.WithLegacy(true));
+            AsymmetricKeyParameter pub = ReadPublicKey(release, set, false);
+            AsymmetricKeyParameter legacyPub = ReadPublicKey(release, set, true);
             for (int i = 0; i != 3; i++)
             {
                 byte[] sig = Read(release, set, "sig" + i + ".bin");
@@ -137,34 +138,71 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             string label = release + "/" + set;
 
             byte[] body = ReadPrivateKeyBody(release, set);
-            XmssPrivateKeyParameters priv = new XmssPrivateKeyParameters.Builder(
-                    XmssParameters.LookupByOid((int)Pack.BE_To_UInt32(body, 0)))
-                .WithPrivateKey(Arrays.CopyOfRange(body, 4, body.Length)).Build();
+            int oid = (int)Pack.BE_To_UInt32(body, 0);
+            byte[] key = Arrays.CopyOfRange(body, 4, body.Length);
 
-            Assert.AreEqual(2, priv.Index, label + ": index");
-            Assert.IsTrue(priv.Parameters.HasLegacyKeyDerivation, label + ": legacy derivation");
-            Assert.AreEqual(n24, priv.Parameters.HasLegacyHashPrefix, label + ": legacy prefix");
+            AsymmetricKeyParameter priv;
+            long index;
+            bool legacyDerivation, legacyPrefix;
+            byte[] reencoded;
+            if (IsMT(set))
+            {
+                XmssMTPrivateKeyParameters mtKey = new XmssMTPrivateKeyParameters.Builder(
+                    XmssMTParameters.LookupByOid(oid)).WithPrivateKey(key).Build();
+                priv = mtKey;
+                index = mtKey.Index;
+                legacyDerivation = mtKey.Parameters.HasLegacyKeyDerivation;
+                legacyPrefix = mtKey.Parameters.HasLegacyHashPrefix;
+                reencoded = mtKey.GetEncoded();
+            }
+            else
+            {
+                XmssPrivateKeyParameters xmssKey = new XmssPrivateKeyParameters.Builder(
+                    XmssParameters.LookupByOid(oid)).WithPrivateKey(key).Build();
+                priv = xmssKey;
+                index = xmssKey.Index;
+                legacyDerivation = xmssKey.Parameters.HasLegacyKeyDerivation;
+                legacyPrefix = xmssKey.Parameters.HasLegacyHashPrefix;
+                reencoded = xmssKey.GetEncoded();
+            }
+
+            Assert.AreEqual(2, index, label + ": index");
+            Assert.IsTrue(legacyDerivation, label + ": legacy derivation");
+            Assert.AreEqual(n24, legacyPrefix, label + ": legacy prefix");
+
+            // the key carries its legacy parameter set through storage, read back under the parameter set as
+            // registered: its state, not the parameter set asked for, says what it is
+            if (IsMT(set))
+            {
+                XmssMTPrivateKeyParameters reread = new XmssMTPrivateKeyParameters.Builder(
+                    XmssMTParameters.LookupByOid(oid)).WithPrivateKey(reencoded).Build();
+                Assert.IsTrue(reread.Parameters.HasLegacyKeyDerivation, label + ": legacy after storing");
+            }
+            else
+            {
+                XmssPrivateKeyParameters reread = new XmssPrivateKeyParameters.Builder(
+                    XmssParameters.LookupByOid(oid)).WithPrivateKey(reencoded).Build();
+                Assert.IsTrue(reread.Parameters.HasLegacyKeyDerivation, label + ": legacy after storing");
+            }
+
             Assert.IsTrue(Arrays.AreEqual(Read(release, set, "sig2.bin"), Sign(priv)),
                 label + ": signature from stored key");
-
-            // the key carries its legacy parameter set through storage
-            XmssPrivateKeyParameters reread = new XmssPrivateKeyParameters.Builder(priv.Parameters)
-                .WithPrivateKey(priv.GetEncoded()).Build();
-            Assert.IsTrue(reread.Parameters.HasLegacyKeyDerivation, label + ": legacy after storing");
         }
 
         /// <summary>
-        /// The key's seeds and root, read out of the raw key - index(4) || SK_SEED(n) || SK_PRF(n) || SEED(n) ||
-        /// root(n), or the same fields of 1.84's SEQUENCE - so that a key whose stored state this port does not read
-        /// can still be rebuilt.
+        /// The key's seeds and root, read out of the raw key - index || SK_SEED(n) || SK_PRF(n) || SEED(n) || root(n),
+        /// the index 4 bytes for XMSS and ceil(h / 8) for XMSS^MT, or the same fields of 1.84's SEQUENCE - so that a
+        /// key whose stored state this port does not read can still be rebuilt.
         /// </summary>
         private static void CheckRebuiltKey(string release, string set)
         {
             string label = release + "/" + set;
 
-            XmssParameters parameters = XmssParameters.LookupByOid(ReadOid(release, set));
-            int n = parameters.TreeDigestSize;
-            int index;
+            int oid = ReadOid(release, set);
+            bool mt = IsMT(set);
+            int n = mt ? XmssMTParameters.LookupByOid(oid).TreeDigestSize : XmssParameters.LookupByOid(oid).TreeDigestSize;
+            int indexSize = mt ? (XmssMTParameters.LookupByOid(oid).Height + 7) / 8 : 4;
+            long index;
             byte[] secretKeySeed, secretKeyPrf, publicSeed, root;
             if (release == Asn1KeyRelease)
             {
@@ -172,7 +210,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
                 Asn1Sequence key = Asn1Sequence.GetInstance(ReadPrivateKeyBody(release, set));
                 Assert.AreEqual(0, DerInteger.GetInstance(key[0]).IntValueExact, label + ": version");
                 Asn1Sequence fields = Asn1Sequence.GetInstance(key[1]);
-                index = DerInteger.GetInstance(fields[0]).IntValueExact;
+                index = DerInteger.GetInstance(fields[0]).LongValueExact;
                 secretKeySeed = Asn1OctetString.GetInstance(fields[1]).GetOctets();
                 secretKeyPrf = Asn1OctetString.GetInstance(fields[2]).GetOctets();
                 publicSeed = Asn1OctetString.GetInstance(fields[3]).GetOctets();
@@ -181,10 +219,13 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             else
             {
                 byte[] body = ReadPrivateKeyBody(release, set);
-                Assert.AreEqual(parameters.ParameterSetOid, (int)Pack.BE_To_UInt32(body, 0), label + ": identifier");
+                Assert.AreEqual(oid, (int)Pack.BE_To_UInt32(body, 0), label + ": identifier");
                 int off = 4;
-                index = (int)Pack.BE_To_UInt32(body, off);
-                off += 4;
+                index = 0;
+                for (int i = 0; i != indexSize; i++)
+                {
+                    index = (index << 8) | body[off++];
+                }
                 secretKeySeed = Arrays.CopyOfRange(body, off, off + n);
                 off += n;
                 secretKeyPrf = Arrays.CopyOfRange(body, off, off + n);
@@ -195,13 +236,31 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             }
             Assert.AreEqual(2, index, label + ": index");
 
-            XmssPrivateKeyParameters rebuilt = new XmssPrivateKeyParameters.Builder(parameters)
-                .WithIndex(index).WithSecretKeySeed(secretKeySeed).WithSecretKeyPrf(secretKeyPrf)
-                .WithPublicSeed(publicSeed).WithRoot(root).Build();
-            Assert.IsTrue(rebuilt.Parameters.HasLegacyKeyDerivation, label + ": rebuilt legacy");
+            AsymmetricKeyParameter rebuilt;
+            bool legacy;
+            if (mt)
+            {
+                XmssMTPrivateKeyParameters mtKey = new XmssMTPrivateKeyParameters.Builder(
+                        XmssMTParameters.LookupByOid(oid))
+                    .WithIndex(index).WithSecretKeySeed(secretKeySeed).WithSecretKeyPrf(secretKeyPrf)
+                    .WithPublicSeed(publicSeed).WithRoot(root).Build();
+                rebuilt = mtKey;
+                legacy = mtKey.Parameters.HasLegacyKeyDerivation;
+            }
+            else
+            {
+                XmssPrivateKeyParameters xmssKey = new XmssPrivateKeyParameters.Builder(XmssParameters.LookupByOid(oid))
+                    .WithIndex((int)index).WithSecretKeySeed(secretKeySeed).WithSecretKeyPrf(secretKeyPrf)
+                    .WithPublicSeed(publicSeed).WithRoot(root).Build();
+                rebuilt = xmssKey;
+                legacy = xmssKey.Parameters.HasLegacyKeyDerivation;
+            }
+            Assert.IsTrue(legacy, label + ": rebuilt legacy");
             Assert.IsTrue(Arrays.AreEqual(Read(release, set, "sig2.bin"), Sign(rebuilt)),
                 label + ": signature from seeds");
         }
+
+        private static bool IsMT(string set) => set.StartsWith("XMSSMT-");
 
         /// <summary>
         /// The body of the PKCS#8 encoding: an OCTET STRING holding the parameter set's identifier and then the key as
@@ -230,25 +289,53 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             return release == Asn1KeyRelease ? Asn1OctetString.GetInstance(body).GetOctets() : body;
         }
 
-        private static XmssPublicKeyParameters ReadPublicKey(string release, string set, XmssParameters parameters)
+        /// <summary>
+        /// The public key under its registered parameter set, or that set as a key of the release that wrote it
+        /// carries it.
+        /// </summary>
+        private static AsymmetricKeyParameter ReadPublicKey(string release, string set, bool legacy)
         {
             byte[] body = ReadPublicKeyBody(release, set);
-            int n = parameters.TreeDigestSize;
-            Assert.AreEqual(4 + 2 * n, body.Length);
-            Assert.AreEqual(parameters.ParameterSetOid, (int)Pack.BE_To_UInt32(body, 0));
-            return new XmssPublicKeyParameters.Builder(parameters).WithRoot(Arrays.CopyOfRange(body, 4, 4 + n))
-                .WithPublicSeed(Arrays.CopyOfRange(body, 4 + n, 4 + 2 * n)).Build();
+            int oid = (int)Pack.BE_To_UInt32(body, 0);
+            if (IsMT(set))
+            {
+                XmssMTParameters parameters = XmssMTParameters.LookupByOid(oid).WithLegacy(legacy);
+                int n = parameters.TreeDigestSize;
+                Assert.AreEqual(4 + 2 * n, body.Length);
+                return new XmssMTPublicKeyParameters.Builder(parameters).WithRoot(Arrays.CopyOfRange(body, 4, 4 + n))
+                    .WithPublicSeed(Arrays.CopyOfRange(body, 4 + n, 4 + 2 * n)).Build();
+            }
+            else
+            {
+                XmssParameters parameters = XmssParameters.LookupByOid(oid).WithLegacy(legacy);
+                int n = parameters.TreeDigestSize;
+                Assert.AreEqual(4 + 2 * n, body.Length);
+                return new XmssPublicKeyParameters.Builder(parameters).WithRoot(Arrays.CopyOfRange(body, 4, 4 + n))
+                    .WithPublicSeed(Arrays.CopyOfRange(body, 4 + n, 4 + 2 * n)).Build();
+            }
         }
 
-        private static bool Verify(XmssPublicKeyParameters pub, byte[] sig)
+        private static bool Verify(AsymmetricKeyParameter pub, byte[] sig)
         {
+            if (pub is XmssMTPublicKeyParameters)
+            {
+                XmssMTSigner mtSigner = new XmssMTSigner();
+                mtSigner.Init(false, pub);
+                return XmssHarnessTests.Verify(mtSigner, Message, sig);
+            }
             XmssSigner signer = new XmssSigner();
             signer.Init(false, pub);
             return XmssHarnessTests.Verify(signer, Message, sig);
         }
 
-        private static byte[] Sign(XmssPrivateKeyParameters priv)
+        private static byte[] Sign(AsymmetricKeyParameter priv)
         {
+            if (priv is XmssMTPrivateKeyParameters)
+            {
+                XmssMTSigner mtSigner = new XmssMTSigner();
+                mtSigner.Init(true, priv);
+                return XmssHarnessTests.Sign(mtSigner, Message);
+            }
             XmssSigner signer = new XmssSigner();
             signer.Init(true, priv);
             return XmssHarnessTests.Sign(signer, Message);
