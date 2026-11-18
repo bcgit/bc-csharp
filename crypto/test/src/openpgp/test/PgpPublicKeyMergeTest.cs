@@ -4,8 +4,12 @@ using System.IO;
 
 using NUnit.Framework;
 
+using Org.BouncyCastle.Bcpg.Sig;
+using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Collections;
+using Org.BouncyCastle.Utilities.Date;
+using Org.BouncyCastle.Utilities.IO;
 
 namespace Org.BouncyCastle.Bcpg.OpenPgp.Tests
 {
@@ -1131,6 +1135,152 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp.Tests
                 "there should be one certification from each cert on the second UID");
             Assert.AreEqual(2, Count(finalMerge.GetPublicKey().GetSignaturesForId(thirdUserId)) - thirdUserIdSelfSigs,
                 "there should be one certification from each cert on the third UID");
+        }
+
+        /**
+         * PGPPublicKey.join matched each signature of the copy by scanning the key's signatures, and
+         * every comparison re-encoded both signatures' MPIs: O(n * m) encodings, about 40 seconds for
+         * 10,000 + 10,000 certifications on one user ID - and certificates flooded with third-party
+         * certifications on keyservers carry far more. A join never verifies a certification, so the
+         * ones here are synthetic: distinct signature values from a made-up issuer.
+         */
+        [Test]
+        public void MergeManyCertificationsStaysLinear()
+        {
+            int count = 20000;
+            PgpPublicKeyRing base1 = ReadCert(CERT_1_BASE);
+            string userId = LastUserId(base1.GetPublicKey());
+            int selfSigs = Count(base1.GetPublicKey().GetSignaturesForId(userId));
+
+            // the key holds certifications [0, count), the copy [count / 2, count + count / 2) with an extra unhashed
+            // subpacket each
+            PgpPublicKeyRing key = WithCertifications(base1, 0, count, false);
+            PgpPublicKeyRing copy = WithCertifications(base1, count / 2, count, true);
+
+            long start = DateTimeUtilities.CurrentUnixMs();
+
+            PgpPublicKeyRing joined = PgpPublicKeyRing.Join(key, copy);
+
+            long elapsed = DateTimeUtilities.CurrentUnixMs() - start;
+
+            // scanning this is over a minute; indexing it is milliseconds
+            Assert.Less(elapsed, 20000L, "join took " + elapsed + "ms");
+
+            // the key's own certifications in order, then those only the copy had, in the copy's order
+            var sigs = joined.GetPublicKey().GetSignaturesForId(userId).GetEnumerator();
+            for (int i = 0; i < selfSigs; i++)
+            {
+                CollectionUtilities.RequireNext(sigs);
+            }
+            for (int v = 0; v < count + count / 2; v++)
+            {
+                var sig = CollectionUtilities.RequireNext(sigs);
+                Assert.AreEqual(CertificationTime.AddSeconds(v), sig.CreationTime, "certification " + v);
+                Assert.AreEqual(v < count / 2 ? 1 : 2, sig.GetUnhashedSubPackets().ToArray().Length,
+                    "unhashed subpackets of certification " + v);
+            }
+            Assert.False(sigs.MoveNext(), "more signatures than expected");
+        }
+
+        /// <summary>
+        /// PgpSignature.Join, which PgpPublicKey.Join applies to every signature the two copies share,
+        /// merged the unhashed areas by scanning all of the first signature's subpackets for each of the
+        /// second's - about half a second for two full (64 KB) unhashed areas, for every shared signature.
+        /// </summary>
+        [Test]
+        public void JoinSignaturesWithLargeUnhashedAreasStaysLinear()
+        {
+            int count = 16000;      // 4-octet subpackets: 64,000 octets, as near full as the area gets
+            PgpSignature first = WithUnhashedSubpackets(0, count);
+            PgpSignature second = WithUnhashedSubpackets(count, count);
+
+            long start = DateTimeUtilities.CurrentUnixMs();
+
+            // as for a certificate whose shared signatures all carry full unhashed areas
+            PgpSignature joined = null;
+            for (int i = 0; i < 60; i++)
+            {
+                joined = PgpSignature.Join(first, second);
+            }
+
+            long elapsed = DateTimeUtilities.CurrentUnixMs() - start;
+
+            // scanning this is over half a minute; a set lookup is milliseconds
+            Assert.Less(elapsed, 20000L, "joins took " + elapsed + "ms");
+
+            // the first signature's subpackets, then those of the second it lacks, each in order
+            SignatureSubpacket[] unhashed = joined.GetUnhashedSubPackets().ToArray();
+            Assert.AreEqual(2 * count, unhashed.Length, "merged unhashed subpackets");
+            for (int i = 0; i < unhashed.Length; i++)
+            {
+                byte[] data = unhashed[i].GetData();
+                Assert.AreEqual(i, data[0] << 8 | data[1], "unhashed subpacket " + i);
+            }
+
+            // a subpacket both carry is not repeated
+            PgpSignature overlapping = WithUnhashedSubpackets(count / 2, count);
+            Assert.AreEqual(count + count / 2,
+                PgpSignature.Join(first, overlapping).GetUnhashedSubPackets().ToArray().Length,
+                "merged overlapping subpackets");
+        }
+
+        private static readonly DateTime CertificationTime = DateTimeUtilities.UnixMsToDateTime(1500000000000L);
+        private const long CERTIFIER_KEY_ID = 0x0123456789ABCDEFL;
+
+        /**
+         * base's primary key with certifications first .. first + count - 1 appended to its last user
+         * ID, each told apart by its signature value and creation time.
+         */
+        private static PgpPublicKeyRing WithCertifications(PgpPublicKeyRing base1, int first, int count,
+            bool extraUnhashed)
+        {
+            MemoryStream bOut = new MemoryStream();
+            Streams.Write(bOut, base1.GetPublicKey().GetEncoded());
+            for (int v = first; v < first + count; v++)
+            {
+                SignatureSubpacket[] unhashed = extraUnhashed
+                    ? new SignatureSubpacket[]{ new IssuerKeyId(false, CERTIFIER_KEY_ID),
+                        new TrustSignature(false, 1, 120) }
+                    : new SignatureSubpacket[]{ new IssuerKeyId(false, CERTIFIER_KEY_ID) };
+                SignaturePacket sig = new SignaturePacket(PgpSignature.DefaultCertification, CERTIFIER_KEY_ID,
+                    PublicKeyAlgorithmTag.RsaGeneral, HashAlgorithmTag.Sha256,
+                    new SignatureSubpacket[]{ new SignatureCreationTime(false, CertificationTime.AddSeconds(v)) },
+                    unhashed, new byte[2],
+                    new MPInteger[]{ new MPInteger(BigInteger.One.ShiftLeft(255).Add(BigInteger.ValueOf(v))) });
+                Streams.Write(bOut, sig.GetEncoded());
+            }
+
+            return new PgpPublicKeyRing(bOut.ToArray());
+        }
+
+        /// <summary>
+        /// One certification whose unhashed area holds count trust signature subpackets carrying the values
+        /// first..first + count - 1 in their two data octets.
+        /// </summary>
+        private static PgpSignature WithUnhashedSubpackets(int first, int count)
+        {
+            SignatureSubpacket[] unhashed = new SignatureSubpacket[count];
+            for (int i = 0; i < count; i++)
+            {
+                int v = first + i;
+                unhashed[i] = new TrustSignature(false, (v >> 8) & 0xFF, v & 0xFF);
+            }
+            SignaturePacket sig = new SignaturePacket(PgpSignature.DefaultCertification, CERTIFIER_KEY_ID,
+                PublicKeyAlgorithmTag.RsaGeneral, HashAlgorithmTag.Sha256,
+                new SignatureSubpacket[]{ new SignatureCreationTime(false, CertificationTime) },
+                unhashed, new byte[2], new MPInteger[]{ new MPInteger(BigInteger.One.ShiftLeft(255)) });
+
+            return new PgpSignature(new BcpgInputStream(new MemoryStream(sig.GetEncoded(), false)));
+        }
+
+        private static string LastUserId(PgpPublicKey key)
+        {
+            string last = null;
+            foreach (string next in key.GetUserIds())
+            {
+                last = next;
+            }
+            return last;
         }
 
         private static PgpPublicKeyRing ReadCert(string encodedCertificate)

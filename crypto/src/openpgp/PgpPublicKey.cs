@@ -1371,27 +1371,24 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             // key signatures
             JoinPgpSignatureList(copy.keySigs, keySigs, needBreak: false, isNotNull: true);
 
-            // user-ids and id sigs
+            // user-ids and id sigs - the key's indexed once rather than scanned for each of the copy's, the first
+            // occurrence keeping its index
+            var idIndices = new Dictionary<IUserDataPacket, int>();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                CollectionUtilities.TryAdd(idIndices, ids[i], i);
+            }
+
             for (int idIdx = 0; idIdx < copy.ids.Count; idIdx++)
             {
                 IUserDataPacket copyId = copy.ids[idIdx];
                 List<PgpSignature> copyIdSigs = new List<PgpSignature>(copy.idSigs[idIdx]);
                 TrustPacket copyTrust = copy.idTrusts[idIdx];
 
-                int existingIdIndex = -1;
-                for (int i = 0; i < ids.Count; i++)
-                {
-                    IUserDataPacket existingId = ids[i];
-                    if (existingId.Equals(copyId))
-                    {
-                        existingIdIndex = i;
-                        break;
-                    }
-                }
-
                 // new user-id
-                if (existingIdIndex == -1)
+                if (!idIndices.TryGetValue(copyId, out int existingIdIndex))
                 {
+                    idIndices.Add(copyId, ids.Count);
                     ids.Add(copyId);
                     idSigs.Add(copyIdSigs);
                     idTrusts.Add(joinTrustPackets ? copyTrust : null);
@@ -1436,25 +1433,30 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         private static void JoinPgpSignatureList(IList<PgpSignature> source, IList<PgpSignature> rlt, bool needBreak,
             bool isNotNull)
         {
+            if (!isNotNull)
+                return;
+
+            // rlt is indexed once rather than scanned for each signature of source, which was quadratic - see PGPSignature.Identity
+            var indices = new Dictionary<PgpSignature.Identity, int>();
+            for (int i = 0; i < rlt.Count; i++)
+            {
+                var identity = new PgpSignature.Identity(rlt[i]);
+                CollectionUtilities.TryAdd(indices, identity, i);
+            }
+
             foreach (PgpSignature copySubSig in source)
             {
-                bool found = false;
-                for (int i = 0; isNotNull && i < rlt.Count; i++)
+                var identity = new PgpSignature.Identity(copySubSig);
+                if (indices.TryGetValue(identity, out int i))
                 {
-                    PgpSignature existingSubSig = rlt[i];
-                    if (PgpSignature.IsSameSignature(existingSubSig, copySubSig))
-                    {
-                        found = true;
-                        // join existing sig with copy to apply modifications in unhashed subpackets
-                        existingSubSig = PgpSignature.Join(existingSubSig, copySubSig);
-                        rlt[i] = existingSubSig;
+                    rlt[i] = PgpSignature.Join(rlt[i], copySubSig);
+
+                    if (needBreak)
                         break;
-                    }
                 }
-                if (found && needBreak)
-                    break;
-                else if (!found && isNotNull)
+                else
                 {
+                    indices.Add(identity, rlt.Count);
                     rlt.Add(copySubSig);
                 }
             }

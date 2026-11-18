@@ -629,6 +629,8 @@ namespace Org.BouncyCastle.Utilities.IO
                 throw new ArgumentOutOfRangeException(nameof(count));
         }
 
+        internal static void Write(Stream stream, byte[] buffer) => stream.Write(buffer, 0, buffer.Length);
+
 #if NETCOREAPP1_0_OR_GREATER || NET45_OR_GREATER || NETSTANDARD1_0_OR_GREATER
         internal static async Task WriteAsyncCompletion(Task writeTask, byte[] localBuffer)
         {

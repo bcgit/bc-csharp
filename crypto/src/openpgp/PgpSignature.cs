@@ -556,25 +556,61 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="sig1">The first signature.</param>
         /// <param name="sig2">The second signature.</param>
         /// <returns><c>true</c> if both are copies of the same signature.</returns>
-        internal static bool IsSameSignature(PgpSignature sig1, PgpSignature sig2)
-        {
-            SignaturePacket p1 = sig1.sigPck;
-            SignaturePacket p2 = sig2.sigPck;
+        internal static bool IsSameSignature(PgpSignature sig1, PgpSignature sig2) =>
+            new Identity(sig1).Equals(new Identity(sig2));
 
-            if (p1.Version != p2.Version ||
-                p1.KeyAlgorithm != p2.KeyAlgorithm ||
-                p1.HashAlgorithm != p2.HashAlgorithm)
+        /// <summary>
+        /// What two copies of the same signature have in common, as a hash key.
+        /// </summary>
+        /// <remarks>
+        /// The test <see cref="IsSameSignature(PgpSignature, PgpSignature)"/> applies, with the signature value and
+        /// trailer encoded once at construction, so that a merge can look a signature up in a table rather than compare
+        /// it against every signature already held - each comparison re-encoding both - which made merging a
+        /// certificate flooded with certifications quadratic.
+        /// </remarks>
+        internal sealed class Identity
+        {
+            private readonly SignaturePacket m_packet;
+            private readonly byte[] m_trailer;
+            private readonly byte[] m_signatureBytes;
+            private readonly int m_hashCode;
+
+            internal Identity(PgpSignature signature)
             {
-                return false;
+                m_packet = signature.sigPck;
+                m_trailer = m_packet.GetSignatureTrailer();
+                m_signatureBytes = m_packet.GetSignatureBytes();
+                m_hashCode = 31 * Arrays.GetHashCode(m_signatureBytes) + m_packet.Version;
             }
 
-            // only a version 2/3 signature carries the issuer key ID outside its subpackets
-            if (p1.Version < SignaturePacket.Version4 && p1.KeyId != p2.KeyId)
-                return false;
+            public override bool Equals(object obj)
+            {
+                if (obj == this)
+                    return true;
 
-            return Arrays.AreEqual(p1.GetSignatureTrailer(), p2.GetSignatureTrailer())
-                && Arrays.AreEqual(p1.GetSalt(), p2.GetSalt())
-                && Arrays.AreEqual(p1.GetSignatureBytes(), p2.GetSignatureBytes());
+                if (!(obj is Identity that))
+                    return false;
+
+                SignaturePacket p1 = this.m_packet;
+                SignaturePacket p2 = that.m_packet;
+
+                if (p1.Version != p2.Version ||
+                    p1.KeyAlgorithm != p2.KeyAlgorithm ||
+                    p1.HashAlgorithm != p2.HashAlgorithm)
+                {
+                    return false;
+                }
+
+                // only a version 2/3 signature carries the issuer key ID outside its subpackets
+                if (p1.Version < SignaturePacket.Version4 && p1.KeyId != p2.KeyId)
+                    return false;
+
+                return Arrays.AreEqual(this.m_trailer, that.m_trailer)
+                    && Arrays.AreEqual(p1.GetSalt(), p2.GetSalt())
+                    && Arrays.AreEqual(this.m_signatureBytes, that.m_signatureBytes);
+            }
+
+            public override int GetHashCode() => m_hashCode;
         }
 
         /// <summary>

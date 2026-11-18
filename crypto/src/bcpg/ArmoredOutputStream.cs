@@ -533,11 +533,7 @@ namespace Org.BouncyCastle.Bcpg
             start = true;
         }
 
-        private void DoWrite(string s)
-        {
-            byte[] bs = Strings.ToUtf8ByteArray(s);
-            m_outStream.Write(bs, 0, bs.Length);
-        }
+        private void DoWrite(string s) => Streams.Write(m_outStream, Strings.ToUtf8ByteArray(s));
 
         /// <summary>Start building an armored output stream.</summary>
         /// <returns>A new builder.</returns>

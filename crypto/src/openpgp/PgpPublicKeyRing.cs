@@ -275,20 +275,28 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             if (!second.GetPublicKey().HasFingerprint(first.GetPublicKey().GetFingerprint()))
                 throw new ArgumentException("Cannot merge certificates with differing primary keys.");
 
-            var secondKeys = new HashSet<long>();
+            // TODO Could use an insertion-ordered Dictionary implementation
+            // second's keys by ID, in second's order, the first for each ID kept as GetPublicKey(long) would return it
+            var secondKeys = new Dictionary<long, PgpPublicKey>();
+            var secondKeysOrder = new List<PgpPublicKey>();
+
             foreach (var key in second.keys)
             {
-                secondKeys.Add(key.KeyId);
+                if (CollectionUtilities.TryAdd(secondKeys, key.KeyId, key))
+                {
+                    secondKeysOrder.Add(key);
+                }
             }
 
+            var joinedKeys = new HashSet<long>();
             var merged = new List<PgpPublicKey>();
             foreach (var key in first.keys)
             {
-                var copy = second.GetPublicKey(key.KeyId);
-                if (copy != null)
+                long keyId = key.KeyId;
+                if (secondKeys.TryGetValue(keyId, out var copy))
                 {
                     merged.Add(PgpPublicKey.Join(key, copy, joinTrustPackets, allowSubkeySigsOnNonSubkey));
-                    secondKeys.Remove(key.KeyId);
+                    joinedKeys.Add(keyId);
                 }
                 else
                 {
@@ -296,9 +304,12 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
             }
 
-            foreach (var additionalKeyId in secondKeys)
+            foreach (var key in secondKeysOrder)
             {
-                merged.Add(second.GetPublicKey(additionalKeyId));
+                if (!joinedKeys.Contains(key.KeyId))
+                {
+                    merged.Add(key);
+                }
             }
 
             return new PgpPublicKeyRing(merged);
