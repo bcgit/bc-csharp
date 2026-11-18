@@ -328,8 +328,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         public bool VerifyCertification(
             PgpPublicKey pubKey)
         {
-            if (SignatureType != KeyRevocation
-                && SignatureType != SubkeyRevocation)
+            if (SignatureType != DirectKey &&
+                SignatureType != KeyRevocation)
             {
                 throw new InvalidOperationException("signature is not a key signature");
             }
@@ -542,25 +542,78 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return Arrays.AreEqual(sig1.sigPck.GetSignatureBytes(), sig2.sigPck.GetSignatureBytes());
         }
 
-        /// <summary>Merge the unhashed subpackets of two copies of the same signature.</summary>
+        /// <summary>
+        /// Return true, if the two signatures are copies of the same signature, differing at most in their unhashed
+        /// subpacket area.
+        /// </summary>
+        /// <remarks>
+        /// Unlike <see cref="IsSignatureEncodingEqual(PgpSignature, PgpSignature)"/> this also compares the version,
+        /// the algorithms, the salt and everything the signature value is computed over (signature type and hashed
+        /// subpackets, or for a version 3 signature its type, creation time and issuer key ID), so a copy whose hashed
+        /// data was rewritten while the signature value was kept - which no longer verifies - is not mistaken for the
+        /// original.
+        /// </remarks>
+        /// <param name="sig1">The first signature.</param>
+        /// <param name="sig2">The second signature.</param>
+        /// <returns><c>true</c> if both are copies of the same signature.</returns>
+        internal static bool IsSameSignature(PgpSignature sig1, PgpSignature sig2)
+        {
+            SignaturePacket p1 = sig1.sigPck;
+            SignaturePacket p2 = sig2.sigPck;
+
+            if (p1.Version != p2.Version ||
+                p1.KeyAlgorithm != p2.KeyAlgorithm ||
+                p1.HashAlgorithm != p2.HashAlgorithm)
+            {
+                return false;
+            }
+
+            // only a version 2/3 signature carries the issuer key ID outside its subpackets
+            if (p1.Version < SignaturePacket.Version4 && p1.KeyId != p2.KeyId)
+                return false;
+
+            return Arrays.AreEqual(p1.GetSignatureTrailer(), p2.GetSignatureTrailer())
+                && Arrays.AreEqual(p1.GetSalt(), p2.GetSalt())
+                && Arrays.AreEqual(p1.GetSignatureBytes(), p2.GetSignatureBytes());
+        }
+
+        /// <summary>
+        /// Join two copies of the same signature.
+        /// </summary>
+        /// <remarks>
+        /// As an entity might append additional information to an existing signature's unhashed subpacket area (e.g. an
+        /// embedded <see cref="ThirdPartyConfirmation"/> signature), an implementation might want to join an existing
+        /// instance of a signature with an updated copy, e.g. retrieved from a key server. This method merges both
+        /// signature instances by joining unhashed subpackets. The two must be copies of the same signature, differing
+        /// at most in their unhashed subpacket area.
+        /// </remarks>
         /// <param name="sig1">The first signature.</param>
         /// <param name="sig2">The second signature.</param>
         /// <returns>A signature with the unhashed subpackets of both.</returns>
         /// <exception cref="ArgumentException">The signatures are different.</exception>
+        /// <exception cref="PgpException"/>
         public static PgpSignature Join(PgpSignature sig1, PgpSignature sig2)
         {
-            if (!IsSignatureEncodingEqual(sig1, sig2))
+            if (!IsSameSignature(sig1, sig2))
                 throw new ArgumentException("These are different signatures.");
+
+            if (sig1.Version < SignaturePacket.Version4)
+            {
+                // Version 2/3 signatures have no subpackets, so don't need to get merged.
+                return sig1;
+            }
 
             // merge unhashed subpackets
             SignatureSubpacket[] sig1Unhashed = sig1.GetUnhashedSubPackets().ToSubpacketArray();
             SignatureSubpacket[] sig2Unhashed = sig2.GetUnhashedSubPackets().ToSubpacketArray();
 
             var merged = new List<SignatureSubpacket>(sig1Unhashed);
+            // a set lookup, not a scan of sig1's area for each of sig2's subpackets - the unhashed area is not signed, so anyone can fill it
+            var existing = new HashSet<SignatureSubpacket>(merged);
 
             foreach (var subpacket in sig2Unhashed)
             {
-                if (!merged.Contains(subpacket))
+                if (!existing.Contains(subpacket))
                 {
                     merged.Add(subpacket);
                 }
@@ -568,16 +621,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
             SignatureSubpacket[] unhashed = merged.ToArray();
             return new PgpSignature(
-                new SignaturePacket(
-                    sig1.SignatureType,
-                    sig1.KeyId,
-                    sig1.KeyAlgorithm,
-                    sig1.HashAlgorithm,
-                    sig1.GetHashedSubPackets().ToSubpacketArray(),
-                    unhashed,
-                    sig1.GetDigestPrefix(),
-                    sig1.sigPck.GetSignature()
-                )
+                SignaturePacket.CopyOfWith(sig1.sigPck, unhashed)
             );
         }
     }

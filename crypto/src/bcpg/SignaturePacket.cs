@@ -220,6 +220,87 @@ namespace Org.BouncyCastle.Bcpg
             }
         }
 
+        public SignaturePacket(int version, int signatureType, long keyId, PublicKeyAlgorithmTag keyAlgorithm,
+            HashAlgorithmTag hashAlgorithm, SignatureSubpacket[] hashedData, SignatureSubpacket[] unhashedData,
+            byte[] fingerprint, byte[] signatureEncoding, byte[] salt)
+            : base(PacketTag.Signature, newPacketFormat: true)
+        {
+            this.version = version;
+            this.signatureType = signatureType;
+            m_keyID = (ulong)keyId;
+            this.keyAlgorithm = keyAlgorithm;
+            this.hashAlgorithm = hashAlgorithm;
+            this.hashedData = hashedData;
+            this.unhashedData = unhashedData;
+            this.fingerprint = fingerprint;
+            this.signatureEncoding = Arrays.Clone(signatureEncoding);
+            m_salt = Arrays.Clone(salt);
+
+            if (hashedData != null)
+            {
+                SetCreationTime();
+            }
+        }
+
+        public SignaturePacket(int version, int signatureType, long keyId, PublicKeyAlgorithmTag keyAlgorithm,
+            HashAlgorithmTag hashAlgorithm, SignatureSubpacket[] hashedData, SignatureSubpacket[] unhashedData,
+            byte[] fingerprint, MPInteger[] signature, byte[] salt)
+            : base(PacketTag.Signature, newPacketFormat: true)
+        {
+            this.version = version;
+            this.signatureType = signatureType;
+            m_keyID = (ulong)keyId;
+            this.keyAlgorithm = keyAlgorithm;
+            this.hashAlgorithm = hashAlgorithm;
+            this.hashedData = hashedData;
+            this.unhashedData = unhashedData;
+            this.fingerprint = fingerprint;
+            this.signature = signature;
+            m_salt = Arrays.Clone(salt);
+
+            if (hashedData != null)
+            {
+                SetCreationTime();
+            }
+        }
+
+        public static SignaturePacket CopyOfWith(SignaturePacket packet, SignatureSubpacket[] unhashedSubpackets)
+        {
+            if (packet.Version == Version6)
+            {
+                return new SignaturePacket(
+                    packet.Version,
+                    packet.SignatureType,
+                    packet.KeyId,
+                    packet.KeyAlgorithm,
+                    packet.HashAlgorithm,
+                    packet.GetHashedSubPackets(),
+                    unhashedSubpackets,
+                    packet.GetFingerprint(),
+                    packet.GetSignatureBytes(),
+                    packet.GetSalt()
+                );
+            }
+            else
+            {
+                SignaturePacket copy = new SignaturePacket(
+                    packet.Version,
+                    packet.HasNewPacketFormat,
+                    packet.SignatureType,
+                    packet.KeyId,
+                    packet.KeyAlgorithm,
+                    packet.HashAlgorithm,
+                    packet.GetHashedSubPackets(),
+                    unhashedSubpackets,
+                    packet.GetFingerprint(),
+                    packet.GetSignature()
+                );
+                // a version 4 signature by e.g. Ed25519 carries its value as a native encoding, not as MPIs
+                copy.signatureEncoding = Arrays.Clone(packet.signatureEncoding);
+                return copy;
+            }
+        }
+
         /// <summary>Gets the version.</summary>
         public int Version => version;
 

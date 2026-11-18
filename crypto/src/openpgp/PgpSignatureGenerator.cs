@@ -3,7 +3,6 @@ using System.IO;
 
 using Org.BouncyCastle.Bcpg.Sig;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Math.EC.Rfc8032;
 using Org.BouncyCastle.Security;
@@ -12,10 +11,13 @@ using Org.BouncyCastle.Utilities;
 namespace Org.BouncyCastle.Bcpg.OpenPgp
 {
     /// <remarks>Generator for PGP signatures.</remarks>
+    /// <remarks>Generator for PGP signatures.</remarks>
     public class PgpSignatureGenerator
     {
         private static readonly SignatureSubpacket[] EmptySignatureSubpackets = new SignatureSubpacket[0];
 
+        private readonly PgpPublicKey signingPubKey;
+        private readonly int version;
         private readonly PublicKeyAlgorithmTag keyAlgorithm;
         private readonly HashAlgorithmTag hashAlgorithm;
 
@@ -24,15 +26,40 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         private IDigest dig;
         private int signatureType;
         private byte lastb;
+        private byte[] salt;
 
         private SignatureSubpacket[] unhashed = EmptySignatureSubpackets;
         private SignatureSubpacket[] hashed = EmptySignatureSubpackets;
 
         /// <summary>Create a generator for the passed in keyAlgorithm and hashAlgorithm codes.</summary>
-        public PgpSignatureGenerator(
-            PublicKeyAlgorithmTag keyAlgorithm,
-            HashAlgorithmTag hashAlgorithm)
+        public PgpSignatureGenerator(PublicKeyAlgorithmTag keyAlgorithm, HashAlgorithmTag hashAlgorithm)
+            : this(keyAlgorithm, hashAlgorithm, signingKey: null, SignaturePacket.Version4)
         {
+        }
+
+        public PgpSignatureGenerator(PublicKeyAlgorithmTag keyAlgorithm, HashAlgorithmTag hashAlgorithm, int version)
+            : this(keyAlgorithm, hashAlgorithm, signingKey: null, version)
+        {
+        }
+
+        public PgpSignatureGenerator(PublicKeyAlgorithmTag keyAlgorithm, HashAlgorithmTag hashAlgorithm,
+            PgpPublicKey signingKey)
+            : this(keyAlgorithm, hashAlgorithm, signingKey, signingKey.Version)
+        {
+        }
+
+        public PgpSignatureGenerator(PublicKeyAlgorithmTag keyAlgorithm, HashAlgorithmTag hashAlgorithm,
+            PgpPublicKey signingKey, int version)
+        {
+            if (signingKey != null &&
+                signingKey.Version == PublicKeyPacket.Version6 &&
+                version != SignaturePacket.Version6)
+            {
+                throw new ArgumentException("Version 6 keys MUST only generate version 6 signatures.");
+            }
+
+            this.signingPubKey = signingKey;
+            this.version = version;
             this.keyAlgorithm = keyAlgorithm;
             this.hashAlgorithm = hashAlgorithm;
 
@@ -40,14 +67,19 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         /// <summary>Initialise the generator for signing.</summary>
-        public void InitSign(int sigType, PgpPrivateKey privKey)
-        {
-            InitSign(sigType, privKey, null);
-        }
+        public void InitSign(int sigType, PgpPrivateKey privKey) => InitSign(sigType, privKey, random: null);
 
         /// <summary>Initialise the generator for signing.</summary>
         public void InitSign(int sigType, PgpPrivateKey privKey, SecureRandom random)
         {
+            if (sigType == 0xFF)
+                throw new PgpException("Illegal signature type 0xFF provided.");
+            if (privKey == null)
+                throw new ArgumentNullException(nameof(privKey));
+
+            if (privKey.PublicKeyPacket.Version != version)
+                throw new PgpException("Key version mismatch.");
+
             this.privKey = privKey;
             this.signatureType = sigType;
 
@@ -78,6 +110,24 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
             dig.Reset();
             lastb = 0;
+
+            if (version == SignaturePacket.Version6)
+            {
+                int saltSize = HashUtilities.GetV6SignatureSaltSizeInBytes(hashAlgorithm);
+                salt = SecureRandom.GetNextBytes(CryptoServicesRegistrar.GetSecureRandom(random), saltSize);
+                try
+                {
+                    sig.BlockUpdate(salt, 0, salt.Length);
+                }
+                catch (IOException e)
+                {
+                    throw new PgpException("Cannot update signature with salt.", e);
+                }
+            }
+            else
+            {
+                salt = null;
+            }
         }
 
         /// <summary>Add a byte to the data being signed.</summary>

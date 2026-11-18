@@ -250,10 +250,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
          * @return joined key ring
          * @throws PGPException
          */
-        public static PgpPublicKeyRing Join(PgpPublicKeyRing first, PgpPublicKeyRing second)
-        {
-            return Join(first, second, false, false);
-        }
+        public static PgpPublicKeyRing Join(PgpPublicKeyRing first, PgpPublicKeyRing second) =>
+            Join(first, second, joinTrustPackets: false, allowSubkeySigsOnNonSubkey: false);
 
         /**
          * Join two copies of the same certificate.

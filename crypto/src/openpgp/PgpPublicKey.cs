@@ -9,7 +9,6 @@ using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Bcpg.Sig;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.EC;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Utilities;
@@ -1353,7 +1352,12 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             List<PgpSignature> keySigs = new List<PgpSignature>(key.keySigs);
             List<IUserDataPacket> ids = new List<IUserDataPacket>(key.ids);
             List<TrustPacket> idTrusts = new List<TrustPacket>(key.idTrusts);
-            List<IList<PgpSignature>> idSigs = new List<IList<PgpSignature>>(key.idSigs);
+            List<IList<PgpSignature>> idSigs = new List<IList<PgpSignature>>(key.idSigs.Count);
+            for (int i = 0; i != key.idSigs.Count; i++)
+            {
+                // copy each list too, the merge below adds to them and key must be left as it was
+                idSigs.Add(new List<PgpSignature>(key.idSigs[i]));
+            }
             List<PgpSignature> subSigs = key.subSigs == null ? null : new List<PgpSignature>(key.subSigs);
 
             if (joinTrustPackets)
@@ -1365,26 +1369,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             }
 
             // key signatures
-            foreach (PgpSignature keySig in copy.keySigs)
-            {
-                bool found = false;
-                for (int i = 0; i < keySigs.Count; i++)
-                {
-                    PgpSignature existingKeySig = keySigs[i];
-                    if (PgpSignature.IsSignatureEncodingEqual(existingKeySig, keySig))
-                    {
-                        found = true;
-                        // join existing sig with copy to apply modifications in unhashed subpackets
-                        existingKeySig = PgpSignature.Join(existingKeySig, keySig);
-                        keySigs[i] = existingKeySig;
-                        break;
-                    }
-                }
-                if (found)
-                    break;
-
-                keySigs.Add(keySig);
-            }
+            JoinPgpSignatureList(copy.keySigs, keySigs, needBreak: false, isNotNull: true);
 
             // user-ids and id sigs
             for (int idIdx = 0; idIdx < copy.ids.Count; idIdx++)
@@ -1425,26 +1410,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
 
                 var existingIdSigs = idSigs[existingIdIndex];
-                foreach (PgpSignature newSig in copyIdSigs)
-                {
-                    bool found = false;
-                    for (int i = 0; i < existingIdSigs.Count; i++)
-                    {
-                        PgpSignature existingSig = existingIdSigs[i];
-                        if (PgpSignature.IsSignatureEncodingEqual(newSig, existingSig))
-                        {
-                            found = true;
-                            // join existing sig with copy to apply modifications in unhashed subpackets
-                            existingSig = PgpSignature.Join(existingSig, newSig);
-                            existingIdSigs[i] = existingSig;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        existingIdSigs.Add(newSig);
-                    }
-                }
+                JoinPgpSignatureList(copyIdSigs, existingIdSigs, needBreak: false, isNotNull: true);
             }
 
             // subSigs
@@ -1456,26 +1422,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
                 else
                 {
-                    foreach (PgpSignature copySubSig in copy.subSigs)
-                    {
-                        bool found = false;
-                        for (int i = 0; subSigs != null && i < subSigs.Count; i++)
-                        {
-                            PgpSignature existingSubSig = subSigs[i];
-                            if (PgpSignature.IsSignatureEncodingEqual(existingSubSig, copySubSig))
-                            {
-                                found = true;
-                                // join existing sig with copy to apply modifications in unhashed subpackets
-                                existingSubSig = PgpSignature.Join(existingSubSig, copySubSig);
-                                subSigs[i] = existingSubSig;
-                                break;
-                            }
-                        }
-                        if (!found && subSigs != null)
-                        {
-                            subSigs.Add(copySubSig);
-                        }
-                    }
+                    JoinPgpSignatureList(copy.subSigs, subSigs, needBreak: false, isNotNull: subSigs != null);
                 }
             }
 
@@ -1483,6 +1430,34 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             merged.subSigs = subSigs;
 
             return merged;
+        }
+
+        /// <exception cref="PgpException"/>
+        private static void JoinPgpSignatureList(IList<PgpSignature> source, IList<PgpSignature> rlt, bool needBreak,
+            bool isNotNull)
+        {
+            foreach (PgpSignature copySubSig in source)
+            {
+                bool found = false;
+                for (int i = 0; isNotNull && i < rlt.Count; i++)
+                {
+                    PgpSignature existingSubSig = rlt[i];
+                    if (PgpSignature.IsSameSignature(existingSubSig, copySubSig))
+                    {
+                        found = true;
+                        // join existing sig with copy to apply modifications in unhashed subpackets
+                        existingSubSig = PgpSignature.Join(existingSubSig, copySubSig);
+                        rlt[i] = existingSubSig;
+                        break;
+                    }
+                }
+                if (found && needBreak)
+                    break;
+                else if (!found && isNotNull)
+                {
+                    rlt.Add(copySubSig);
+                }
+            }
         }
     }
 }
