@@ -157,6 +157,17 @@ namespace Org.BouncyCastle.Utilities
         public static readonly string OcspMaxResponseSize = "Org.BouncyCastle.Ocsp.MaxResponseSize";
 
         /// <summary>
+        /// If set to "true", <see cref="Bcpg.BcpgInputStream"/> rejects a packet whose first Partial Body Length is
+        /// less than 512 octets, which RFC 9580 sec. 4.2.1.4 forbids.
+        /// </summary>
+        /// <remarks>
+        /// Off by default, so that messages written by earlier versions of BC with a partial-body buffer shorter than
+        /// 512 bytes (which <see cref="Bcpg.BcpgOutputStream"/> no longer produces) can still be read.
+        /// </remarks>
+        public static readonly string OpenPgpStrictPartialBodyLength =
+            "Org.BouncyCastle.OpenPgp.StrictPartialBodyLength";
+
+        /// <summary>
         /// Upper bound on the PBKDF2 iteration count honoured when decrypting a PBES2-protected PKCS#8/PEM private key.
         /// </summary>
         /// <remarks>

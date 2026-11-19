@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 
+using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.IO;
 
 namespace Org.BouncyCastle.Bcpg
@@ -11,6 +12,8 @@ namespace Org.BouncyCastle.Bcpg
     public class BcpgInputStream
         : BaseInputStream
     {
+        internal const int MinPartialBufferSize = 512; // RFC 9580 sec. 4.2.1.4: first partial length >= 512 octets
+
         private readonly Stream m_in;
         private bool next = false;
         private int nextB;
@@ -153,6 +156,13 @@ namespace Org.BouncyCastle.Bcpg
                 tag = (PacketTag)(hdr & 0x3f);
                 bodyLen = StreamUtilities.RequireBodyLen(this, out var streamFlags);
                 partial = streamFlags.HasFlag(StreamUtilities.StreamFlags.Partial);
+
+                if (partial &&
+                    bodyLen < MinPartialBufferSize &&
+                    Properties.GetBoolean(Properties.OpenPgpStrictPartialBodyLength, false))
+                {
+                    throw new IOException($"first partial body length less than {MinPartialBufferSize} octets");
+                }
             }
             else
             {

@@ -104,6 +104,10 @@ namespace Org.BouncyCastle.Bcpg
         }
 
         /// <summary>Create a new style partial input stream buffered into chunks.</summary>
+        /// <remarks>
+        /// RFC 9580 sec. 4.2.1.4 requires the first partial body length to be at least 512 octets, so a buffer shorter
+        /// than that is not used and a 512 byte one is allocated in its place.
+        /// </remarks>
         /// <param name="outStr">Output stream to write to.</param>
         /// <param name="tag">Packet tag.</param>
         /// <param name="buffer">Buffer to use for collecting chunks.</param>
@@ -113,6 +117,11 @@ namespace Org.BouncyCastle.Bcpg
             m_packetFormat = PacketFormat.Current;
 
             WriteHeader(tag, oldFormat: false, partial: true, bodyLen: 0L);
+
+            if (buffer.Length < BcpgInputStream.MinPartialBufferSize)
+            {
+                buffer = new byte[BcpgInputStream.MinPartialBufferSize];
+            }
 
             this.partialBuffer = buffer;
 
