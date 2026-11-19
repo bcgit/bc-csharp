@@ -13,9 +13,9 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
      * <p>
      * The decapsulation key dkKEM is the 32-byte seedKEM alone. Everything decapsulation needs is re-derived from it -
      * ctxKEM = XOF.Absorb(XOF.Init(), seedKEM || k/8), seedPKE = GetBytes(32), sigma = GetBytes(k/8), (ekPKE, dkPKE)
-     * = HQC-PKE.Keygen(seedPKE) - and that derivation costs a key generation, so <see cref="ExpandSecretKey"/>
-     * performs it once into the "expanded key" ekPKE || seedPKE.dk || sigma, which
-     * <see cref="HqcPrivateKeyParameters"/> caches and <see cref="Decaps(byte[], byte[], byte[])"/> consumes.
+     * = HQC-PKE.Keygen(seedPKE) - and that derivation costs a key generation, so
+     * <see cref="ExpandSecretKey(byte[])"/> performs it once into the "expanded key" ekPKE || seedPKE.dk || sigma,
+     * which <see cref="HqcPrivateKeyParameters"/> caches and <see cref="Decaps(byte[], byte[], byte[])"/> consumes.
      * </p>
      * <p>
      * NOTE: k/8 (16, 24 or 32) is absorbed after seedKEM as a single byte (Section 3.7, Keygen step 4 and Decaps step
@@ -95,7 +95,8 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         }
 
         /**
-         * HQC-KEM.Keygen: sample seedKEM, which is the decapsulation key, and expand it.
+         * HQC-KEM.Keygen: sample seedKEM, which is the decapsulation key, and expand it. If this does not complete,
+         * seedKEM is wiped.
          *
          * @param pk      output ekKEM = ekPKE = (seedPKE.ek || s)
          * @param seedKem output dkKEM = seedKEM
@@ -103,11 +104,20 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          **/
         internal byte[] GenKeyPair(byte[] pk, byte[] seedKem, SecureRandom secureRandom)
         {
-            secureRandom.NextBytes(seedKem);
+            try
+            {
+                secureRandom.NextBytes(seedKem);
 
-            byte[] expanded = ExpandSecretKey(seedKem);
-            Array.Copy(expanded, 0, pk, 0, m_pkSize);
-            return expanded;
+                byte[] expanded = ExpandSecretKey(seedKem);
+                Array.Copy(expanded, 0, pk, 0, m_pkSize);
+                return expanded;
+            }
+            catch
+            {
+                // seedKem is the whole decapsulation key
+                Arrays.ZeroMemory(seedKem);
+                throw;
+            }
         }
 
         /**
@@ -116,27 +126,53 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * dkPKE = seedPKE.dk, (seedPKE.dk, seedPKE.ek) = I(seedPKE), y then x sampled from XOF(seedPKE.dk) by
          * SampleFixedWeightVect$, h from XOF(seedPKE.ek) and s = x + h.y.
          *
+         * The workspace and the XOF are wiped before this returns, whether or not it completes, and so is the partly
+         * built expanded key if it does not.
+         *
          * @param seedKem the 32-byte seedKEM
          * @return ekPKE || seedPKE.dk || sigma
          **/
         internal byte[] ExpandSecretKey(byte[] seedKem)
         {
             byte[] expanded = new byte[ExpandedKeyBytes];
-            byte[] seedPke = new byte[SeedBytes];
-            byte[] keyPairSeed = new byte[SeedBytes << 1];
-            ulong[] y = m_gf2x.Create();
-            ulong[] h = m_gf2x.Create(); // becomes s
+            var ws = new KemWorkspace(this, WorkspaceUse.ExpandSecretKey);
 
             // ctxKEM = XOF.Absorb(XOF.Init(), seedKEM || k/8), m_k being k/8; see the class comment
             var ctxKem = new Shake256RandomGenerator(seedKem, 0, SeedBytes, (byte)m_k);
+            try
+            {
+                ExpandSecretKey(expanded, ctxKem, ws);
+                return expanded;
+            }
+            catch
+            {
+                Arrays.ZeroMemory(expanded);
+                throw;
+            }
+            finally
+            {
+                ctxKem.Clear();
+                ws.Clear();
+            }
+        }
+
+        private void ExpandSecretKey(byte[] expanded, Shake256RandomGenerator ctxKem, KemWorkspace ws)
+        {
+            byte[] seedPke = ws.SeedPke;
+            byte[] keyPairSeed = ws.KeyPairSeed;
+            ulong[] y = ws.Y;
+            ulong[] h = ws.H; // becomes s
+
             ctxKem.NextBytes(seedPke);
             ctxKem.NextBytes(expanded, m_pkSize + SeedBytes, m_k); // sigma
 
             HashHI(keyPairSeed, 512, seedPke, SeedBytes, 0x02); // (seedPKE.dk, seedPKE.ek) = I(seedPKE)
             ctxKem.Init(keyPairSeed, 0, SeedBytes); // XOF(seedPKE.dk)
 
-            uint[] ySupport = SampleSupport1(ctxKem, m_w);
-            uint[] xSupport = SampleSupport1(ctxKem, m_w);
+            uint[] ySupport = ws.YSupport;
+            uint[] xSupport = ws.XSupport;
+            GenerateRandomSupport(ySupport, m_w, ctxKem);
+            GenerateRandomSupport(xSupport, m_w, ctxKem);
             WriteSupportToVector(y, ySupport, m_w);
 
             ctxKem.Init(keyPairSeed, SeedBytes, SeedBytes); // XOF(seedPKE.ek)
@@ -147,14 +183,6 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             Array.Copy(keyPairSeed, SeedBytes, expanded, 0, SeedBytes); // ekPKE = seedPKE.ek || s
             Utils.FromUInt64ArrayToByteArray(expanded, SeedBytes, m_pkSize - SeedBytes, h);
             Array.Copy(keyPairSeed, 0, expanded, m_pkSize, SeedBytes); // dkPKE = seedPKE.dk
-
-            Arrays.ZeroMemory(seedPke);
-            Arrays.ZeroMemory(keyPairSeed);
-            Arrays.ZeroMemory(ySupport);
-            Arrays.ZeroMemory(xSupport);
-            m_gf2x.Clear(y);
-            m_gf2x.Clear(h);
-            return expanded;
         }
 
         /**
@@ -171,7 +199,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          **/
         internal void Encaps(byte[] u, byte[] v, byte[] kTheta, byte[] pk, byte[] salt, SecureRandom secureRandom)
         {
-            var ws = new KemWorkspace(this, forDecaps: false);
+            var ws = new KemWorkspace(this, WorkspaceUse.Encaps);
             try
             {
                 Encaps(u, v, kTheta, pk, salt, secureRandom, ws);
@@ -213,7 +241,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         internal int Decaps(byte[] ss, byte[] ct, byte[] sk)
         {
             // Recompute y from seedPKE.dk; ekPKE and sigma are read from sk in place
-            var ws = new KemWorkspace(this, forDecaps: true);
+            var ws = new KemWorkspace(this, WorkspaceUse.Decaps);
             var generator = new Shake256RandomGenerator(sk, m_pkSize, SeedBytes);
             try
             {
@@ -279,24 +307,31 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             return -result;
         }
 
+        /** The operation a <see cref="KemWorkspace"/> is created for, which decides the arrays it holds. */
+        private enum WorkspaceUse
+        {
+            Encaps,
+            Decaps,
+            ExpandSecretKey,
+        }
+
         /**
-         * The scratch arrays of one <see cref="Encaps(byte[], byte[], byte[], byte[], byte[], SecureRandom)"/> or
-         * <see cref="Decaps(byte[], byte[], byte[])"/> call: those the two share, those of <see cref="PkeEncrypt"/>,
-         * which Encaps calls for the encryption and Decaps for the re-encryption, and, in a workspace created for
-         * Decaps only, those of the decapsulation itself and of the Reed-Muller and Reed-Solomon decoders and the FFT
-         * inside the latter (null in a workspace created for Encaps). Their sizes depend only on the parameter set;
-         * each call creates its own, because the engine is shared between threads, and wipes it in a finally block.
-         * Outside it, the support helpers shared with key generation, the Reed-Muller encoder and the multiplier still
-         * allocate and wipe their own scratch (the helpers and the encoder not in a finally block), PkeEncrypt clears
-         * its XOF in its own finally block, and the SHA3 digest behind HashGJ, which absorbs m or m' and sigma, resets
-         * itself in DoFinal (HashHI only absorbs the public key here).
+         * The scratch arrays of one <see cref="Encaps(byte[], byte[], byte[], byte[], byte[], SecureRandom)"/>,
+         * <see cref="Decaps(byte[], byte[], byte[])"/> or <see cref="ExpandSecretKey(byte[])"/> call, in groups: those
+         * Encaps and Decaps share, those of <see cref="PkeEncrypt"/>, which Encaps calls for the encryption and Decaps
+         * for the re-encryption, those of the decapsulation itself and of the Reed-Muller and Reed-Solomon decoders and
+         * the FFT inside the latter, those of the key expansion, and the y support, which Decaps and the key expansion
+         * both sample. A workspace allocates only the groups its <see cref="WorkspaceUse"/> needs; the others stay
+         * null. Their sizes depend only on the parameter set; each call creates its own, because the engine is shared
+         * between threads, and wipes it in a finally block.
+         * Outside it, the support helpers, the Reed-Muller encoder and the multiplier still allocate and wipe their own
+         * scratch (the helpers and the encoder not in a finally block), PkeEncrypt clears its XOF in its own finally
+         * block, and the SHA3 digests behind HashGJ and HashHI, which absorb m or m', sigma and seedPKE, reset
+         * themselves in DoFinal.
          * <p>
          * TODO Consider collapsing the workspace into three typed arenas (one ulong[], one int[] and one byte[] at
          * constant offsets), which would make the wipe exactly three ZeroMemory calls and a call three allocations, at
          * the cost of threading offsets through Reed-Muller, Reed-Solomon and the FFT.
-         * </p>
-         * <p>
-         * TODO ExpandSecretKey could use (a subset of) the same workspace.
          * </p>
          */
         private sealed class KemWorkspace
@@ -305,8 +340,8 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             internal readonly ulong[] U64, V64;
             internal readonly byte[] HashEkKem, Message;
 
-            // PkeEncrypt: the encoded message, r2 densely, h then s then s.r2 + e, the r2, e and r1 supports, and the
-            // XOF bytes each support is sampled from
+            // PkeEncrypt (Encaps and Decaps): the encoded message, r2 densely, h then s then s.r2 + e, the r2, e and r1
+            // supports, and the XOF bytes each support is sampled from
             internal readonly ulong[] R2Dense, PkeTmp;
             internal readonly byte[] Codeword, SupportBytes;
             internal readonly uint[] R2Support, ESupport, R1Support;
@@ -314,66 +349,106 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             // Decaps only
             internal readonly ulong[] CKemPrimeU64, CKemPrimeV64;
             internal readonly byte[] KThetaPrime, KBar, Decoded;
-            internal readonly uint[] YSupport;
             internal readonly ReedMuller.Workspace RM;
             internal readonly ReedSolomon.Workspace RS;
 
-            private readonly bool m_forDecaps;
+            // Decaps and ExpandSecretKey
+            internal readonly uint[] YSupport;
 
-            internal KemWorkspace(HqcEngine engine, bool forDecaps)
+            // ExpandSecretKey only: seedPKE, (seedPKE.dk, seedPKE.ek), y densely, h and then s, and the x support
+            internal readonly byte[] SeedPke, KeyPairSeed;
+            internal readonly ulong[] Y, H;
+            internal readonly uint[] XSupport;
+
+            private readonly WorkspaceUse m_use;
+
+            internal KemWorkspace(HqcEngine engine, WorkspaceUse use)
             {
-                U64 = engine.m_gf2x.Create();
-                V64 = new ulong[engine.N1N2_BYTE_64];
-                HashEkKem = new byte[SeedBytes];
-                Message = new byte[engine.m_k];
+                m_use = use;
 
-                R2Dense = engine.m_gf2x.Create();
-                PkeTmp = engine.m_gf2x.Create();
-                Codeword = new byte[engine.m_n1];
-                SupportBytes = new byte[engine.m_wr << 2];
-                R2Support = new uint[engine.m_wr];
-                ESupport = new uint[engine.m_wr];
-                R1Support = new uint[engine.m_wr];
+                if (use == WorkspaceUse.Encaps || use == WorkspaceUse.Decaps)
+                {
+                    U64 = engine.m_gf2x.Create();
+                    V64 = new ulong[engine.N1N2_BYTE_64];
+                    HashEkKem = new byte[SeedBytes];
+                    Message = new byte[engine.m_k];
 
-                m_forDecaps = forDecaps;
-                if (forDecaps)
+                    R2Dense = engine.m_gf2x.Create();
+                    PkeTmp = engine.m_gf2x.Create();
+                    Codeword = new byte[engine.m_n1];
+                    SupportBytes = new byte[engine.m_wr << 2];
+                    R2Support = new uint[engine.m_wr];
+                    ESupport = new uint[engine.m_wr];
+                    R1Support = new uint[engine.m_wr];
+                }
+
+                if (use == WorkspaceUse.Decaps)
                 {
                     CKemPrimeU64 = engine.m_gf2x.Create();
                     CKemPrimeV64 = engine.m_gf2x.Create();
                     KThetaPrime = new byte[32 + SeedBytes];
                     KBar = new byte[32];
                     Decoded = new byte[engine.m_n1];
-                    YSupport = new uint[engine.m_wr];
                     RM = new ReedMuller.Workspace(CKemPrimeU64.Length);
                     RS = new ReedSolomon.Workspace(engine.m_n1, engine.m_fft, engine.m_delta, engine.m_k);
+                }
+
+                if (use == WorkspaceUse.Decaps || use == WorkspaceUse.ExpandSecretKey)
+                {
+                    YSupport = new uint[engine.m_wr];
+                }
+
+                if (use == WorkspaceUse.ExpandSecretKey)
+                {
+                    SeedPke = new byte[SeedBytes];
+                    KeyPairSeed = new byte[SeedBytes << 1];
+                    Y = engine.m_gf2x.Create();
+                    H = engine.m_gf2x.Create();
+                    XSupport = new uint[engine.m_wr];
                 }
             }
 
             internal void Clear()
             {
-                Arrays.ZeroMemory(U64);
-                Arrays.ZeroMemory(V64);
-                Arrays.ZeroMemory(HashEkKem);
-                Arrays.ZeroMemory(Message);
+                if (m_use == WorkspaceUse.Encaps || m_use == WorkspaceUse.Decaps)
+                {
+                    Arrays.ZeroMemory(U64);
+                    Arrays.ZeroMemory(V64);
+                    Arrays.ZeroMemory(HashEkKem);
+                    Arrays.ZeroMemory(Message);
 
-                Arrays.ZeroMemory(R2Dense);
-                Arrays.ZeroMemory(PkeTmp);
-                Arrays.ZeroMemory(Codeword);
-                Arrays.ZeroMemory(SupportBytes);
-                Arrays.ZeroMemory(R2Support);
-                Arrays.ZeroMemory(ESupport);
-                Arrays.ZeroMemory(R1Support);
+                    Arrays.ZeroMemory(R2Dense);
+                    Arrays.ZeroMemory(PkeTmp);
+                    Arrays.ZeroMemory(Codeword);
+                    Arrays.ZeroMemory(SupportBytes);
+                    Arrays.ZeroMemory(R2Support);
+                    Arrays.ZeroMemory(ESupport);
+                    Arrays.ZeroMemory(R1Support);
+                }
 
-                if (m_forDecaps)
+                if (m_use == WorkspaceUse.Decaps)
                 {
                     Arrays.ZeroMemory(CKemPrimeU64);
                     Arrays.ZeroMemory(CKemPrimeV64);
                     Arrays.ZeroMemory(KThetaPrime);
                     Arrays.ZeroMemory(KBar);
                     Arrays.ZeroMemory(Decoded);
-                    Arrays.ZeroMemory(YSupport);
                     RM.Clear();
                     RS.Clear();
+                }
+
+                if (m_use == WorkspaceUse.Decaps || m_use == WorkspaceUse.ExpandSecretKey)
+                {
+                    Arrays.ZeroMemory(YSupport);
+                }
+
+                if (m_use == WorkspaceUse.ExpandSecretKey)
+                {
+                    Arrays.ZeroMemory(SeedPke);
+                    Arrays.ZeroMemory(KeyPairSeed);
+                    Arrays.ZeroMemory(Y);
+                    Arrays.ZeroMemory(H);
+                    Arrays.ZeroMemory(XSupport);
                 }
             }
         }
@@ -423,10 +498,10 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         }
 
         /**
-         * SampleSupport1: rejection-sample <paramref name="weight"/> distinct positions in [0, n) into
-         * <paramref name="support"/>, squeezing one 3-byte little-endian candidate at a time from the XOF and keeping
-         * it when it lies below rejection_threshold_n (so that reduction modulo n is unbiased) and is not already in
-         * the support.
+         * SampleSupport1 of the specification: rejection-sample <paramref name="weight"/> distinct positions in
+         * [0, n) into <paramref name="support"/>, squeezing one 3-byte little-endian candidate at a time from the XOF
+         * and keeping it when it lies below rejection_threshold_n (so that reduction modulo n is unbiased) and is not
+         * already in the support.
          * <p>
          * NOTE: this runs on secret data at all of its call sites - it samples the secret key supports y and x in
          * {@link #ExpandSecretKey}, and Decaps re-samples y from seedPKE.dk on every decapsulation, whether or not the
@@ -540,13 +615,6 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             // indexTab and bitTab are the secret support positions
             Arrays.ZeroMemory(indexTab);
             Arrays.ZeroMemory(bitTab);
-        }
-
-        private uint[] SampleSupport1(Shake256RandomGenerator random, int weight)
-        {
-            uint[] support = new uint[m_wr];
-            GenerateRandomSupport(support, weight, random);
-            return support;
         }
 
         // Overwrites all m_wr entries of support, sampled from the 4 * m_wr bytes of rand, which it wipes afterwards

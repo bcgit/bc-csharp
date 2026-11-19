@@ -8,7 +8,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
      * and XOF.GetBytes squeezes; each constructor and <see cref="Init"/> performs Init followed by Absorb. Earlier
      * specifications appended a fixed domain byte (0x01) to every seed; the current one does not, and the only domain
      * separation left on the XOF is the parameter set's k/8 appended to seedKEM when the KEM key is expanded, see
-     * <see cref="HqcEngine.ExpandSecretKey"/>.
+     * <see cref="HqcEngine.ExpandSecretKey(byte[])"/>.
      */
     internal sealed class Shake256RandomGenerator
     {
