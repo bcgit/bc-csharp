@@ -292,7 +292,7 @@ namespace Org.BouncyCastle.Pkix
             if (checkPermitted && !NameConstraintDns.IsConstrained(permitted, name))
                 throw new PkixNameConstraintValidatorException("DNS is not from a permitted subtree.");
 
-            if (checkExcluded && NameConstraintDns.IsConstrained(excluded, name))
+            if (checkExcluded && NameConstraintDns.IsExcluded(excluded, name))
                 throw new PkixNameConstraintValidatorException("DNS is from an excluded subtree.");
         }
 

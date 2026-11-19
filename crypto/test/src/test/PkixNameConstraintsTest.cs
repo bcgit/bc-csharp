@@ -368,6 +368,74 @@ namespace Org.BouncyCastle.Tests
         }
 
         /// <summary>
+        /// A dNSName with a wildcard in its leftmost label stands for every host one label below its base,
+        /// so it must not escape an excluded host constraint at that level: hostname matching would
+        /// otherwise accept the certificate for the excluded host. Partial wildcards ("b*", "*r", "b*r")
+        /// are honoured by some hostname matchers too, so they are covered as well.
+        /// </summary>
+        [Test]
+        public void DnsWildcardExcluded()
+        {
+            GeneralName bar = DnsName("bar.example.com");
+
+            string[] covering = {
+                "*.example.com", "b*.example.com", "*r.example.com", "b*r.example.com",
+                "*.EXAMPLE.com", "B*.Example.Com", "*.example.com.", "b*r.example.com." };
+
+            foreach (string name in covering)
+            {
+                Assert.True(IsExcluded(bar, DnsName(name)), name + " must be caught by excluded bar.example.com");
+            }
+
+            Assert.True(IsExcluded(DnsName("bar.example.com."), DnsName("*.example.com")),
+                "*.example.com must be caught by excluded bar.example.com.");
+            Assert.True(IsExcluded(DnsName("BAR.EXAMPLE.COM"), DnsName("*.example.com")),
+                "*.example.com must be caught by excluded BAR.EXAMPLE.COM");
+
+            // The excluded host one label below a deeper wildcard base, and below a single-label one.
+            Assert.True(IsExcluded(DnsName("a.bar.example.com"), DnsName("*.bar.example.com")),
+                "*.bar.example.com must be caught by excluded a.bar.example.com");
+            Assert.True(IsExcluded(DnsName("example.com"), DnsName("*.com")),
+                "*.com must be caught by excluded example.com");
+
+            // Found among other excluded constraints.
+            Assert.True(IsExcludedAfterUnion(DnsName("other.test"), bar, DnsName("*.example.com")),
+                "*.example.com must be caught by excluded bar.example.com alongside other.test");
+
+            // A wildcard cannot reach two labels down, and a ".domain" constraint excludes only subdomains
+            // of bar.example.com, which a single-label wildcard over example.com does not name.
+            Assert.False(IsExcluded(DnsName("a.bar.example.com"), DnsName("*.example.com")),
+                "*.example.com must not be caught by excluded a.bar.example.com");
+            Assert.False(IsExcluded(DnsName("a.bar.example.com"), DnsName("b*.example.com")),
+                "b*.example.com must not be caught by excluded a.bar.example.com");
+            Assert.False(IsExcluded(DnsName(".bar.example.com"), DnsName("*.example.com")),
+                "*.example.com must not be caught by excluded .bar.example.com");
+
+            // A '*' outside the leftmost label is not a wildcard.
+            Assert.False(IsExcluded(bar, DnsName("bar.*.com")),
+                "bar.*.com must not be caught by excluded bar.example.com");
+
+            // A wildcard over a different base, and a plain sibling, are unaffected.
+            Assert.False(IsExcluded(bar, DnsName("*.example.org")),
+                "*.example.org must not be caught by excluded bar.example.com");
+            Assert.False(IsExcluded(bar, DnsName("foo.example.com")),
+                "foo.example.com must not be caught by excluded bar.example.com");
+
+            // Unchanged: an excluded base, in either spelling, still excludes the wildcard.
+            Assert.True(IsExcluded(DnsName("example.com"), DnsName("*.example.com")),
+                "*.example.com must be caught by excluded example.com");
+            Assert.True(IsExcluded(DnsName(".example.com"), DnsName("*.example.com")),
+                "*.example.com must be caught by excluded .example.com");
+
+            // Unchanged: the permitted side refuses a wildcard wider than the permitted host, and accepts
+            // one whose every host is within the permitted subtree.
+            Assert.False(IsPermitted(bar, DnsName("*.example.com")),
+                "*.example.com must not be permitted by bar.example.com");
+            Assert.True(IsPermitted(DnsName("example.com"), DnsName("*.example.com")),
+                "*.example.com must be permitted by example.com");
+        }
+
+        /// <summary>
         /// When an equal pair (same names, spelled with differing case) meets in the subtree set algebra,
         /// the FIRST-registered constraint instance survives, uniformly across the name families and both
         /// the intersect and union directions. Purely presentational - equality, hashing and matching are

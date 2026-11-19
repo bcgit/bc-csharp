@@ -74,6 +74,45 @@ namespace Org.BouncyCastle.Pkix
             return false;
         }
 
+        /// <summary>Is <paramref name="dns"/> within an excluded subtree, or - as a wildcard name - does it
+        /// stand for a host that is?</summary>
+        internal static bool IsExcluded(HashSet<NameConstraintDns> excluded, NameConstraintDns dns) =>
+            IsConstrained(excluded, dns) || IsWildcardOverConstraint(excluded, dns);
+
+        // A name with a wildcard in its leftmost label ("*.example.com", or the partial forms "b*", "*r",
+        // "b*r" that some hostname matchers also honour) stands for every host one label below its base. An
+        // excluded host at that level has as many labels as the name, so Relate finds the two disjoint,
+        // though hostname matching would accept the certificate for that host. Only an apex-inclusive
+        // constraint exactly one label below the base can be reached this way: one at or above the base
+        // already contains the name as written, and anything deeper - which is all a leading-dot constraint
+        // at that level covers - needs a second label the wildcard cannot supply. So the test is that name
+        // and constraint agree in everything after their first labels. The wildcard label is taken to match
+        // any label, whatever its other characters: conservative for the partial forms.
+        private static bool IsWildcardOverConstraint(HashSet<NameConstraintDns> constraints, NameConstraintDns dns)
+        {
+            string name = dns.m_value;
+            int nameDot = name.IndexOf('.');
+            if (nameDot < 1 || name.IndexOf('*', 0, nameDot) < 0)
+                return false;
+
+            int restLen = name.Length - nameDot;
+
+            foreach (var constraint in constraints)
+            {
+                string value = constraint.m_value;
+
+                // A first dot at 0 is the leading-dot form; both first labels are otherwise non-empty.
+                int valueDot = value.IndexOf('.');
+                if (valueDot >= 1 && value.Length - valueDot == restLen &&
+                    string.Compare(value, valueDot, name, nameDot, restLen, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal static HashSet<NameConstraintDns> Intersect(HashSet<NameConstraintDns> permitted,
             HashSet<GeneralSubtree> subtrees)
         {
