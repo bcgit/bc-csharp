@@ -1792,6 +1792,12 @@ namespace Org.BouncyCastle.Utilities
             InternalZeroMemory(buf);
         }
 
+        internal static void ZeroMemory(int[] buf)
+        {
+            ValidateBuffer(buf);
+            InternalZeroMemory(buf);
+        }
+
         internal static void ZeroMemory(int[] buf, int off, int len)
         {
             ValidateSegment(buf, off, len);
@@ -1919,6 +1925,9 @@ namespace Org.BouncyCastle.Utilities
         internal static void InternalZeroMemory(ushort[] buf) =>
             CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(buf.AsSpan()));
 
+        internal static void InternalZeroMemory(int[] buf) =>
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(buf.AsSpan()));
+
         internal static void InternalZeroMemory(int[] buf, int off, int len) =>
             CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(buf.AsSpan(off, len)));
 
@@ -2030,6 +2039,15 @@ namespace Org.BouncyCastle.Utilities
 
         [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
         internal static void InternalZeroMemory(ushort[] buf)
+        {
+            for (int i = 0; i < buf.Length; ++i)
+            {
+                buf[i] = 0;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        internal static void InternalZeroMemory(int[] buf)
         {
             for (int i = 0; i < buf.Length; ++i)
             {
