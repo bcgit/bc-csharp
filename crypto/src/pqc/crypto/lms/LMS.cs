@@ -14,7 +14,10 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
         /// <param name="I">The key identifier.</param>
         /// <param name="masterSecret">The master secret.</param>
         /// <returns>The private key.</returns>
-        /// <exception cref="System.ArgumentException">The master secret is too short.</exception>
+        /// <exception cref="System.ArgumentException">
+        /// <paramref name="I"/> is null or not 16 bytes, <paramref name="masterSecret"/> is null or shorter than the
+        /// parameter set's M, or <paramref name="q"/> is negative or greater than 2^H.
+        /// </exception>
         // TODO[api] Remove, it only forwards to LmsEngine.GenerateKey
         public static LmsPrivateKeyParameters GenerateKeys(LMSigParameters parameterSet,
             LMOtsParameters lmOtsParameters, int q, byte[] I, byte[] masterSecret)

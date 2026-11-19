@@ -165,7 +165,6 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
         /// <param name="message">The message.</param>
         /// <param name="preHashed">true if the message has already been hashed.</param>
         /// <returns>The signature.</returns>
-        // TODO[api] Rename
         public static LMOtsSignature lm_ots_generate_signature(LMSigParameters sigParams, LMOtsPrivateKey privateKey,
             byte[][] path, byte[] message, bool preHashed)
 #pragma warning restore IDE1006

@@ -18,6 +18,9 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
         /// Check that the private key has signatures left, advancing the hierarchy if the lower levels are exhausted.
         /// </summary>
         /// <param name="keyPair">The private key.</param>
+        /// <exception cref="Org.BouncyCastle.Crypto.ExhaustedPrivateKeyException">
+        /// The key (or shard) has no signatures left.
+        /// </exception>
         // TODO[api] Remove
         public static void RangeTestKeys(HssPrivateKeyParameters keyPair) => keyPair.RangeTestKeys();
 

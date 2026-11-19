@@ -95,7 +95,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
             return this;
         }
 
-        /// <summary>Append zero bytes.</summary>
+        /// <summary>Append <paramref name="len"/> bytes, each with the value <paramref name="v"/>.</summary>
         /// <param name="v">The value of the padding bytes.</param>
         /// <param name="len">The number of bytes.</param>
         /// <returns>This composer.</returns>
