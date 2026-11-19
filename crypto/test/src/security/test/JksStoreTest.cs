@@ -7,6 +7,7 @@ using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
+using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
 using Org.BouncyCastle.Utilities.IO;
 using Org.BouncyCastle.Utilities.Test;
@@ -223,6 +224,46 @@ namespace Org.BouncyCastle.Security.Tests
         }
 
         [Test]
+        public void TestLoadHostileCertificateLength()
+        {
+            const string ChecksumFailure = "password incorrect or store tampered with";
+
+            char[] password = "changeit".ToCharArray();
+
+            foreach (int storeVersion in new int[]{ 1, 2 })
+            {
+                // Negative, larger than the whole store, and one more than the 16 bytes that remain (so within the
+                // store length, and refused only once the read itself falls short)
+                foreach (int certLength in new int[]{ int.MaxValue, -1, int.MinValue, 17 })
+                {
+                    byte[] store = BuildCertificateEntryStore(storeVersion, certLength, password);
+
+                    Assert.Catch<IOException>(() => new JksStore().LoadUnchecked(new MemoryStream(store, false)));
+
+                    // The checksum is valid under the password, so these are refused by the length check
+                    IOException e = Assert.Catch<IOException>(
+                        () => new JksStore().Load(new MemoryStream(store, false), password));
+                    Assert.AreNotEqual(ChecksumFailure, e.Message);
+
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                    e = Assert.Catch<IOException>(
+                        () => new JksStore().Load(new MemoryStream(store, false), password.AsSpan()));
+                    Assert.AreNotEqual(ChecksumFailure, e.Message);
+#endif
+                }
+
+                // A wrong password is still refused by the checksum, before the length is looked at
+                {
+                    byte[] store = BuildCertificateEntryStore(storeVersion, int.MaxValue, password);
+
+                    IOException e = Assert.Catch<IOException>(
+                        () => new JksStore().Load(new MemoryStream(store, false), "wrong".ToCharArray()));
+                    Assert.AreEqual(ChecksumFailure, e.Message);
+                }
+            }
+        }
+
+        [Test]
         public void TestLongAliasRoundtrip()
         {
             JksStore ks = new JksStore();
@@ -242,6 +283,50 @@ namespace Org.BouncyCastle.Security.Tests
 
             ks.SetCertificateEntry(new string('a', 70000), cert);
             Assert.Catch<IOException>(() => ks.Save(new MemoryStream(), "fredfred".ToCharArray()));
+        }
+
+        /// <summary>
+        /// A store holding one certificate entry with the given declared length followed by 16 bytes of data, and
+        /// a valid checksum for <paramref name="password"/>.
+        /// </summary>
+        private static byte[] BuildCertificateEntryStore(int storeVersion, int certLengthField, char[] password)
+        {
+            MemoryStream bOut = new MemoryStream();
+            using (var bw = new BinaryWriter(bOut, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                BinaryWriters.WriteInt32BigEndian(bw, unchecked((int)0xFEEDFEED));
+                BinaryWriters.WriteInt32BigEndian(bw, storeVersion);
+                BinaryWriters.WriteInt32BigEndian(bw, 1);   // entry count
+                BinaryWriters.WriteInt32BigEndian(bw, 2);   // certificate entry
+                WriteAsciiWithInt16Length(bw, "cert");      // alias
+                BinaryWriters.WriteInt64BigEndian(bw, 0L);  // date
+                if (storeVersion == 2)
+                {
+                    WriteAsciiWithInt16Length(bw, "X.509"); // certificate type
+                }
+                BinaryWriters.WriteInt32BigEndian(bw, certLengthField);
+                bw.Write(new byte[16]);
+            }
+            byte[] body = bOut.ToArray();
+
+            IDigest digest = DigestUtilities.GetDigest("SHA-1");
+            foreach (char c in password)
+            {
+                digest.Update((byte)(c >> 8));
+                digest.Update((byte)c);
+            }
+            byte[] whitener = System.Text.Encoding.ASCII.GetBytes("Mighty Aphrodite");
+            digest.BlockUpdate(whitener, 0, whitener.Length);
+            digest.BlockUpdate(body, 0, body.Length);
+
+            return Arrays.Concatenate(body, DigestUtilities.DoFinal(digest));
+        }
+
+        private static void WriteAsciiWithInt16Length(BinaryWriter bw, string s)
+        {
+            byte[] bytes = System.Text.Encoding.ASCII.GetBytes(s);
+            BinaryWriters.WriteInt16BigEndian(bw, (short)bytes.Length);
+            bw.Write(bytes);
         }
 
         private static byte[] BuildUncheckedKeyEntryStore(int keyDataLengthField, int keyDataLength)
