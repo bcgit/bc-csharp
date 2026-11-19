@@ -62,8 +62,15 @@ namespace Org.BouncyCastle.Asn1.IsisMtt.Ocsp
 
         /// <summary>Return an <see cref="RequestedCertificate"/> from a tagged object.</summary>
         /// <param name="obj">The tagged object.</param>
-        /// <param name="isExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <param name="isExplicit">
+        /// Must be true: an untagged CHOICE cannot be implicitly tagged.
+        /// </param>
         /// <returns>The <see cref="RequestedCertificate"/>.</returns>
+        /// <exception cref="ArgumentException"><paramref name="isExplicit"/> is false.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// <paramref name="obj"/> is not context-specific or is not explicitly tagged.
+        /// </exception>
         public static RequestedCertificate GetInstance(Asn1TaggedObject obj, bool isExplicit) =>
             Asn1Utilities.GetInstanceChoice(obj, isExplicit, GetInstance);
 
@@ -100,8 +107,15 @@ namespace Org.BouncyCastle.Asn1.IsisMtt.Ocsp
 
         /// <summary>Return an <see cref="RequestedCertificate"/> from a tagged object.</summary>
         /// <param name="taggedObject">The tagged object.</param>
-        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <param name="declaredExplicit">
+        /// Must be true: an untagged CHOICE cannot be implicitly tagged.
+        /// </param>
         /// <returns>The <see cref="RequestedCertificate"/>.</returns>
+        /// <exception cref="ArgumentException"><paramref name="declaredExplicit"/> is false.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="taggedObject"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// <paramref name="taggedObject"/> is not explicitly tagged.
+        /// </exception>
         public static RequestedCertificate GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetTaggedChoice(taggedObject, declaredExplicit, GetInstance);
 

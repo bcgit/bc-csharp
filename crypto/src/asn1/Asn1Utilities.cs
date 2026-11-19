@@ -349,7 +349,10 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="taggedObject">The tagged object.</param>
         /// <param name="tagClass">The tag class.</param>
         /// <param name="baseObject">On success, the base object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not tagged as declared.
+        /// </exception>
         public static bool TryGetExplicitBaseObject(Asn1TaggedObject taggedObject, int tagClass,
             out Asn1Encodable baseObject)
         {
@@ -363,7 +366,10 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="tagClass">The tag class.</param>
         /// <param name="tagNo">The tag number.</param>
         /// <param name="baseObject">On success, the base object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not tagged as declared.
+        /// </exception>
         public static bool TryGetExplicitBaseObject(Asn1TaggedObject taggedObject, int tagClass, int tagNo,
             out Asn1Encodable baseObject)
         {
@@ -385,7 +391,10 @@ namespace Org.BouncyCastle.Asn1
         /// <summary>Try to get the base object of an explicitly tagged object with the expected tag.</summary>
         /// <param name="taggedObject">The tagged object.</param>
         /// <param name="baseObject">On success, the base object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not tagged as declared.
+        /// </exception>
         public static bool TryGetExplicitContextBaseObject(Asn1TaggedObject taggedObject, out Asn1Encodable baseObject)
         {
             return TryGetExplicitBaseObject(taggedObject, Asn1Tags.ContextSpecific, out baseObject);
@@ -395,7 +404,10 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="taggedObject">The tagged object.</param>
         /// <param name="tagNo">The tag number.</param>
         /// <param name="baseObject">On success, the base object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not tagged as declared.
+        /// </exception>
         public static bool TryGetExplicitContextBaseObject(Asn1TaggedObject taggedObject, int tagNo,
             out Asn1Encodable baseObject)
         {
@@ -549,7 +561,10 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="taggedObject">The tagged object.</param>
         /// <param name="tagClass">The tag class.</param>
         /// <param name="baseTagged">On success, the base tagged object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not explicitly tagged, or its base object is not a tagged object.
+        /// </exception>
         public static bool TryGetExplicitBaseTagged(Asn1TaggedObject taggedObject, int tagClass,
             out Asn1TaggedObject baseTagged)
         {
@@ -581,7 +596,10 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="tagClass">The tag class.</param>
         /// <param name="tagNo">The tag number.</param>
         /// <param name="baseTagged">On success, the base tagged object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not explicitly tagged, or its base object is not a tagged object.
+        /// </exception>
         public static bool TryGetExplicitBaseTagged(Asn1TaggedObject taggedObject, int tagClass, int tagNo,
             out Asn1TaggedObject baseTagged)
         {
@@ -606,7 +624,10 @@ namespace Org.BouncyCastle.Asn1
         /// </summary>
         /// <param name="taggedObject">The tagged object.</param>
         /// <param name="baseTagged">On success, the base tagged object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not explicitly tagged, or its base object is not a tagged object.
+        /// </exception>
         public static bool TryGetExplicitContextBaseTagged(Asn1TaggedObject taggedObject,
             out Asn1TaggedObject baseTagged)
         {
@@ -631,7 +652,10 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="taggedObject">The tagged object.</param>
         /// <param name="tagNo">The tag number.</param>
         /// <param name="baseTagged">On success, the base tagged object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not explicitly tagged, or its base object is not a tagged object.
+        /// </exception>
         public static bool TryGetExplicitContextBaseTagged(Asn1TaggedObject taggedObject, int tagNo,
             out Asn1TaggedObject baseTagged)
         {
@@ -706,7 +730,13 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="baseTagClass">The tag class of the base object.</param>
         /// <param name="baseTagNo">The tag number of the base object.</param>
         /// <param name="baseTagged">On success, the base tagged object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="ArgumentException">
+        /// The tag matched but <paramref name="baseTagClass"/> is not a valid tag class.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not implicitly tagged, or its base does not have the expected tag.
+        /// </exception>
         public static bool TryGetImplicitBaseTagged(Asn1TaggedObject taggedObject, int tagClass, int tagNo,
             int baseTagClass, int baseTagNo, out Asn1TaggedObject baseTagged)
         {
@@ -740,7 +770,13 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="baseTagClass">The tag class of the base object.</param>
         /// <param name="baseTagNo">The tag number of the base object.</param>
         /// <param name="baseTagged">On success, the base tagged object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="ArgumentException">
+        /// The tag matched but <paramref name="baseTagClass"/> is not a valid tag class.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not implicitly tagged, or its base does not have the expected tag.
+        /// </exception>
         public static bool TryGetImplicitContextBaseTagged(Asn1TaggedObject taggedObject, int tagNo, int baseTagClass,
             int baseTagNo, out Asn1TaggedObject baseTagged)
         {
@@ -806,7 +842,13 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="declaredExplicit">true if the tagging was declared as explicit, false if implicit.</param>
         /// <param name="baseTagNo">The universal tag number of the base object.</param>
         /// <param name="baseUniversal">On success, the base object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="ArgumentException">
+        /// The tag matched but <paramref name="baseTagNo"/> is not a supported universal tag number.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not tagged as declared.
+        /// </exception>
         public static bool TryGetBaseUniversal(Asn1TaggedObject taggedObject, int tagClass, int tagNo,
             bool declaredExplicit, int baseTagNo, out Asn1Object baseUniversal)
         {
@@ -836,7 +878,13 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="declaredExplicit">true if the tagging was declared as explicit, false if implicit.</param>
         /// <param name="baseTagNo">The universal tag number of the base object.</param>
         /// <param name="baseUniversal">On success, the base object.</param>
-        /// <returns>true if the tag matched and the base object was obtained, false otherwise.</returns>
+        /// <returns>true if the tag matched, false otherwise.</returns>
+        /// <exception cref="ArgumentException">
+        /// The tag matched but <paramref name="baseTagNo"/> is not a supported universal tag number.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The tag matched but the object is not tagged as declared.
+        /// </exception>
         public static bool TryGetContextBaseUniversal(Asn1TaggedObject taggedObject, int tagNo, bool declaredExplicit,
             int baseTagNo, out Asn1Object baseUniversal)
         {
@@ -1121,7 +1169,8 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="sequencePosition">The position in the sequence; advanced if an element is consumed.</param>
         /// <param name="constructor">A function that constructs the result from the element.</param>
         /// <returns>The result.</returns>
-        /// <exception cref="InvalidOperationException">There are no more elements in the sequence.</exception>
+        /// <exception cref="ArgumentException">There are no more elements in the sequence.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sequencePosition"/> is negative.</exception>
         public static TResult Read<TResult>(Asn1Sequence sequence, ref int sequencePosition,
             Func<Asn1Encodable, TResult> constructor)
             where TResult : class
@@ -1139,7 +1188,11 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="state">The state passed to the constructor.</param>
         /// <param name="constructor">A function that constructs the result from the tagged object.</param>
         /// <returns>The result.</returns>
-        /// <exception cref="InvalidOperationException">There are no more elements in the sequence.</exception>
+        /// <exception cref="ArgumentException">
+        /// There are no more elements in the sequence, or the next element is not a tagged object.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sequencePosition"/> is negative.</exception>
+        /// <exception cref="InvalidOperationException">The next element does not have the expected tag.</exception>
         public static TResult ReadContextTagged<TState, TResult>(Asn1Sequence sequence, ref int sequencePosition,
             int tagNo, TState state, Func<Asn1TaggedObject, TState, TResult> constructor)
         {
@@ -1156,7 +1209,11 @@ namespace Org.BouncyCastle.Asn1
         /// <param name="state">The state passed to the constructor.</param>
         /// <param name="constructor">A function that constructs the result from the tagged object.</param>
         /// <returns>The result.</returns>
-        /// <exception cref="InvalidOperationException">There are no more elements in the sequence.</exception>
+        /// <exception cref="ArgumentException">
+        /// There are no more elements in the sequence, or the next element is not a tagged object.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sequencePosition"/> is negative.</exception>
+        /// <exception cref="InvalidOperationException">The next element does not have the expected tag.</exception>
         public static TResult ReadTagged<TState, TResult>(Asn1Sequence sequence, ref int sequencePosition, int tagClass,
             int tagNo, TState state, Func<Asn1TaggedObject, TState, TResult> constructor)
         {

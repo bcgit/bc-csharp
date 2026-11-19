@@ -157,6 +157,10 @@ namespace Org.BouncyCastle.Asn1
         /// </summary>
         /// <param name="twoDigitYearMax">The latest year that a two digit year may refer to.</param>
         /// <returns>The time value.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// This instance was created from a DateTime whose year is outside the 100-year window ending at
+        /// <paramref name="twoDigitYearMax"/>.
+        /// </exception>
         public DateTime ToDateTime(int twoDigitYearMax)
         {
             if (InRange(m_dateTime, twoDigitYearMax))

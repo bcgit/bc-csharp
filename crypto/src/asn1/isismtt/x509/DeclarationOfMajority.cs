@@ -45,8 +45,15 @@ namespace Org.BouncyCastle.Asn1.IsisMtt.X509
 
         /// <summary>Return an <see cref="DeclarationOfMajority"/> from a tagged object.</summary>
         /// <param name="taggedObject">The tagged object.</param>
-        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <param name="declaredExplicit">
+        /// Must be true: an untagged CHOICE cannot be implicitly tagged.
+        /// </param>
         /// <returns>The <see cref="DeclarationOfMajority"/>.</returns>
+        /// <exception cref="ArgumentException"><paramref name="declaredExplicit"/> is false.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="taggedObject"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// <paramref name="taggedObject"/> is not context-specific or is not explicitly tagged.
+        /// </exception>
         public static DeclarationOfMajority GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetInstanceChoice(taggedObject, declaredExplicit, GetInstance);
 
@@ -77,8 +84,15 @@ namespace Org.BouncyCastle.Asn1.IsisMtt.X509
 
         /// <summary>Return an <see cref="DeclarationOfMajority"/> from a tagged object.</summary>
         /// <param name="taggedObject">The tagged object.</param>
-        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <param name="declaredExplicit">
+        /// Must be true: an untagged CHOICE cannot be implicitly tagged.
+        /// </param>
         /// <returns>The <see cref="DeclarationOfMajority"/>.</returns>
+        /// <exception cref="ArgumentException"><paramref name="declaredExplicit"/> is false.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="taggedObject"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// <paramref name="taggedObject"/> is not explicitly tagged.
+        /// </exception>
         public static DeclarationOfMajority GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetTaggedChoice(taggedObject, declaredExplicit, GetInstance);
 

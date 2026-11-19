@@ -36,9 +36,11 @@ namespace Org.BouncyCastle.Asn1
         };
 
         /// <summary>
-        /// Create a DER bit string from its contents octets, or return null if the contents are null.
+        /// Create a DER bit string from its data bytes, with no unused bits, or return null if the data is null.
         /// </summary>
-        /// <param name="contents">The contents octets (the first byte is the number of unused bits), or null.</param>
+        /// <param name="contents">
+        /// The bit string data, without a leading unused-bits byte (0 unused bits is implied), or null.
+        /// </param>
         /// <returns>The new bit string, or null.</returns>
         public static DerBitString FromContentsOptional(byte[] contents)
         {

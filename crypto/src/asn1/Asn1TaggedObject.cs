@@ -20,22 +20,30 @@ namespace Org.BouncyCastle.Asn1
         private const int ParsedImplicit = 4;
 
         /// <summary>Return a context-specific tagged object from the given object.</summary>
-        /// <param name="obj">A tagged object, or an object from which one can be constructed, or null.</param>
-        /// <returns>The tagged object, or null if <paramref name="obj"/> is null.</returns>
+        /// <param name="obj">A tagged object, or an object from which one can be constructed.</param>
+        /// <returns>The tagged object.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="obj"/> is not a tagged object.</exception>
+        /// <exception cref="InvalidOperationException">The tag class is not context-specific.</exception>
         public static Asn1TaggedObject GetContextInstance(object obj) =>
             Asn1Utilities.CheckContextTagClass(CheckInstance(obj));
 
         /// <summary>Return a context-specific tagged object with a given tag number from the given object.</summary>
-        /// <param name="obj">A tagged object, or an object from which one can be constructed, or null.</param>
+        /// <param name="obj">A tagged object, or an object from which one can be constructed.</param>
         /// <param name="tagNo">The expected tag number.</param>
-        /// <returns>The tagged object, or null if <paramref name="obj"/> is null.</returns>
-        /// <exception cref="ArgumentException">The tag number does not match.</exception>
+        /// <returns>The tagged object.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="obj"/> is not a tagged object.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The tag class is not context-specific or the tag number does not match.
+        /// </exception>
         public static Asn1TaggedObject GetContextInstance(object obj, int tagNo) =>
             Asn1Utilities.CheckContextTag(CheckInstance(obj), tagNo);
 
         /// <summary>Return the element as a context-specific tagged object, if it is one.</summary>
-        /// <param name="element">The element, or null.</param>
+        /// <param name="element">The element.</param>
         /// <returns>The tagged object, or null if the element is not a context-specific tagged object.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static Asn1TaggedObject GetContextOptional(Asn1Encodable element)
         {
             var taggedObject = GetOptional(element);
@@ -47,9 +55,10 @@ namespace Org.BouncyCastle.Asn1
         /// <summary>
         /// Return the element as a context-specific tagged object with the given tag number, if it is one.
         /// </summary>
-        /// <param name="element">The element, or null.</param>
+        /// <param name="element">The element.</param>
         /// <param name="tagNo">The tag number.</param>
         /// <returns>The tagged object, or null if the element is not a matching tagged object.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static Asn1TaggedObject GetContextOptional(Asn1Encodable element, int tagNo)
         {
             var taggedObject = GetOptional(element);
