@@ -548,7 +548,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 
         /// <summary>Generate a random private key.</summary>
         /// <param name="random">The source of randomness.</param>
-        /// <param name="k">The private key (scalar).</param>
+        /// <param name="k">The buffer to receive the private key (seed).</param>
         // TODO[api] Rename k to sk
         public static void GeneratePrivateKey(SecureRandom random, byte[] k)
         {
@@ -569,7 +569,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Generate a random private key.</summary>
         /// <param name="random">The source of randomness.</param>
-        /// <param name="k">The private key (scalar).</param>
+        /// <param name="k">The buffer to receive the private key (seed).</param>
         // TODO[api] Rename k to sk
         public static void GeneratePrivateKey(SecureRandom random, Span<byte> k)
         {
@@ -2104,12 +2104,16 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Sign a message.</summary>
         /// <param name="sk">The private key (seed).</param>
         /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
         /// <param name="mLen">The length of the message.</param>
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void Sign(byte[] sk, int skOff, byte[] ctx, byte[] m, int mOff, int mLen, byte[] sig, int sigOff)
         {
             byte phflag = 0x00;
@@ -2122,12 +2126,16 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
         /// <param name="pk">The public key.</param>
         /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
         /// <param name="mLen">The length of the message.</param>
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void Sign(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] ctx, byte[] m, int mOff, int mLen,
             byte[] sig, int sigOff)
         {
@@ -2170,9 +2178,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 
         /// <summary>Sign a message.</summary>
         /// <param name="sk">The private key (seed).</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void Sign(ReadOnlySpan<byte> sk, byte[] ctx, ReadOnlySpan<byte> m, Span<byte> sig)
         {
             if (sk.Length != SecretKeySize)
@@ -2186,9 +2198,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Sign a message.</summary>
         /// <param name="sk">The private key (seed).</param>
         /// <param name="pk">The public key.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void Sign(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, byte[] ctx, ReadOnlySpan<byte> m,
             Span<byte> sig)
         {
@@ -2206,11 +2222,14 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
         /// <param name="sk">The private key (seed).</param>
         /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] ctx, byte[] ph, int phOff, byte[] sig, int sigOff)
         {
             byte phflag = 0x01;
@@ -2223,11 +2242,14 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
         /// <param name="pk">The public key.</param>
         /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] ctx, byte[] ph, int phOff,
             byte[] sig, int sigOff)
         {
@@ -2239,10 +2261,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
         /// <param name="sk">The private key (seed).</param>
         /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] ctx, IDigest ph, byte[] sig, int sigOff)
         {
             byte[] m = new byte[PrehashSize];
@@ -2259,10 +2284,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
         /// <param name="pk">The public key.</param>
         /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] ctx, IDigest ph, byte[] sig,
             int sigOff)
         {
@@ -2278,9 +2306,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
         /// <param name="sk">The private key (seed).</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(ReadOnlySpan<byte> sk, byte[] ctx, ReadOnlySpan<byte> ph, Span<byte> sig)
         {
             if (sk.Length != SecretKeySize)
@@ -2296,9 +2327,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
         /// <param name="sk">The private key (seed).</param>
         /// <param name="pk">The public key.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, byte[] ctx, ReadOnlySpan<byte> ph,
             Span<byte> sig)
         {
@@ -2316,9 +2350,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 
         /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
         /// <param name="sk">The private key (seed).</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(ReadOnlySpan<byte> sk, byte[] ctx, IDigest ph, Span<byte> sig)
         {
             if (sk.Length != SecretKeySize)
@@ -2336,9 +2373,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
         /// <param name="sk">The private key (seed).</param>
         /// <param name="pk">The public key.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, byte[] ctx, IDigest ph,
             Span<byte> sig)
         {
@@ -2597,11 +2637,15 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         /// <param name="pk">The public key.</param>
         /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
         /// <param name="mLen">The length of the message.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool Verify(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] ctx, byte[] m, int mOff,
             int mLen)
         {
@@ -2614,11 +2658,15 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         /// <param name="publicPoint">The public key as a decoded point.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
         /// <param name="mLen">The length of the message.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool Verify(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, byte[] m, int mOff,
             int mLen)
         {
@@ -2661,9 +2709,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Verify a signature.</summary>
         /// <param name="sig">The signature.</param>
         /// <param name="pk">The public key.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool Verify(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, byte[] ctx, ReadOnlySpan<byte> m)
         {
             if (sig.Length != SignatureSize)
@@ -2677,9 +2729,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>Verify a signature.</summary>
         /// <param name="sig">The signature.</param>
         /// <param name="publicPoint">The public key as a decoded point.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
         /// <param name="m">The message.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool Verify(ReadOnlySpan<byte> sig, PublicPoint publicPoint, byte[] ctx, ReadOnlySpan<byte> m)
         {
             if (sig.Length != SignatureSize)
@@ -2698,10 +2754,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         /// <param name="pk">The public key.</param>
         /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] ctx, byte[] ph, int phOff)
         {
             byte phflag = 0x01;
@@ -2715,10 +2774,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         /// <param name="publicPoint">The public key as a decoded point.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, byte[] ph,
             int phOff)
         {
@@ -2734,9 +2796,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         /// <param name="pk">The public key.</param>
         /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] ctx, IDigest ph)
         {
             byte[] m = new byte[PrehashSize];
@@ -2754,9 +2819,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <param name="sig">The signature.</param>
         /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         /// <param name="publicPoint">The public key as a decoded point.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, IDigest ph)
         {
             byte[] m = new byte[PrehashSize];
@@ -2774,9 +2842,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// </summary>
         /// <param name="sig">The signature.</param>
         /// <param name="pk">The public key.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, byte[] ctx,
             ReadOnlySpan<byte> ph)
         {
@@ -2795,9 +2866,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// </summary>
         /// <param name="sig">The signature.</param>
         /// <param name="publicPoint">The public key as a decoded point.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(ReadOnlySpan<byte> sig, PublicPoint publicPoint, byte[] ctx,
             ReadOnlySpan<byte> ph)
         {
@@ -2816,9 +2890,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// </summary>
         /// <param name="sig">The signature.</param>
         /// <param name="pk">The public key.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, byte[] ctx, IDigest ph)
         {
             if (sig.Length != SignatureSize)
@@ -2838,9 +2915,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// </summary>
         /// <param name="sig">The signature.</param>
         /// <param name="publicPoint">The public key as a decoded point.</param>
-        /// <param name="ctx">The context, which may be empty.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
         /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
         /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(ReadOnlySpan<byte> sig, PublicPoint publicPoint, byte[] ctx, IDigest ph)
         {
             if (sig.Length != SignatureSize)

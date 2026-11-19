@@ -21,7 +21,7 @@ namespace Org.BouncyCastle.Math.EC
         /// <summary>Create a new <see cref="SimpleLookupTable"/>.</summary>
         /// <param name="points">The points.</param>
         /// <param name="off">The offset into the array.</param>
-        /// <param name="len">The number of bytes.</param>
+        /// <param name="len">The number of points.</param>
         public SimpleLookupTable(ECPoint[] points, int off, int len)
         {
             this.points = Copy(points, off, len);

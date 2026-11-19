@@ -179,7 +179,9 @@ namespace Org.BouncyCastle.Math.EC
             return p;
         }
 
-        /// <summary>Create a point from affine coordinates.</summary>
+        /// <summary>
+        /// Create a point from affine coordinates, without checking that it is on the curve or of the correct order.
+        /// </summary>
         /// <param name="x">The affine x-coordinate.</param>
         /// <param name="y">The affine y-coordinate.</param>
         /// <returns>The point.</returns>

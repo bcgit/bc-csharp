@@ -955,10 +955,13 @@ namespace Org.BouncyCastle.Math
             this.sign = this.magnitude.Length < 1 ? 0 : 1;
         }
 
-        /// <summary>Create a new <see cref="BigInteger"/>.</summary>
+        /// <summary>Create a random probable prime of the given bit length.</summary>
         /// <param name="bitLength">The bit length.</param>
-        /// <param name="certainty">The certainty.</param>
-        /// <param name="random">The source of randomness.</param>
+        /// <param name="certainty">
+        /// The probability that the result is composite is at most 2^-certainty; a certainty of less than 1 skips the
+        /// primality test, so the result is just a random odd number of the given bit length.
+        /// </param>
+        /// <param name="random">The source of randomness; use a SecureRandom for cryptographic keys.</param>
         public BigInteger(int bitLength, int certainty, Random random)
         {
             if (bitLength < 2)

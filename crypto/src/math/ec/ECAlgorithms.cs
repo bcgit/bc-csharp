@@ -263,10 +263,13 @@ namespace Org.BouncyCastle.Math.EC
             return Multiply(p, k);
         }
 
-        /// <summary>Check that a point is valid: not null, normalizable, and on the curve.</summary>
+        /// <summary>
+        /// Check that a point is valid: on the curve and, when the curve's order is known, of the correct order. The
+        /// point at infinity is accepted.
+        /// </summary>
         /// <param name="p">The point.</param>
         /// <returns>The point, if valid.</returns>
-        /// <exception cref="ArgumentException">The point is not valid.</exception>
+        /// <exception cref="InvalidOperationException">The point is not valid.</exception>
         public static ECPoint ValidatePoint(ECPoint p)
         {
             if (!p.IsValid())
