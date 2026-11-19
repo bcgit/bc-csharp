@@ -7,6 +7,7 @@ using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.IO;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Operators.Utilities;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.IO;
 
@@ -43,7 +44,12 @@ namespace Org.BouncyCastle.Cms
             Generate(CmsUtilities.GetTypedData(content), new DerObjectIdentifier(encryptionOid));
 
         /// <summary>Generate an authenticated object that contains an CMS Authenticated Data object.</summary>
-        public CmsAuthenticatedData Generate(CmsTypedData content, DerObjectIdentifier macOid)
+        public CmsAuthenticatedData Generate(CmsTypedData content, DerObjectIdentifier macOid) =>
+            Generate(content, macOid, digestOid: null);
+
+        // TODO[cms] Make public once the authenticated attributes path works
+        internal CmsAuthenticatedData Generate(CmsTypedData content, DerObjectIdentifier macOid,
+            DerObjectIdentifier digestOid)
         {
             try
             {
@@ -52,7 +58,7 @@ namespace Org.BouncyCastle.Cms
 
                 keyGen.Init(new KeyGenerationParameters(m_random, keyGen.DefaultStrength));
 
-                return Generate(content, macOid, keyGen);
+                return Generate(content, macOid, digestOid, keyGen);
             }
             catch (SecurityUtilityException e)
             {
@@ -64,79 +70,103 @@ namespace Org.BouncyCastle.Cms
          * generate an enveloped object that contains an CMS Enveloped Data
          * object using the given provider and the passed in key generator.
          */
-        private CmsAuthenticatedData Generate(CmsProcessable content, DerObjectIdentifier macOid, CipherKeyGenerator keyGen)
+        private CmsAuthenticatedData Generate(CmsTypedData content, DerObjectIdentifier macOid,
+            DerObjectIdentifier digestOid, CipherKeyGenerator keyGen)
         {
-            AlgorithmIdentifier macAlgID;
-            KeyParameter encKey;
-            Asn1OctetString encContent;
-            Asn1OctetString macResult;
+            // TODO[cms] Review exception handling
 
-            try
-            {
-                // FIXME Will this work for macs?
-                byte[] encKeyBytes = keyGen.GenerateKey();
-                encKey = ParameterUtilities.CreateKeyParameter(macOid, encKeyBytes);
+            // FIXME Will this work for macs?
+            byte[] encKeyBytes = keyGen.GenerateKey();
+            KeyParameter encKey = ParameterUtilities.CreateKeyParameter(macOid, encKeyBytes);
 
 #pragma warning disable CS0618 // Type or member is obsolete
-                Asn1Encodable asn1Params = GenerateAsn1Parameters(macOid.GetID(), encKeyBytes);
+            Asn1Encodable asn1Params = GenerateAsn1Parameters(macOid.GetID(), encKeyBytes);
 
-                macAlgID = GetAlgorithmIdentifier(macOid.GetID(), encKey, asn1Params, out var cipherParameters);
+            AlgorithmIdentifier macAlgID = GetAlgorithmIdentifier(macOid.GetID(), encKey, asn1Params, out var cipherParameters);
 #pragma warning restore CS0618 // Type or member is obsolete
 
-                IMac mac = MacUtilities.GetMac(macOid);
-                // TODO Confirm no ParametersWithRandom needed
-                // FIXME Only passing key at the moment
-                //mac.Init(cipherParameters);
-                mac.Init(encKey);
+            IMac mac = MacUtilities.GetMac(macOid);
+            // TODO Confirm no ParametersWithRandom needed
+            // FIXME Only passing key at the moment
+            //mac.Init(cipherParameters);
+            mac.Init(encKey);
 
-                var bOut = new MemoryStream();
+            DerSet recipientInfos = DerSet.Map(recipientInfoGenerators, rig => rig.Generate(encKey, m_random));
+
+            Asn1Set authed = null;
+            AlgorithmIdentifier digestAlgID = null;
+
+            var bOut = new MemoryStream();
+
+            if (digestOid != null)
+            {
+                digestAlgID = DefaultDigestAlgorithmFinder.Instance.Find(digestOid);
+
+                IDigest digest = DigestUtilities.GetDigest(digestAlgID);
+
+                using (var dOut = new TeeOutputStream(bOut, new DigestSink(digest)))
+                {
+                    content.Write(dOut);
+                }
+
+                var parameters = GetBaseParameters(content.ContentType, digestAlgID, macAlgID,
+                    DigestUtilities.DoFinal(digest));
+
+                var authGen = m_authGen ?? new DefaultAuthenticatedAttributeTableGenerator();
+                authed = new DerSet(authGen.GetAttributes(parameters).ToAsn1EncodableVector());
+
+                using (var mOut = new MacSink(mac))
+                {
+                    authed.EncodeTo(mOut, Asn1Encodable.Der);
+                }
+            }
+            else
+            {
+                // TODO[cms]
+                //CmsUtilities.CheckUnauthenticatedMacIV(macAlgID);
+
                 using (var mOut = new TeeOutputStream(bOut, new MacSink(mac)))
                 {
                     content.Write(mOut);
                 }
-
-                encContent = new BerOctetString(bOut.ToArray());
-
-                byte[] macOctets = MacUtilities.DoFinal(mac);
-                macResult = new DerOctetString(macOctets);
-            }
-            catch (SecurityUtilityException e)
-            {
-                throw new CmsException("couldn't create cipher.", e);
-            }
-            catch (InvalidKeyException e)
-            {
-                throw new CmsException("key invalid in message.", e);
-            }
-            catch (IOException e)
-            {
-                throw new CmsException("exception decoding algorithm parameters.", e);
             }
 
-            DerSet recipientInfos;
-            try
-            {
-                recipientInfos = DerSet.Map(recipientInfoGenerators, rig => rig.Generate(encKey, m_random));
-            }
-            catch (InvalidKeyException e)
-            {
-                throw new CmsException("key inappropriate for algorithm.", e);
-            }
-            catch (GeneralSecurityException e)
-            {
-                throw new CmsException("error making encrypted content.", e);
-            }
+            Asn1OctetString encContent = Encapsulate(bOut.ToArray());
 
-            var eci = new ContentInfo(CmsObjectIdentifiers.Data, encContent);
+            byte[] macOctets = MacUtilities.DoFinal(mac);
+            Asn1OctetString macResult = new DerOctetString(macOctets);
+
+            var unauthed = GetUnauthedAttrSet();
+
+            var eci = new ContentInfo(content.ContentType, encContent);
 
             var originatorInfo = m_originatorInformation?.ToAsn1Structure();
 
-            var authenticatedData = new AuthenticatedData(originatorInfo, recipientInfos, macAlgID, null, eci, null,
-                macResult, null);
+            var authenticatedData = new AuthenticatedData(originatorInfo, recipientInfos, macAlgID, digestAlgID, eci,
+                authed, macResult, unauthed);
 
             var contentInfo = new ContentInfo(CmsObjectIdentifiers.AuthenticatedData, authenticatedData);
 
             return new CmsAuthenticatedData(contentInfo);
+        }
+
+        private Asn1OctetString Encapsulate(byte[] content)
+        {
+            // TODO[cms] Configurable on CmsEnvelopedGenerator (but needs support in more places than here)
+            string encoding = Asn1Encodable.Ber;
+
+            return Asn1Encodable.Ber.Equals(encoding) ? (Asn1OctetString)new BerOctetString(content)
+                :                                       (Asn1OctetString)new DerOctetString(content);
+        }
+
+        private Asn1Set GetUnauthedAttrSet()
+        {
+            // TODO[cms] Configurable on CmsEnvelopedGenerator (but needs support in more places than here)
+            string encoding = Asn1Encodable.Ber;
+
+            return Asn1Encodable.Ber.Equals(encoding) ? CmsUtilities.GetAttrBerSet(m_unauthGen)
+                :  Asn1Encodable.Der.Equals(encoding) ? CmsUtilities.GetAttrDerSet(m_unauthGen)
+                :                                       CmsUtilities.GetAttrDLSet(m_unauthGen);
         }
     }
 }

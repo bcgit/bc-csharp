@@ -29,6 +29,9 @@ using Org.BouncyCastle.Utilities.IO.Pem;
 using Org.BouncyCastle.Utilities.Test;
 using Org.BouncyCastle.X509;
 
+using Attribute = Org.BouncyCastle.Asn1.Cms.Attribute;
+using AttributeTable = Org.BouncyCastle.Asn1.Cms.AttributeTable;
+
 namespace Org.BouncyCastle.Cms.Tests
 {
     [TestFixture]
@@ -734,8 +737,8 @@ namespace Org.BouncyCastle.Cms.Tests
                 Assert.True(gen.GetGeneratedDigests().TryGetValue(signer.DigestAlgorithmID.Algorithm.GetID(),
                     out var contentDigest));
 
-                Asn1.Cms.AttributeTable table = signer.SignedAttributes;
-                Asn1.Cms.Attribute hash = table[CmsAttributes.MessageDigest];
+                AttributeTable table = signer.SignedAttributes;
+                Attribute hash = table[CmsAttributes.MessageDigest];
 
                 Assert.True(Arrays.AreEqual(contentDigest, ((Asn1OctetString)hash.AttrValues[0]).GetOctets()));
             }
@@ -829,8 +832,8 @@ namespace Org.BouncyCastle.Cms.Tests
                 Assert.True(gen.GetGeneratedDigests().TryGetValue(signer.DigestAlgorithmID.Algorithm.GetID(),
                     out var contentDigest));
 
-                Asn1.Cms.AttributeTable table = signer.SignedAttributes;
-                Asn1.Cms.Attribute hash = table[CmsAttributes.MessageDigest];
+                AttributeTable table = signer.SignedAttributes;
+                Attribute hash = table[CmsAttributes.MessageDigest];
 
                 Assert.True(Arrays.AreEqual(contentDigest, ((Asn1OctetString)hash.AttrValues[0]).GetOctets()));
             }
@@ -987,14 +990,12 @@ namespace Org.BouncyCastle.Cms.Tests
 
             byte[] hash = DigestUtilities.CalculateDigest("SHA1", testBytes);
 
-            Asn1.Cms.Attribute attr = new Asn1.Cms.Attribute(CmsAttributes.MessageDigest,
-                new DerSet(new DerOctetString(hash)));
+            Attribute attr = new Attribute(CmsAttributes.MessageDigest, new DerSet(new DerOctetString(hash)));
 
             Asn1EncodableVector v = new Asn1EncodableVector(attr);
 
             CmsSignedDataGenerator gen = new CmsSignedDataGenerator();
-            gen.AddSigner(SignKP.Private, SignCert, CmsSignedGenerator.DigestSha1,
-                new Asn1.Cms.AttributeTable(v), null);
+            gen.AddSigner(SignKP.Private, SignCert, CmsSignedGenerator.DigestSha1, new AttributeTable(v), null);
             gen.AddCertificates(x509Certs);
 
             CmsSignedData s = gen.Generate(new CmsAbsentContent(), encapsulate: false);
@@ -2820,9 +2821,9 @@ namespace Org.BouncyCastle.Cms.Tests
                 m_certificate = certificate ?? throw new ArgumentNullException(nameof(certificate));
             }
 
-            public Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
+            public AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
             {
-                Asn1.Cms.AttributeTable table = m_inner.GetAttributes(parameters);
+                AttributeTable table = m_inner.GetAttributes(parameters);
 
                 if (table[Asn1.Pkcs.PkcsObjectIdentifiers.IdAASigningCertificateV2] != null)
                     return table;
@@ -2849,9 +2850,9 @@ namespace Org.BouncyCastle.Cms.Tests
         private class RemoveProtectionGenerator
             : CmsAttributeTableGenerator
         {
-            public Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
+            public AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
             {
-                Asn1.Cms.AttributeTable table = new DefaultSignedAttributeTableGenerator().GetAttributes(parameters);
+                AttributeTable table = new DefaultSignedAttributeTableGenerator().GetAttributes(parameters);
 
                 return table.Remove(CmsAttributes.CmsAlgorithmProtect);
             }

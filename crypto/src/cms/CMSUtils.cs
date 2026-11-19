@@ -410,5 +410,17 @@ namespace Org.BouncyCastle.Cms
 
             return -1;
         }
+
+        internal static Asn1Set GetAttrBerSet(CmsAttributeTableGenerator gen) =>
+            gen == null ? null : new BerSet(gen.GetAttributes(GetEmptyParameters()).ToAsn1EncodableVector());
+
+        internal static Asn1Set GetAttrDerSet(CmsAttributeTableGenerator gen) =>
+            gen == null ? null : new DerSet(gen.GetAttributes(GetEmptyParameters()).ToAsn1EncodableVector());
+
+        internal static Asn1Set GetAttrDLSet(CmsAttributeTableGenerator gen) =>
+            gen == null ? null : new DLSet(gen.GetAttributes(GetEmptyParameters()).ToAsn1EncodableVector());
+
+        private static Dictionary<CmsAttributeTableParameter, object> GetEmptyParameters() =>
+            new Dictionary<CmsAttributeTableParameter, object>();
     }
 }
