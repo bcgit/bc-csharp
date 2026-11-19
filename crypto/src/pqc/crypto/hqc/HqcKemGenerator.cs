@@ -29,15 +29,19 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             byte[] salt = new byte[parameters.SaltSizeBytes];
             byte[] pk = key.InternalPublicKey;
 
-            engine.Encaps(u, v, K, pk, salt, m_random);
+            try
+            {
+                engine.Encaps(u, v, K, pk, salt, m_random);
 
-            byte[] cipherText = Arrays.ConcatenateAll(u, v, salt);
-            byte[] secret = Arrays.CopySegment(K, 0, 32);
-
-            // K holds the shared secret followed by theta, the encryption seed
-            Arrays.ZeroMemory(K);
-
-            return new SecretWithEncapsulationImpl(secret, cipherText);
+                byte[] cipherText = Arrays.ConcatenateAll(u, v, salt);
+                return new SecretWithEncapsulationImpl(Arrays.CopySegment(K, 0, HqcEngine.SharedSecretBytes),
+                    cipherText);
+            }
+            finally
+            {
+                // K holds the shared secret followed by theta, the encryption seed
+                Arrays.ZeroMemory(K);
+            }
         }
 
         private sealed class SecretWithEncapsulationImpl
