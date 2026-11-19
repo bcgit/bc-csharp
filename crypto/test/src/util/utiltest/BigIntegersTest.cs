@@ -5,7 +5,7 @@ using NUnit.Framework;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Security;
 
-namespace Org.BouncyCastle.Utilities.Test
+namespace Org.BouncyCastle.Utilities.UtilTests
 {
     [TestFixture]
     public class BigIntegersTest
