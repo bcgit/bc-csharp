@@ -244,7 +244,11 @@ namespace Org.BouncyCastle.Utilities
         /// <param name="aOff">The offset into <paramref name="a"/> at which to start comparing.</param>
         /// <param name="b">The second array.</param>
         /// <param name="bOff">The offset into <paramref name="b"/> at which to start comparing.</param>
-        /// <returns>true if the contents are equal, false otherwise (including when either array is null).</returns>
+        /// <returns>true if the contents are equal, false otherwise.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="a"/> or <paramref name="b"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="len"/> is negative, or a segment is not within its array.
+        /// </exception>
         public static bool FixedTimeEquals(int len, byte[] a, int aOff, byte[] b, int bOff)
         {
             if (len < 0)
@@ -265,7 +269,11 @@ namespace Org.BouncyCastle.Utilities
         /// <param name="aOff">The offset into <paramref name="a"/> at which to start comparing.</param>
         /// <param name="b">The second array.</param>
         /// <param name="bOff">The offset into <paramref name="b"/> at which to start comparing.</param>
-        /// <returns>true if the contents are equal, false otherwise (including when either array is null).</returns>
+        /// <returns>true if the contents are equal, false otherwise.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="a"/> or <paramref name="b"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="len"/> is negative, or a segment is not within its array.
+        /// </exception>
         [CLSCompliant(false)]
         public static bool FixedTimeEquals(int len, ulong[] a, int aOff, ulong[] b, int bOff)
         {
@@ -1265,7 +1273,8 @@ namespace Org.BouncyCastle.Utilities
         /// <param name="b">The second array, or null.</param>
         /// <returns>
         /// A new array holding the elements of <paramref name="a"/> followed by those of <paramref name="b"/>; null
-        /// arrays are treated as empty.
+        /// arrays are treated as empty, except that the result is null if both <paramref name="a"/> and
+        /// <paramref name="b"/> are null.
         /// </returns>
         public static byte[] Concatenate(byte[] a, byte[] b)
         {
@@ -1285,7 +1294,8 @@ namespace Org.BouncyCastle.Utilities
         /// <param name="b">The second array, or null.</param>
         /// <returns>
         /// A new array holding the elements of <paramref name="a"/> followed by those of <paramref name="b"/>; null
-        /// arrays are treated as empty.
+        /// arrays are treated as empty, except that the result is null if both <paramref name="a"/> and
+        /// <paramref name="b"/> are null.
         /// </returns>
         [CLSCompliant(false)]
         public static ushort[] Concatenate(ushort[] a, ushort[] b)
@@ -1338,7 +1348,8 @@ namespace Org.BouncyCastle.Utilities
         /// <param name="b">The second array, or null.</param>
         /// <returns>
         /// A new array holding the elements of <paramref name="a"/> followed by those of <paramref name="b"/>; null
-        /// arrays are treated as empty.
+        /// arrays are treated as empty, except that the result is null if both <paramref name="a"/> and
+        /// <paramref name="b"/> are null.
         /// </returns>
         public static int[] Concatenate(int[] a, int[] b)
         {
@@ -1358,7 +1369,8 @@ namespace Org.BouncyCastle.Utilities
         /// <param name="b">The second array, or null.</param>
         /// <returns>
         /// A new array holding the elements of <paramref name="a"/> followed by those of <paramref name="b"/>; null
-        /// arrays are treated as empty.
+        /// arrays are treated as empty, except that the result is null if both <paramref name="a"/> and
+        /// <paramref name="b"/> are null.
         /// </returns>
         [CLSCompliant(false)]
         public static uint[] Concatenate(uint[] a, uint[] b)
@@ -1878,7 +1890,7 @@ namespace Org.BouncyCastle.Utilities
         /// </summary>
         /// <param name="a">The first array.</param>
         /// <param name="b">The second array.</param>
-        /// <returns>true if the contents are equal, false otherwise (including when either array is null).</returns>
+        /// <returns>true if the contents are equal, false otherwise (including when the lengths differ).</returns>
         public static bool FixedTimeEquals(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b) =>
             CryptographicOperations.FixedTimeEquals(a, b);
 

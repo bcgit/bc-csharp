@@ -36,14 +36,14 @@ namespace Org.BouncyCastle.Utilities.IO
         /// <summary>Gets the default buffer size.</summary>
         public static int DefaultBufferSize => MaxStackAlloc;
 
-        /// <summary>Read a stream to its end, discarding the data.</summary>
-        /// <param name="source">The source.</param>
-        /// <param name="destination">The destination.</param>
+        /// <summary>Copy all the data from one stream to another.</summary>
+        /// <param name="source">The stream to read from.</param>
+        /// <param name="destination">The stream to write to.</param>
         public static void CopyTo(Stream source, Stream destination) => CopyTo(source, destination, DefaultBufferSize);
 
-        /// <summary>Read a stream to its end, discarding the data.</summary>
-        /// <param name="source">The source.</param>
-        /// <param name="destination">The destination.</param>
+        /// <summary>Copy all the data from one stream to another.</summary>
+        /// <param name="source">The stream to read from.</param>
+        /// <param name="destination">The stream to write to.</param>
         /// <param name="bufferSize">The size of the buffer used for reading.</param>
         public static void CopyTo(Stream source, Stream destination, int bufferSize)
         {
@@ -140,8 +140,9 @@ namespace Org.BouncyCastle.Utilities.IO
         public static void PipeAll(Stream inStr, Stream outStr, int bufferSize) => CopyTo(inStr, outStr, bufferSize);
 
         /// <summary>
-        /// Pipe all bytes from <c>inStr</c> to <c>outStr</c>, throwing <c>StreamFlowException</c> if greater
-        /// than <c>limit</c> bytes in <c>inStr</c>.
+        /// Pipe all bytes from <paramref name="inStr"/> to <paramref name="outStr"/>, throwing
+        /// <see cref="StreamOverflowException"/> if <paramref name="inStr"/> holds more than <paramref name="limit"/>
+        /// bytes.
         /// </summary>
         /// <param name="inStr">
         /// A <see cref="Stream"/>
@@ -153,20 +154,29 @@ namespace Org.BouncyCastle.Utilities.IO
         /// A <see cref="Stream"/>
         /// </param>
         /// <returns>The number of bytes actually transferred, if not greater than <c>limit</c></returns>
-        /// <exception cref="IOException"></exception>
+        /// <exception cref="StreamOverflowException">
+        /// <paramref name="inStr"/> holds more than <paramref name="limit"/> bytes; data up to the limit may already
+        /// have been written to <paramref name="outStr"/>.
+        /// </exception>
+        /// <exception cref="IOException">An I/O error occurs.</exception>
         public static long PipeAllLimited(Stream inStr, long limit, Stream outStr) =>
             PipeAllLimited(inStr, limit, outStr, DefaultBufferSize);
 
         /// <summary>
-        /// Pipe all bytes from <c>inStr</c> to <c>outStr</c>, throwing <c>StreamFlowException</c> if greater than
-        /// <c>limit</c> bytes in <c>inStr</c>.
+        /// Pipe all bytes from <paramref name="inStr"/> to <paramref name="outStr"/>, throwing
+        /// <see cref="StreamOverflowException"/> if <paramref name="inStr"/> holds more than <paramref name="limit"/>
+        /// bytes.
         /// </summary>
         /// <param name="inStr"> A <see cref="Stream"/> </param>
         /// <param name="limit"> A <see cref="System.Int64"/> </param>
         /// <param name="outStr"> A <see cref="Stream"/> </param>
         /// <param name="bufferSize">The buffer size.</param>
         /// <returns>The number of bytes actually transferred, if not greater than <c>limit</c></returns>
-        /// <exception cref="IOException"></exception>
+        /// <exception cref="StreamOverflowException">
+        /// <paramref name="inStr"/> holds more than <paramref name="limit"/> bytes; data up to the limit may already
+        /// have been written to <paramref name="outStr"/>.
+        /// </exception>
+        /// <exception cref="IOException">An I/O error occurs.</exception>
         public static long PipeAllLimited(Stream inStr, long limit, Stream outStr, int bufferSize)
         {
             using (var limited = new LimitedInputStream(limit, inStr, leaveOpen: true))

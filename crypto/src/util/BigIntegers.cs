@@ -367,8 +367,14 @@ namespace Org.BouncyCastle.Utilities
         }
 
         /// <summary>
-        /// Calculate the modular inverse of a value modulo an odd modulus, in constant time with respect to the value.
+        /// Calculate the modular inverse of a value modulo an odd modulus.
         /// </summary>
+        /// <remarks>
+        /// The inversion itself runs in constant time with respect to the value. Reducing <paramref name="X"/> when it
+        /// is negative or longer than <paramref name="M"/>, and converting to and from <see cref="BigInteger"/>, are
+        /// not constant-time, so pass <paramref name="X"/> already reduced to [0, M) when it is secret. Whether
+        /// <paramref name="X"/> is invertible is not hidden, since a non-invertible value throws.
+        /// </remarks>
         /// <param name="M">The odd, positive modulus.</param>
         /// <param name="X">The value to invert.</param>
         /// <returns>The inverse of <paramref name="X"/> modulo <paramref name="M"/>.</returns>
@@ -471,8 +477,14 @@ namespace Org.BouncyCastle.Utilities
         }
 
         /// <summary>
-        /// Determine whether a value is coprime to an odd modulus, in constant time with respect to the value.
+        /// Determine whether a value is coprime to an odd modulus.
         /// </summary>
+        /// <remarks>
+        /// The coprimality test itself runs in constant time with respect to the value. Reducing
+        /// <paramref name="X"/> when it is negative or longer than <paramref name="M"/>, and converting it from
+        /// <see cref="BigInteger"/>, are not constant-time, so pass <paramref name="X"/> already reduced to [0, M)
+        /// when it is secret.
+        /// </remarks>
         /// <param name="M">The odd, positive modulus.</param>
         /// <param name="X">The value to test.</param>
         /// <returns>
