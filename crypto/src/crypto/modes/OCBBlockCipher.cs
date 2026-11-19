@@ -246,7 +246,7 @@ namespace Org.BouncyCastle.Crypto.Modes
 
         /// <summary>Process the nonce.</summary>
         /// <param name="N">The nonce.</param>
-        /// <returns>The offset in bits into the stretched nonce of the start of the key stream.</returns>
+        /// <returns>The bit offset ("bottom") into the stretched nonce from which Offset_0 is taken.</returns>
         protected virtual int ProcessNonce(byte[] N)
         {
             byte[] nonce = new byte[16];
@@ -804,9 +804,12 @@ namespace Org.BouncyCastle.Crypto.Modes
             return result;
         }
 
-        /// <summary>Extend a block to twice its length by exclusive-oring it with a shifted copy of itself.</summary>
-        /// <param name="block">The block, whose first bytes hold the original value.</param>
-        /// <param name="pos">The position at which the extension starts.</param>
+        /// <summary>
+        /// Pad a partial block in place with OCB 10* padding: a 0x80 byte at pos, then zero bytes up to the end of
+        /// the 16-byte block.
+        /// </summary>
+        /// <param name="block">The block, whose first <paramref name="pos"/> bytes hold the partial data.</param>
+        /// <param name="pos">The position at which the padding starts.</param>
         protected static void OCB_extend(byte[] block, int pos)
         {
             block[pos] = (byte) 0x80;

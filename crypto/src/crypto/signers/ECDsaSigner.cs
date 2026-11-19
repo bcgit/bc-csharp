@@ -226,10 +226,13 @@ namespace Org.BouncyCastle.Crypto.Signers
             return new FixedPointCombMultiplier();
         }
 
-        /// <summary>Get the denominator of a point's coordinates, for batch inversion.</summary>
+        /// <summary>
+        /// Get the projective denominator of a point's X coordinate, so that verification can compare against r
+        /// without normalizing the point.
+        /// </summary>
         /// <param name="coordinateSystem">The coordinate system of the point.</param>
         /// <param name="p">The point.</param>
-        /// <returns>The denominator, or null if the point has none.</returns>
+        /// <returns>The denominator, or null if the coordinate system has none.</returns>
         protected virtual ECFieldElement GetDenominator(int coordinateSystem, ECPoint p)
         {
             switch (coordinateSystem)

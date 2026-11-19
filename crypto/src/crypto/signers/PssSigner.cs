@@ -38,7 +38,10 @@ namespace Org.BouncyCastle.Crypto.Signers
         /// Create a signer that does not hash the message, so the caller supplies an already hashed message.
         /// </summary>
         /// <param name="cipher">The cipher to use for the RSA operation.</param>
-        /// <param name="digest">The digest used for the mask generation function and the salt.</param>
+        /// <param name="digest">
+        /// The digest that was used to hash the message; it also hashes M' and is the MGF1 hash, and its output size
+        /// sets the salt length.
+        /// </param>
         /// <returns>The new signer.</returns>
         public static PssSigner CreateRawSigner(IAsymmetricBlockCipher cipher, IDigest digest)
         {
@@ -50,7 +53,9 @@ namespace Org.BouncyCastle.Crypto.Signers
         /// Create a signer that does not hash the message, so the caller supplies an already hashed message.
         /// </summary>
         /// <param name="cipher">The cipher to use for the RSA operation.</param>
-        /// <param name="digest">The digest used for the mask generation function and the salt.</param>
+        /// <param name="digest">
+        /// The digest that was used to hash the message; it also hashes M' and is the MGF1 hash.
+        /// </param>
         /// <param name="saltLen">The length of the salt in bytes.</param>
         /// <returns>The new signer.</returns>
         public static PssSigner CreateRawSigner(IAsymmetricBlockCipher cipher, IDigest digest, int saltLen)

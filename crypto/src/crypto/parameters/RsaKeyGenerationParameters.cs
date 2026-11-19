@@ -16,8 +16,10 @@ namespace Org.BouncyCastle.Crypto.Parameters
         /// <summary>Create a new <see cref="RsaKeyGenerationParameters"/>.</summary>
         /// <param name="publicExponent">The public exponent.</param>
         /// <param name="random">The source of randomness.</param>
-        /// <param name="strength">The security strength in bits.</param>
-        /// <param name="certainty">The certainty.</param>
+        /// <param name="strength">The size of the RSA modulus to generate, in bits (for example 2048).</param>
+        /// <param name="certainty">
+        /// The certainty for the probabilistic primality testing of the generated primes.
+        /// </param>
         public RsaKeyGenerationParameters(
             BigInteger publicExponent,
             SecureRandom random,

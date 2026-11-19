@@ -40,7 +40,7 @@ namespace Org.BouncyCastle.Crypto.Generators
 
         /// <summary>
         /// Generates a 256 bit key in the format required for Poly1305 - e.g.
-        /// <code>k[0] ... k[15], r[0] ... r[15]</code> with the required bits in <code>r</code> cleared
+        /// <code>r[0] ... r[15], k[0] ... k[15]</code> with the required bits in <code>r</code> cleared
         /// as per <see cref="Clamp(byte[])"/>.
         /// </summary>
         protected override byte[] EngineGenerateKey()
@@ -64,21 +64,21 @@ namespace Org.BouncyCastle.Crypto.Generators
 
         /// <summary>
         /// Modifies an existing 32 byte key value to comply with the requirements of the Poly1305 key by
-        /// clearing required bits in the <code>r</code> (second 16 bytes) portion of the key.<br/>
+        /// clearing required bits in the <code>r</code> (first 16 bytes) portion of the key.<br/>
         /// Specifically:
         /// <ul>
         /// <li>r[3], r[7], r[11], r[15] have top four bits clear (i.e., are {0, 1, . . . , 15})</li>
         /// <li>r[4], r[8], r[12] have bottom two bits clear (i.e., are in {0, 4, 8, . . . , 252})</li>
         /// </ul>
         /// </summary>
-        /// <param name="key">a 32 byte key value <code>k[0] ... k[15], r[0] ... r[15]</code></param>
+        /// <param name="key">a 32 byte key value <code>r[0] ... r[15], k[0] ... k[15]</code></param>
         public static void Clamp(byte[] key)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Clamp(key.AsSpan());
 #else
             /*
-             * Key is k[0] ... k[15], r[0] ... r[15] as per poly1305_aes_clamp in ref impl.
+             * Key is r[0] ... r[15], k[0] ... k[15]: r is the first 16 bytes, as read by Poly1305.
              */
             if (key.Length != 32)
                 throw new ArgumentException("Poly1305 key must be 256 bits.");
@@ -103,15 +103,15 @@ namespace Org.BouncyCastle.Crypto.Generators
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>
         /// Modifies an existing 32 byte key value to comply with the requirements of the Poly1305 key by clearing
-        /// required bits in the <code>r</code> (second 16 bytes) portion of the key.<br/> Specifically: <ul> <li>r[3],
+        /// required bits in the <code>r</code> (first 16 bytes) portion of the key.<br/> Specifically: <ul> <li>r[3],
         /// r[7], r[11], r[15] have top four bits clear (i.e., are {0, 1, . . . , 15})</li> <li>r[4], r[8], r[12] have
         /// bottom two bits clear (i.e., are in {0, 4, 8, . . . , 252})</li> </ul>
         /// </summary>
-        /// <param name="key">a 32 byte key value <code>k[0] ... k[15], r[0] ... r[15]</code></param>
+        /// <param name="key">a 32 byte key value <code>r[0] ... r[15], k[0] ... k[15]</code></param>
         public static void Clamp(Span<byte> key)
         {
             /*
-             * Key is k[0] ... k[15], r[0] ... r[15] as per poly1305_aes_clamp in ref impl.
+             * Key is r[0] ... r[15], k[0] ... k[15]: r is the first 16 bytes, as read by Poly1305.
              */
             if (key.Length != 32)
                 throw new ArgumentException("Poly1305 key must be 256 bits.");
@@ -135,7 +135,7 @@ namespace Org.BouncyCastle.Crypto.Generators
 
         /// <summary>
         /// Checks a 32 byte key for compliance with the Poly1305 key requirements, e.g.
-        /// <code>k[0] ... k[15], r[0] ... r[15]</code> with the required bits in <code>r</code> cleared
+        /// <code>r[0] ... r[15], k[0] ... k[15]</code> with the required bits in <code>r</code> cleared
         /// as per <see cref="Clamp(byte[])"/>.
         /// </summary>
         /// <param name="key">Key.</param>

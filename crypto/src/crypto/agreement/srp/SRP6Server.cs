@@ -67,9 +67,11 @@ namespace Org.BouncyCastle.Crypto.Agreement.Srp
             this.digest = digest;
         }
 
-        /// <summary>Create a new <see cref="Srp6Server"/>.</summary>
+        /// <summary>
+        /// Initialise the server with the group, the user's password verifier, digest and source of randomness.
+        /// </summary>
         /// <param name="group">The group.</param>
-        /// <param name="v">The v.</param>
+        /// <param name="v">The password verifier for the user.</param>
         /// <param name="digest">The digest.</param>
         /// <param name="random">The source of randomness.</param>
         public virtual void Init(Srp6GroupParameters group, BigInteger v, IDigest digest, SecureRandom random)

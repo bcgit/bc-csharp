@@ -35,7 +35,7 @@ namespace Org.BouncyCastle.Crypto.Prng
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        /// <summary>Utility methods for working with entropy sources.</summary>
+        /// <summary>Fill the span with entropy drawn from the entropy source.</summary>
         /// <param name="entropySource">The entropy source.</param>
         /// <param name="seed">The seed.</param>
         public static void GenerateSeed(IEntropySource entropySource, Span<byte> seed)

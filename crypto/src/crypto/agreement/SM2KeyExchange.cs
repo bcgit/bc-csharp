@@ -113,14 +113,17 @@ namespace Org.BouncyCastle.Crypto.Agreement
         /// <summary>Calculate the shared key with key confirmation.</summary>
         /// <param name="kLen">The length of the key to derive, in bits.</param>
         /// <param name="confirmationTag">
-        /// The confirmation tag received from the other party; required when this party is the initiator.
+        /// The confirmation tag received from the other party; required when this party is the initiator, and ignored
+        /// when this party is the responder.
         /// </param>
         /// <param name="pubParam">
         /// The <see cref="SM2KeyExchangePublicParameters"/> of the other party, optionally wrapped in <see
         /// cref="ParametersWithID"/> to supply the other party's user ID.
         /// </param>
         /// <returns>
-        /// An array holding the derived key followed by the confirmation tag(s) to send to the other party.
+        /// For the initiator, {key, S2}: S2 is to be sent to the responder (the responder's tag has already been
+        /// checked). For the responder, {key, S1, S2}: send S1 to the initiator, then compare the initiator's reply
+        /// with S2 using <see cref="Arrays.FixedTimeEquals(byte[], byte[])"/>.
         /// </returns>
         /// <exception cref="ArgumentException">
         /// This party is the initiator and <paramref name="confirmationTag"/> is null.

@@ -65,7 +65,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.Srp
             this.random = CryptoServicesRegistrar.GetSecureRandom(random);
         }
 
-        /// <summary>Create a new <see cref="Srp6Client"/>.</summary>
+        /// <summary>Initialise the client with the group, digest and source of randomness.</summary>
         /// <param name="group">The group.</param>
         /// <param name="digest">The digest.</param>
         /// <param name="random">The source of randomness.</param>

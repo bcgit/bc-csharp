@@ -344,7 +344,8 @@ namespace Org.BouncyCastle.Crypto.Engines
         }
 
         /// <summary>
-        /// Reverse the order of the round keys, and apply the decryption key transform to the middle keys.
+        /// Reverse the order of the round keys, in place. (The caller applies the diffusion layer A to the middle
+        /// keys.)
         /// </summary>
         /// <param name="keys">The round keys, which are updated in place.</param>
         protected static void ReverseKeys(byte[][] keys) => Array.Reverse(keys);

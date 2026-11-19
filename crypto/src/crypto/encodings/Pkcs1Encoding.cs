@@ -152,7 +152,28 @@ namespace Org.BouncyCastle.Crypto.Encodings
 
         private static int GetReducedBlockSize(int blockSize) => blockSize - HeaderLength;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Process a block, applying (encryption) or removing (decryption) PKCS#1 v1.5 padding.
+        /// </summary>
+        /// <remarks>
+        /// If constructed with an expected plaintext length or a fallback value, private-key decryption checks the
+        /// padding and selects its output without secret-dependent branches, and returns random bytes (or the
+        /// fallback) when the padding is invalid, instead of throwing. Callers must not treat a successful return as
+        /// proof of valid padding.
+        /// </remarks>
+        /// <param name="input">The buffer holding the input.</param>
+        /// <param name="inOff">The offset of the input in <paramref name="input"/>.</param>
+        /// <param name="length">The length of the input.</param>
+        /// <returns>The processed block.</returns>
+        /// <exception cref="ArgumentException">The input is too large to encode.</exception>
+        /// <exception cref="DataLengthException">The input is rejected by the underlying cipher.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The underlying cipher is not initialised or detects a faulty computation.
+        /// </exception>
+        /// <exception cref="InvalidCipherTextException">
+        /// The decrypted block is not correctly padded (for private-key decryption, only when no expected plaintext
+        /// length or fallback was configured).
+        /// </exception>
         public byte[] ProcessBlock(byte[] input, int inOff, int length)
         {
             return forEncryption

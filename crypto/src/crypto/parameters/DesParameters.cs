@@ -148,7 +148,7 @@ namespace Org.BouncyCastle.Crypto.Parameters
             }
         }
 
-        /// <summary>Create a new <see cref="DesParameters"/>.</summary>
+        /// <summary>Set odd parity on each byte in the given range.</summary>
         /// <param name="bytes">The bytes.</param>
         /// <param name="off">The offset into the array.</param>
         /// <param name="len">The number of bytes.</param>
