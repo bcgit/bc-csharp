@@ -1049,6 +1049,41 @@ namespace Org.BouncyCastle.Cms.Tests
         }
 
         [Test]
+        public void SuppliedAlgorithmProtectionReplaced()
+        {
+            // a stale attribute, as copied from a signer that used another algorithm
+            Asn1EncodableVector v = new Asn1EncodableVector()
+            {
+                new Attribute(CmsAttributes.CmsAlgorithmProtect, new DerSet(new CmsAlgorithmProtection(
+                    new AlgorithmIdentifier(NistObjectIdentifiers.IdSha256), CmsAlgorithmProtection.Signature,
+                    new AlgorithmIdentifier(X9ObjectIdentifiers.ECDsaWithSha256)))),
+            };
+
+            CmsSignedDataGenerator gen = new CmsSignedDataGenerator();
+
+            gen.AddSignerInfoGenerator(
+                new SignerInfoGeneratorBuilder()
+                    .WithSignedAttributeGenerator(new DefaultSignedAttributeTableGenerator(new AttributeTable(v)))
+                    .Build(new Asn1SignatureFactory("SHA256withRSA", OrigKP.Private), OrigCert));
+
+            CmsSignedData s = gen.Generate(
+                new CmsProcessableByteArray(Encoding.ASCII.GetBytes("Hello World!")),
+                encapsulate: true);
+
+            SignerInformation signer = CollectionUtilities.GetFirstOrNull(s.GetSignerInfos());
+            Attribute attr = signer.SignedAttributes[CmsAttributes.CmsAlgorithmProtect];
+
+            Assert.AreEqual(1, attr.AttrValues.Count);
+
+            CmsAlgorithmProtection protection = CmsAlgorithmProtection.GetInstance(attr.AttrValues[0]);
+
+            Assert.AreEqual(NistObjectIdentifiers.IdSha256, protection.DigestAlgorithm.Algorithm);
+            Assert.AreEqual(Asn1.Pkcs.PkcsObjectIdentifiers.Sha256WithRsaEncryption,
+                protection.SignatureAlgorithm.Algorithm);
+            Assert.True(signer.Verify(OrigCert));
+        }
+
+        [Test]
         public void TestRawSha256MissingNull()
         {
             byte[] document = GetInput("rawsha256nonull.p7m");

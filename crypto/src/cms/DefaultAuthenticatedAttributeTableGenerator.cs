@@ -4,6 +4,7 @@ using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
 
 using AlgorithmIdentifier = Org.BouncyCastle.Asn1.X509.AlgorithmIdentifier;
+using Attribute = Org.BouncyCastle.Asn1.Cms.Attribute;
 
 namespace Org.BouncyCastle.Cms
 {
@@ -46,49 +47,49 @@ namespace Org.BouncyCastle.Cms
         }
 
         /// <summary>
-        /// Create a standard attribute table from the passed in parameters - this will normally include contentType and
-        /// messageDigest.
+        /// Create a standard attribute table from the passed in parameters - this will normally include contentType,
+        /// messageDigest, and CMS algorithm protection.
         /// </summary>
         /// <remarks>
         /// If the constructor using an AttributeTable was used, entries in it for contentType and messageDigest will
-        /// override the generated ones.
+        /// override the generated ones.The CMS algorithm protection attribute (RFC 6211) is always generated from the
+        /// digest and MAC algorithms actually used, replacing any entry for it in the AttributeTable, as its values
+        /// must match those of the AuthenticatedData.
         /// </remarks>
         /// <returns>A filled-in dictionary of attributes.</returns>
         protected virtual IDictionary<DerObjectIdentifier, object> CreateStandardAttributeTable(
             IDictionary<CmsAttributeTableParameter, object> parameters)
         {
             var std = new Dictionary<DerObjectIdentifier, object>(m_table);
-            AddMissingStandardAttributes(parameters, std);
+            AddStandardAttributes(parameters, std);
             return std;
         }
 
-        private static void AddMissingStandardAttributes(IDictionary<CmsAttributeTableParameter, object> parameters,
+        private static void AddStandardAttributes(IDictionary<CmsAttributeTableParameter, object> parameters,
             IDictionary<DerObjectIdentifier, object> std)
         {
             if (!std.ContainsKey(CmsAttributes.ContentType))
             {
                 DerObjectIdentifier contentType = (DerObjectIdentifier)
                     parameters[CmsAttributeTableParameter.ContentType];
-                Asn1.Cms.Attribute attr = new Asn1.Cms.Attribute(CmsAttributes.ContentType,
-                    new DerSet(contentType));
+                Attribute attr = new Attribute(CmsAttributes.ContentType, new DerSet(contentType));
                 std[attr.AttrType] = attr;
             }
 
             if (!std.ContainsKey(CmsAttributes.MessageDigest))
             {
                 byte[] messageDigest = (byte[])parameters[CmsAttributeTableParameter.Digest];
-                Asn1.Cms.Attribute attr = new Asn1.Cms.Attribute(CmsAttributes.MessageDigest,
+                Attribute attr = new Attribute(CmsAttributes.MessageDigest,
                     new DerSet(new DerOctetString(messageDigest)));
                 std[attr.AttrType] = attr;
             }
 
-            if (!std.ContainsKey(CmsAttributes.CmsAlgorithmProtect))
+            // always generated: the values must match the algorithms actually used (RFC 6211)
             {
                 var digestAlgID = (AlgorithmIdentifier)parameters[CmsAttributeTableParameter.DigestAlgorithmIdentifier];
                 var macAlgID = (AlgorithmIdentifier)parameters[CmsAttributeTableParameter.MacAlgorithmIdentifier];
                 var algorithmProtection = new CmsAlgorithmProtection(digestAlgID, CmsAlgorithmProtection.Mac, macAlgID);
-                Asn1.Cms.Attribute attr = new Asn1.Cms.Attribute(CmsAttributes.CmsAlgorithmProtect,
-                    new DerSet(algorithmProtection));
+                Attribute attr = new Attribute(CmsAttributes.CmsAlgorithmProtect, new DerSet(algorithmProtection));
                 std[attr.AttrType] = attr;
             }
         }
