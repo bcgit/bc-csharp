@@ -75,6 +75,15 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         /** Size of the expanded decapsulation key ekPKE || seedPKE.dk || sigma. */
         internal int ExpandedKeyBytes => m_pkSize + SeedBytes + m_k;
 
+        // The Reed-Solomon code with this parameter set's n1, k, delta, FFT size and generator polynomial, for tests
+        // against the reference implementation's Reed-Solomon vectors: how symbol errors are corrected cannot be
+        // observed through the KEM, since a ciphertext tampered with enough to cause them is rejected.
+        internal void ReedSolomonEncode(byte[] codeword, byte[] message) =>
+            ReedSolomon.Encode(codeword, message, m_n1, m_k, m_generatorPoly);
+
+        internal void ReedSolomonDecode(byte[] message, byte[] codeword) =>
+            ReedSolomon.Decode(message, codeword, m_n1, m_fft, m_delta, m_k, m_generatorPoly.Length);
+
         /**
          * HQC-KEM.Keygen: sample seedKEM, which is the decapsulation key, and expand it.
          *

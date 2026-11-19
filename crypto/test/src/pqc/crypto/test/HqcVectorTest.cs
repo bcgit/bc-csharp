@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 
 using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Pqc.Crypto.Hqc;
 using Org.BouncyCastle.Pqc.Crypto.Utilities;
 using Org.BouncyCastle.Security;
@@ -25,6 +26,14 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
         };
 
         private static readonly IEnumerable<HqcParameters> ParametersValues = Parameters.Values;
+
+        // k/8, the message size in bytes (Table 8)
+        private static readonly Dictionary<HqcParameters, int> MessageBytes = new Dictionary<HqcParameters, int>()
+        {
+            { HqcParameters.hqc128, 16 },
+            { HqcParameters.hqc192, 24 },
+            { HqcParameters.hqc256, 32 },
+        };
 
         private static readonly IEnumerable<string> TestVectorFiles = Parameters.Keys;
 
@@ -206,6 +215,76 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
                 parameters + ": accepted a null public key");
             Assert.Throws<ArgumentNullException>(() => new HqcPublicKeyParameters(null, new byte[len]),
                 parameters + ": accepted a null parameter set");
+        }
+
+        [TestCaseSource(nameof(TestVectorFiles))]
+        [Parallelizable(ParallelScope.All)]
+        public void RejectionKey(string testVectorFile)
+        {
+            // The known-answer tests only decapsulate honest ciphertexts, so they never see the implicit-rejection key
+            // K-bar = J(H(ekPKE) || sigma || cKEM) (Section 3.7, Decaps step 12). Compute it here independently of the
+            // engine, from the first record's pk and sk, and check it is what a tampered ciphertext decapsulates to.
+            var parameters = Parameters[testVectorFile];
+            Dictionary<string, string> data = null;
+            PqcTestUtilities.RunTestVectors("pqc/crypto/hqc", testVectorFile, sampleOnly: false,
+                (path, record) => { if (record["count"] == "0") { data = new Dictionary<string, string>(record); } });
+            Assert.NotNull(data, testVectorFile + ": no record 0");
+
+            byte[] pk = Hex.Decode(data["pk"]);
+            byte[] sk = Hex.Decode(data["sk"]);
+            byte[] ct = Hex.Decode(data["ct"]);
+            byte[] ss = Hex.Decode(data["ss"]);
+
+            int uLen = parameters.NBytes, vLen = parameters.N1N2Bytes, saltLen = parameters.SaltSizeBytes;
+            Assert.AreEqual(uLen + vLen + saltLen, ct.Length, testVectorFile + ": ciphertext layout");
+
+            var extractor = new HqcKemExtractor(new HqcPrivateKeyParameters(parameters, sk));
+            Assert.True(Arrays.AreEqual(ss, extractor.ExtractSecret(ct)), testVectorFile + ": honest decaps");
+
+            // H(ek) = SHA3-256(ek || 0x01); sigma is squeezed from XOF(seedKEM || k/8) after the 32-byte seedPKE
+            int kBytes = MessageBytes[parameters];
+            byte[] hashEk = new byte[32];
+            var sha3 = new Sha3Digest(256);
+            sha3.BlockUpdate(pk, 0, pk.Length);
+            sha3.Update(0x01);
+            sha3.DoFinal(hashEk, 0);
+
+            byte[] xofOut = new byte[32 + kBytes];
+            var shake = new ShakeDigest(256);
+            shake.BlockUpdate(sk, 0, sk.Length);
+            shake.Update((byte)kBytes);
+            shake.OutputFinal(xofOut, 0, xofOut.Length);
+            byte[] sigma = Arrays.CopySegment(xofOut, 32, kBytes);
+
+            // n mod 8 is 5, 3 or 5: the top bit of u's last byte lies beyond n, and honest ciphertexts leave it clear
+            Assert.AreEqual(0, ct[uLen - 1] & 0x80, testVectorFile + ": top bit of u is clear");
+
+            var tampers = new[]
+            {
+                new { Where = "first byte of u", Index = 0, Mask = (byte)0x01 },
+                new { Where = "top bit of u", Index = uLen - 1, Mask = (byte)0x80 },
+                new { Where = "first byte of v", Index = uLen, Mask = (byte)0x01 },
+                new { Where = "middle of v", Index = uLen + vLen / 2, Mask = (byte)0x01 },
+                new { Where = "first byte of salt", Index = uLen + vLen, Mask = (byte)0x01 },
+                new { Where = "last byte of salt", Index = ct.Length - 1, Mask = (byte)0x01 },
+            };
+
+            foreach (var tamper in tampers)
+            {
+                byte[] tampered = Arrays.Clone(ct);
+                tampered[tamper.Index] ^= tamper.Mask;
+
+                // K-bar = SHA3-256(H(ek) || sigma || tampered ciphertext || 0x03)
+                byte[] expected = new byte[32];
+                sha3.BlockUpdate(hashEk, 0, hashEk.Length);
+                sha3.BlockUpdate(sigma, 0, sigma.Length);
+                sha3.BlockUpdate(tampered, 0, tampered.Length);
+                sha3.Update(0x03);
+                sha3.DoFinal(expected, 0);
+
+                Assert.True(Arrays.AreEqual(expected, extractor.ExtractSecret(tampered)),
+                    testVectorFile + ": rejection key after tampering with the " + tamper.Where);
+            }
         }
 
         [TestCaseSource(nameof(TestVectorFiles))]
