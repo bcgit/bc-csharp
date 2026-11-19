@@ -13,10 +13,21 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         /// <summary>Creates an HQC public key from its raw encoding.</summary>
         /// <param name="param">The HQC parameter set this key belongs to.</param>
         /// <param name="pk">The raw public key bytes; a defensive copy is taken.</param>
+        /// <exception cref="ArgumentNullException">If <paramref name="param"/> or <paramref name="pk"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentException">If <paramref name="pk"/> is not
+        /// <see cref="HqcParameters.PublicKeyBytes"/> long.</exception>
         // TODO[api] Rename to 'parameters'
         public HqcPublicKeyParameters(HqcParameters param, byte[] pk)
             : base(isPrivate: false, param)
         {
+            if (param == null)
+                throw new ArgumentNullException(nameof(param));
+            if (pk == null)
+                throw new ArgumentNullException(nameof(pk));
+            if (pk.Length != param.PublicKeyBytes)
+                throw new ArgumentException("'pk' has invalid length", nameof(pk));
+
             m_pk = Arrays.CopyBuffer(pk);
         }
 

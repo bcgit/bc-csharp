@@ -21,6 +21,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         /// <summary>Creates an HQC private key from its raw encoding.</summary>
         /// <param name="param">The HQC parameter set this key belongs to.</param>
         /// <param name="sk">The 32-byte seedKEM; a defensive copy is taken.</param>
+        /// <exception cref="ArgumentNullException">If <paramref name="sk"/> is null.</exception>
         /// <exception cref="ArgumentException">If <paramref name="sk"/> is not 32 bytes long.</exception>
         // TODO[api] Rename to 'parameters'
         public HqcPrivateKeyParameters(HqcParameters param, byte[] sk)

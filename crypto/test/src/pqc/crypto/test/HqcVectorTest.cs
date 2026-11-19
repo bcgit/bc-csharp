@@ -187,6 +187,27 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
             }
         }
 
+        [TestCaseSource(nameof(ParametersValues))]
+        [Parallelizable(ParallelScope.All)]
+        public void PublicKeyLength(HqcParameters parameters)
+        {
+            // Encapsulation hashes the whole public key and reads it at fixed offsets, so a key of the wrong length
+            // must be refused when it is constructed.
+            int len = parameters.PublicKeyBytes;
+            Assert.AreEqual(len, new HqcPublicKeyParameters(parameters, new byte[len]).GetEncoded().Length,
+                parameters + ": valid length");
+
+            foreach (int badLen in new int[]{ len - 1, len + 1, 0 })
+            {
+                Assert.Throws<ArgumentException>(() => new HqcPublicKeyParameters(parameters, new byte[badLen]),
+                    parameters + ": accepted a " + badLen + " byte public key");
+            }
+            Assert.Throws<ArgumentNullException>(() => new HqcPublicKeyParameters(parameters, null),
+                parameters + ": accepted a null public key");
+            Assert.Throws<ArgumentNullException>(() => new HqcPublicKeyParameters(null, new byte[len]),
+                parameters + ": accepted a null parameter set");
+        }
+
         [TestCaseSource(nameof(TestVectorFiles))]
         [Parallelizable(ParallelScope.All)]
         public void TV(string testVectorFile) =>
