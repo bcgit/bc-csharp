@@ -54,7 +54,9 @@ namespace Org.BouncyCastle.Tsp
         /// <param name="cert">The TSA's certificate.</param>
         /// <param name="digestOID">The object identifier of the digest algorithm used for signing.</param>
         /// <param name="tsaPolicyOID">The object identifier of the default TSA policy, or null for none.</param>
+        /// <exception cref="ArgumentException">The certificate is not a version 3 certificate.</exception>
         /// <exception cref="TspValidationException">The certificate is not suitable for time stamping.</exception>
+        /// <exception cref="TspException">The certificate could not be processed.</exception>
         public TimeStampTokenGenerator(AsymmetricKeyParameter key, X509Certificate cert, string digestOID,
             string tsaPolicyOID)
             : this(key, cert, digestOID, tsaPolicyOID, null, null)
@@ -66,7 +68,10 @@ namespace Org.BouncyCastle.Tsp
         /// <param name="digestCalculator">The digest used to identify the TSA's certificate.</param>
         /// <param name="tsaPolicy">The default TSA policy, or null for none.</param>
         /// <param name="isIssuerSerialIncluded">Whether to include the certificate's issuer and serial number.</param>
-        /// <exception cref="ArgumentException">The signer info generator has no associated certificate.</exception>
+        /// <exception cref="ArgumentException">
+        /// The signer info generator has no associated certificate, or the certificate is not a version 3
+        /// certificate.
+        /// </exception>
         /// <exception cref="TspValidationException">The certificate is not suitable for time stamping.</exception>
         /// <exception cref="TspException">The certificate could not be processed.</exception>
         public TimeStampTokenGenerator(SignerInfoGenerator signerInfoGen, IDigestFactory digestCalculator,
@@ -120,7 +125,9 @@ namespace Org.BouncyCastle.Tsp
         /// <param name="tsaPolicyOID">The object identifier of the default TSA policy, or null for none.</param>
         /// <param name="signedAttr">Extra signed attributes, or null for none.</param>
         /// <param name="unsignedAttr">Extra unsigned attributes, or null for none.</param>
+        /// <exception cref="ArgumentException">The certificate is not a version 3 certificate.</exception>
         /// <exception cref="TspValidationException">The certificate is not suitable for time stamping.</exception>
+        /// <exception cref="TspException">The certificate could not be processed.</exception>
         public TimeStampTokenGenerator(AsymmetricKeyParameter key, X509Certificate cert, string digestOID,
             string tsaPolicyOID, Asn1.Cms.AttributeTable signedAttr, Asn1.Cms.AttributeTable unsignedAttr)
             : this(

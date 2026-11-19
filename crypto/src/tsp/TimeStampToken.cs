@@ -28,9 +28,13 @@ namespace Org.BouncyCastle.Tsp
 
         /// <summary>Create from a CMS ContentInfo structure.</summary>
         /// <param name="contentInfo">The ContentInfo wrapping the token's SignedData.</param>
+        /// <exception cref="CmsException">
+        /// <paramref name="contentInfo"/> has no content, or its content is not a well-formed SignedData.
+        /// </exception>
         /// <exception cref="TspException">The token cannot be processed.</exception>
-        /// <exception cref="TspValidationException">The content is not a valid time stamp.</exception>
-        /// <exception cref="ArgumentException">The token has other than exactly one signer.</exception>
+        /// <exception cref="TspValidationException">
+        /// The content is not a valid time stamp, or the token does not have exactly one signer.
+        /// </exception>
         public TimeStampToken(Asn1.Cms.ContentInfo contentInfo)
             : this(new CmsSignedData(contentInfo))
         {
@@ -39,8 +43,9 @@ namespace Org.BouncyCastle.Tsp
         /// <summary>Create from CMS SignedData.</summary>
         /// <param name="signedData">The SignedData holding the TSTInfo and the TSA's signature.</param>
         /// <exception cref="TspException">The token cannot be processed.</exception>
-        /// <exception cref="TspValidationException">The content is not a valid time stamp.</exception>
-        /// <exception cref="ArgumentException">The token has other than exactly one signer.</exception>
+        /// <exception cref="TspValidationException">
+        /// The content is not a valid time stamp, or the token does not have exactly one signer.
+        /// </exception>
         public TimeStampToken(CmsSignedData signedData)
         {
             m_tsToken = signedData;
@@ -143,6 +148,7 @@ namespace Org.BouncyCastle.Tsp
         /// <param name="cert">The certificate of the TSA.</param>
         /// <exception cref="TspValidationException">The token fails one of the checks above.</exception>
         /// <exception cref="TspException">The certificate or token cannot be processed.</exception>
+        /// <exception cref="ArgumentException">The certificate is not a version 3 certificate.</exception>
         public void Validate(X509Certificate cert)
         {
             try

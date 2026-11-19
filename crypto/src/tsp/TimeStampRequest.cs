@@ -126,6 +126,9 @@ namespace Org.BouncyCastle.Tsp
         /// <param name="policies">If non-null, a list of policies we are willing to sign under.</param>
         /// <param name="extensions">If non-null, a list of extensions we are willing to accept.</param>
         /// <exception cref="TspValidationException">The request is invalid.</exception>
+        /// <exception cref="TspException">
+        /// The message imprint algorithm is accepted, but its digest length is not known.
+        /// </exception>
         // TODO[api] These should all hold DerObjectIdentifier
         public void Validate(IList<string> algorithms, IList<string> policies, IList<string> extensions)
         {

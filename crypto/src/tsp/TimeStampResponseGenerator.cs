@@ -14,7 +14,7 @@ namespace Org.BouncyCastle.Tsp
     /// <summary>Generator for RFC 3161 Time Stamp Responses.</summary>
     /// <remarks>
     /// The generator checks each request against the accepted algorithms, policies and extensions it was configured
-    /// with. A request that fails the checks, or a missing time source, produces a rejection response rather than an
+    /// with. A request that fails the checks, or a missing time source, might produce a rejection response or an
     /// exception.
     /// </remarks>
     public class TimeStampResponseGenerator
@@ -107,13 +107,16 @@ namespace Org.BouncyCastle.Tsp
         /// <summary>Return an appropriate TimeStampResponse.</summary>
         /// <remarks>
         /// If genTime is null a timeNotAvailable error response will be returned. If the request is not acceptable a
-        /// rejection response carrying the failure information will be returned.
+        /// rejection response carrying the failure information will be returned, except that a request whose digest
+        /// algorithm is accepted but has no known digest length results in a <see cref="TspException"/>.
         /// </remarks>
         /// <param name="request">The request this response is for.</param>
         /// <param name="serialNumber">The serial number for the response token.</param>
         /// <param name="genTime">The generation time for the response token.</param>
         /// <returns>The <see cref="TimeStampResponse"/>.</returns>
-        /// <exception cref="TspException">The token or response could not be created.</exception>
+        /// <exception cref="TspException">
+        /// The request's digest algorithm has no known digest length, or the token or response could not be created.
+        /// </exception>
         public TimeStampResponse Generate(TimeStampRequest request, BigInteger serialNumber, DateTime? genTime)
         {
             TimeStampResp resp;
@@ -169,7 +172,9 @@ namespace Org.BouncyCastle.Tsp
 
         /// <summary>Return a granted TimeStampResponse with a caller-supplied status string.</summary>
         /// <remarks>
-        /// As for <see cref="Generate"/>, a null genTime or an unacceptable request results in a rejection response.
+        /// Unlike <see cref="Generate"/>, this method throws <see cref="TspValidationException"/> when genTime is
+        /// null or the request fails validation, rather than returning a rejection response. Callers can pass the
+        /// exception to <see cref="GenerateRejectedResponse"/> to turn it into a rejection response.
         /// </remarks>
         /// <param name="request">The request this response is for.</param>
         /// <param name="serialNumber">The serial number for the response token.</param>
@@ -177,7 +182,13 @@ namespace Org.BouncyCastle.Tsp
         /// <param name="statusString">The status string to include in a granted response.</param>
         /// <param name="additionalExtensions">Extensions to add to the token, or null for none.</param>
         /// <returns>The <see cref="TimeStampResponse"/>.</returns>
-        /// <exception cref="TspException">The token or response could not be created.</exception>
+        /// <exception cref="TspValidationException">
+        /// genTime is null, the request is not acceptable, or no policy is specified by the request or generator.
+        /// </exception>
+        /// <exception cref="TspException">
+        /// The request's digest algorithm has no known digest length, or the token or response could not be created.
+        /// </exception>
+        // TODO[api] Remove '?' from genTime?
         public TimeStampResponse GenerateGrantedResponse(TimeStampRequest request, BigInteger serialNumber,
             DateTime? genTime, string statusString, X509Extensions additionalExtensions)
         {
