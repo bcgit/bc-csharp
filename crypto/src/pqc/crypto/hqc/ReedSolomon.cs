@@ -47,42 +47,97 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             Array.Copy(message, 0, codeWord, n1 - paramK, paramK);
         }
 
-        // Decode
-        internal static void Decode(byte[] message, byte[] codeWord, int n1, int fft, int delta, int paramK, int paramG)
+        /**
+         * The scratch arrays of one <see cref="Decode"/> call, sized by the parameter set; they hold the received word,
+         * its syndromes, the error locator and the error positions and values, all derived from the secret error.
+         * Syndromes, Sigma, SigmaP, ErrorSet, Errors and BetaSet are accumulated into or only partly set, so they rely
+         * on starting zeroed, and a workspace therefore serves a single call.
+         */
+        internal sealed class Workspace
         {
-            int fftSize = 1 << fft;
+            internal readonly byte[] CodeWordByte, ErrorSet, MTmp;
+            internal readonly int[] Syndromes, Sigma, FftRes, Zx, Errors;
+
+            // ComputeELP
+            internal readonly int[] SigmaDup, SigmaP;
+
+            // ComputeErrors
+            internal readonly int[] BetaSet, ESet;
+
+            internal readonly FastFourierTransform.Workspace Fft;
+
+            internal Workspace(int n1, int fft, int delta, int paramK)
+            {
+                CodeWordByte = new byte[n1];
+                Syndromes = new int[2 * delta];
+                Sigma = new int[1 << fft];
+                FftRes = new int[1 << HqcParameters.PARAM_M];
+                ErrorSet = new byte[1 << HqcParameters.PARAM_M];
+                Zx = new int[n1];
+                Errors = new int[n1];
+                MTmp = new byte[paramK];
+                SigmaDup = new int[delta + 1];
+                SigmaP = new int[delta + 1];
+                BetaSet = new int[delta];
+                ESet = new int[delta];
+                Fft = new FastFourierTransform.Workspace(fft);
+            }
+
+            internal void Clear()
+            {
+                Arrays.ZeroMemory(CodeWordByte);
+                Arrays.ZeroMemory(ErrorSet);
+                Arrays.ZeroMemory(MTmp);
+                Arrays.ZeroMemory(Syndromes);
+                Arrays.ZeroMemory(Sigma);
+                Arrays.ZeroMemory(FftRes);
+                Arrays.ZeroMemory(Zx);
+                Arrays.ZeroMemory(Errors);
+                Arrays.ZeroMemory(SigmaDup);
+                Arrays.ZeroMemory(SigmaP);
+                Arrays.ZeroMemory(BetaSet);
+                Arrays.ZeroMemory(ESet);
+                Fft.Clear();
+            }
+        }
+
+        // Decode
+        internal static void Decode(byte[] message, byte[] codeWord, int n1, int fft, int delta, int paramK, int paramG,
+            Workspace ws)
+        {
             int mSize = 1 << (HqcParameters.PARAM_M - 1);
 
-            byte[] codeWordByte = Arrays.Clone(codeWord);
+            byte[] codeWordByte = ws.CodeWordByte;
+            Array.Copy(codeWord, 0, codeWordByte, 0, n1);
 
-            int[] syndromes = new int[2 * delta];
+            int[] syndromes = ws.Syndromes;
             // Step 1: Compute syndromes
             ComputeSyndromes(syndromes, codeWordByte, delta, n1);
 
             // Step 2: Compute the error locator polynomial sigma
-            int[] sigma = new int[fftSize];
-            int degSigma = ComputeELP(sigma, syndromes, delta);
+            int[] sigma = ws.Sigma;
+            int degSigma = ComputeELP(sigma, syndromes, delta, ws);
 
             // Step 3: Compute roots using FFT
-            int[] fftRes = new int[1 << HqcParameters.PARAM_M];
-            byte[] errorSet = new byte[1 << HqcParameters.PARAM_M];
-            FastFourierTransform.Fft(fftRes, sigma, delta + 1, fft);
-            FastFourierTransform.FastFourierTransformGetError(errorSet, fftRes, mSize, logArrays);
+            int[] fftRes = ws.FftRes;
+            byte[] errorSet = ws.ErrorSet;
+            FastFourierTransform.Fft(fftRes, sigma, delta + 1, fft, ws.Fft);
+            FastFourierTransform.FastFourierTransformGetError(errorSet, fftRes, mSize, logArrays, ws.Fft);
 
             // Step 4: Compute z(x)
-            int[] zx = new int[n1];
+            int[] zx = ws.Zx;
             ComputeZx(zx, sigma, degSigma, syndromes, delta);
 
             // Step 5: Compute errors
-            int[] errors = new int[n1];
-            ComputeErrors(errors, zx, errorSet, delta, n1);
+            int[] errors = ws.Errors;
+            ComputeErrors(errors, zx, errorSet, delta, n1, ws);
 
             // Step 6: Correct errors
             for (int i = 0; i < n1; i++)
             {
                 codeWordByte[i] ^= (byte)errors[i];
             }
-            byte[] mTmp = new byte[paramK];
+            byte[] mTmp = ws.MTmp;
             Array.Copy(codeWordByte, paramG - 1, mTmp, 0, paramK);
             Array.Copy(mTmp, 0, message, 0, message.Length);
         }
@@ -116,13 +171,13 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             }
         }
 
-        private static int ComputeELP(int[] sigma, int[] syndromes, int delta)
+        private static int ComputeELP(int[] sigma, int[] syndromes, int delta, Workspace ws)
         {
             sigma[0] = 1;
             int degSigma = 0;
             int degSigmaP = 0;
-            int[] sigmaDup = new int[delta + 1];
-            int[] sigmaP = new int[delta + 1];
+            int[] sigmaDup = ws.SigmaDup;
+            int[] sigmaP = ws.SigmaP;
             int pp = Utils.ToUnsigned16Bits(-1);
             int dp = 1;
             int d = syndromes[0];
@@ -189,9 +244,9 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             }
         }
 
-        private static void ComputeErrors(int[] res, int[] zx, byte[] errorCompactSet, int delta, int n1)
+        private static void ComputeErrors(int[] res, int[] zx, byte[] errorCompactSet, int delta, int n1, Workspace ws)
         {
-            int[] betaSet = new int[delta];
+            int[] betaSet = ws.BetaSet;
 
             int deltaCount1 = 0;
             for (int i = 0; i < n1; i++)
@@ -209,7 +264,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 deltaCount1 += mark;
             }
 
-            int[] eSet = new int[delta];
+            int[] eSet = ws.ESet;
             for (int i = 0; i < delta; i++)
             {
                 // With b = betaSet[i], the error value is Z(1/b) / prod_{j != i} (1 + betaSet[j]/b), where

@@ -36,6 +36,12 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             m_digest.BlockUpdate(seed, off, len);
         }
 
+        /**
+         * Discard the sponge state, which is a function of the secret seed absorbed last: resetting the digest zeroes
+         * its state and input queue. Call this once the generator is no longer needed.
+         */
+        internal void Clear() => m_digest.Reset();
+
         internal void NextBytes(byte[] bytes) => NextBytes(bytes, 0, bytes.Length);
 
         internal void NextBytes(byte[] bytes, int start, int len) => m_digest.Output(bytes, start, len);

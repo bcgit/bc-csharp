@@ -28,13 +28,19 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             if (encapsulation.Length != m_engine.CipherTextBytes)
                 throw new ArgumentException($"Expected length {m_engine.CipherTextBytes}", nameof(encapsulation));
 
+            // Decaps writes K' into ss before the re-encryption check selects it or the rejection key, so ss is wiped
+            // even if the decapsulation does not complete
             byte[] ss = new byte[64];
+            try
+            {
+                m_engine.Decaps(ss, ct: encapsulation, m_privateKey.GetExpandedKey());
 
-            m_engine.Decaps(ss, ct: encapsulation, m_privateKey.GetExpandedKey());
-
-            byte[] secret = Arrays.CopySegment(ss, 0, 32);
-            Arrays.ZeroMemory(ss);
-            return secret;
+                return Arrays.CopySegment(ss, 0, 32);
+            }
+            finally
+            {
+                Arrays.ZeroMemory(ss);
+            }
         }
 
         public int EncapsulationLength => m_engine.CipherTextBytes;

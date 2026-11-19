@@ -1,9 +1,35 @@
 using System;
 
+using Org.BouncyCastle.Utilities;
+
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
     internal static class ReedMuller
     {
+        /**
+         * The scratch arrays of <see cref="Decode"/>: the noisy codeword v - u.y as 32-bit words, and the bit sums and
+         * Hadamard coefficients of each block, all derived from the secret error. Every array is fully rewritten
+         * before it is read, block by block.
+         */
+        internal sealed class Workspace
+        {
+            internal readonly int[] ByteCodeWords, ExpandedCodeword, Tmp;
+
+            internal Workspace(int codewordLimbs)
+            {
+                ByteCodeWords = new int[codewordLimbs * 2];
+                ExpandedCodeword = new int[128];
+                Tmp = new int[128];
+            }
+
+            internal void Clear()
+            {
+                Arrays.ZeroMemory(ByteCodeWords);
+                Arrays.ZeroMemory(ExpandedCodeword);
+                Arrays.ZeroMemory(Tmp);
+            }
+        }
+
         /**
          * RM.Encode of the HQC specification (2026-10-12, Section 3.5.3): the 128-bit RM(1,7) codeword is the message
          * bits times rm_generator_matrix, held here as four 32-bit words. Message bit 7 selects the all-ones row, bits
@@ -132,15 +158,18 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                     outOff += 2;
                 }
             }
+
+            // word32 holds the encoding of the last message byte
+            Arrays.ZeroMemory(word32);
         }
 
-        public static void Decode(byte[] m, ulong[] codeword, int n1, int mulParam)
+        public static void Decode(byte[] m, ulong[] codeword, int n1, int mulParam, Workspace ws)
         {
-            int[] byteCodeWords = new int[codeword.Length * 2];
+            int[] byteCodeWords = ws.ByteCodeWords;
             Utils.FromUInt64ArrayToByte32Array(byteCodeWords, codeword);
 
-            int[] expandedCodeword = new int[128];
-            int[] tmp = new int[128];
+            int[] expandedCodeword = ws.ExpandedCodeword;
+            int[] tmp = ws.Tmp;
 
             for (int i = 0; i < n1; i++)
             {
