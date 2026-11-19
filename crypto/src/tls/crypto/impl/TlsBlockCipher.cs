@@ -521,7 +521,9 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl
         /// <param name="len">The length of the record.</param>
         /// <param name="blockSize">The block size.</param>
         /// <param name="macSize">The MAC size.</param>
-        /// <returns>The padding length, or a negative value if the padding is invalid.</returns>
+        /// <returns>
+        /// The total padding length, including the padding-length byte, or 0 if the padding is invalid.
+        /// </returns>
         protected virtual int CheckPaddingConstantTime(byte[] buf, int off, int len, int blockSize, int macSize)
         {
             int end = off + len;

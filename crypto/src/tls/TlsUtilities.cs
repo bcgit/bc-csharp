@@ -615,9 +615,9 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <summary>Write data to a stream or buffer, prefixed with an 8-bit length.</summary>
-        /// <param name="data">The data to write when the destination is a buffer.</param>
-        /// <param name="buf">The data to write when the destination is a stream.</param>
-        /// <param name="off">The offset into the destination buffer at which to write.</param>
+        /// <param name="data">The data to write.</param>
+        /// <param name="buf">The buffer to write to.</param>
+        /// <param name="off">The offset into <paramref name="buf"/> at which to write.</param>
         public static void WriteOpaque8(byte[] data, byte[] buf, int off)
         {
             CheckUint8(data.Length);
@@ -627,8 +627,8 @@ namespace Org.BouncyCastle.Tls
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Write data to a stream or buffer, prefixed with an 8-bit length.</summary>
-        /// <param name="data">The data to write when the destination is a buffer.</param>
-        /// <param name="buf">The data to write when the destination is a stream.</param>
+        /// <param name="data">The data to write.</param>
+        /// <param name="buf">The span to write to.</param>
         public static void WriteOpaque8(ReadOnlySpan<byte> data, Span<byte> buf)
         {
             CheckUint8(data.Length);
@@ -648,9 +648,9 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <summary>Write data to a stream or buffer, prefixed with a 16-bit length.</summary>
-        /// <param name="data">The data to write when the destination is a buffer.</param>
-        /// <param name="buf">The data to write when the destination is a stream.</param>
-        /// <param name="off">The offset into the destination buffer at which to write.</param>
+        /// <param name="data">The data to write.</param>
+        /// <param name="buf">The buffer to write to.</param>
+        /// <param name="off">The offset into <paramref name="buf"/> at which to write.</param>
         public static void WriteOpaque16(byte[] data, byte[] buf, int off)
         {
             CheckUint16(data.Length);
@@ -669,9 +669,9 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <summary>Write data to a stream or buffer, prefixed with a 24-bit length.</summary>
-        /// <param name="data">The data to write when the destination is a buffer.</param>
-        /// <param name="buf">The data to write when the destination is a stream.</param>
-        /// <param name="off">The offset into the destination buffer at which to write.</param>
+        /// <param name="data">The data to write.</param>
+        /// <param name="buf">The buffer to write to.</param>
+        /// <param name="off">The offset into <paramref name="buf"/> at which to write.</param>
         public static void WriteOpaque24(byte[] data, byte[] buf, int off)
         {
             CheckUint24(data.Length);
@@ -1082,7 +1082,9 @@ namespace Org.BouncyCastle.Tls
         /// <param name="buf">The buffer to read from.</param>
         /// <param name="offset">The offset into <paramref name="buf"/> at which to read.</param>
         /// <returns>The value.</returns>
-        /// <exception cref="EndOfStreamException">The end of the stream was reached.</exception>
+        /// <exception cref="IndexOutOfRangeException">
+        /// <paramref name="offset"/> is out of range, or <paramref name="buf"/> is too short.
+        /// </exception>
         public static short ReadUint8(byte[] buf, int offset)
         {
             return (short)buf[offset];
@@ -1092,7 +1094,7 @@ namespace Org.BouncyCastle.Tls
         /// <summary>Read an unsigned 8-bit value from a stream, a buffer or a span.</summary>
         /// <param name="buffer">The span to read from.</param>
         /// <returns>The value.</returns>
-        /// <exception cref="EndOfStreamException">The end of the stream was reached.</exception>
+        /// <exception cref="IndexOutOfRangeException"><paramref name="buffer"/> is too short.</exception>
         public static short ReadUint8(ReadOnlySpan<byte> buffer)
         {
             return (short)buffer[0];
@@ -1116,7 +1118,9 @@ namespace Org.BouncyCastle.Tls
         /// <param name="buf">The buffer to read from.</param>
         /// <param name="offset">The offset into <paramref name="buf"/> at which to read.</param>
         /// <returns>The value.</returns>
-        /// <exception cref="EndOfStreamException">The end of the stream was reached.</exception>
+        /// <exception cref="IndexOutOfRangeException">
+        /// <paramref name="offset"/> is out of range, or <paramref name="buf"/> is too short.
+        /// </exception>
         public static int ReadUint16(byte[] buf, int offset)
         {
             int n = buf[offset] << 8;
@@ -1128,7 +1132,7 @@ namespace Org.BouncyCastle.Tls
         /// <summary>Read an unsigned 16-bit value in network byte order from a stream, a buffer or a span.</summary>
         /// <param name="buffer">The span to read from.</param>
         /// <returns>The value.</returns>
-        /// <exception cref="EndOfStreamException">The end of the stream was reached.</exception>
+        /// <exception cref="IndexOutOfRangeException"><paramref name="buffer"/> is too short.</exception>
         public static int ReadUint16(ReadOnlySpan<byte> buffer)
         {
             int n = buffer[0] << 8;
@@ -1156,7 +1160,9 @@ namespace Org.BouncyCastle.Tls
         /// <param name="buf">The buffer to read from.</param>
         /// <param name="offset">The offset into <paramref name="buf"/> at which to read.</param>
         /// <returns>The value.</returns>
-        /// <exception cref="EndOfStreamException">The end of the stream was reached.</exception>
+        /// <exception cref="IndexOutOfRangeException">
+        /// <paramref name="offset"/> is out of range, or <paramref name="buf"/> is too short.
+        /// </exception>
         public static int ReadUint24(byte[] buf, int offset)
         {
             int n = (buf[offset] & 0xff) << 16;
@@ -1185,7 +1191,9 @@ namespace Org.BouncyCastle.Tls
         /// <param name="buf">The buffer to read from.</param>
         /// <param name="offset">The offset into <paramref name="buf"/> at which to read.</param>
         /// <returns>The value.</returns>
-        /// <exception cref="EndOfStreamException">The end of the stream was reached.</exception>
+        /// <exception cref="IndexOutOfRangeException">
+        /// <paramref name="offset"/> is out of range, or <paramref name="buf"/> is too short.
+        /// </exception>
         public static long ReadUint32(byte[] buf, int offset)
         {
             int n = (buf[offset] & 0xff) << 24;
@@ -1210,7 +1218,9 @@ namespace Org.BouncyCastle.Tls
         /// <param name="buf">The buffer to read from.</param>
         /// <param name="offset">The offset into <paramref name="buf"/> at which to read.</param>
         /// <returns>The value.</returns>
-        /// <exception cref="EndOfStreamException">The end of the stream was reached.</exception>
+        /// <exception cref="IndexOutOfRangeException">
+        /// <paramref name="offset"/> is out of range, or <paramref name="buf"/> is too short.
+        /// </exception>
         public static long ReadUint48(byte[] buf, int offset)
         {
             int hi = ReadUint24(buf, offset);
