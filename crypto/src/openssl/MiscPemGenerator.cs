@@ -272,7 +272,9 @@ namespace Org.BouncyCastle.OpenSsl
 
         /// <summary>Generate the PEM object.</summary>
         /// <returns>The <see cref="PemObject"/>.</returns>
-        /// <exception cref="ArgumentNullException">An algorithm was given without a password or random source.</exception>
+        /// <exception cref="ArgumentNullException">
+        /// The object is null, or an algorithm was given without a password or random source.
+        /// </exception>
         /// <exception cref="PemGenerationException">The object could not be encoded or encrypted.</exception>
         public PemObject Generate()
         {

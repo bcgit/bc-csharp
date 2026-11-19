@@ -127,6 +127,28 @@ namespace Org.BouncyCastle.OpenSsl.Tests
         }
 
         [Test]
+        public void Pkcs8EncryptedWithoutPasswordFinder()
+        {
+            var generator = GeneratorUtilities.GetKeyPairGenerator("EC");
+            generator.Init(new ECKeyGenerationParameters(X9ObjectIdentifiers.Prime256v1, Random));
+            var privateKey = generator.GenerateKeyPair().Private;
+
+            var pkcs8 = new Pkcs8Generator(privateKey, Pkcs8Generator.PbeWithShaAnd3KeyTripleDesCbc);
+            pkcs8.Password = "hello".ToCharArray();
+
+            var sw = new StringWriter();
+            using (var pemWriter = new PemWriter(sw))
+            {
+                pemWriter.WriteObject(pkcs8);
+            }
+
+            using (var pemReader = new PemReader(new StringReader(sw.ToString())))
+            {
+                Assert.Throws<PasswordException>(() => pemReader.ReadObject());
+            }
+        }
+
+        [Test]
         public void Pkcs8Plain()
         {
             var kpGen = GeneratorUtilities.GetKeyPairGenerator("RSA");

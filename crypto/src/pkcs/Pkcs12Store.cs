@@ -115,7 +115,7 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="privKeyInfo">The private key.</param>
         /// <param name="bagAttributes">The attributes of the bag.</param>
         /// <param name="unmarkedKeyEntry">
-        /// The key entry without a key identifier, if one has been seen; updated if this bag provides one.
+        /// Receives this bag's key entry if the bag has no local key ID attribute; otherwise left unchanged.
         /// </param>
         protected virtual void LoadKeyBag(PrivateKeyInfo privKeyInfo, Asn1Set bagAttributes,
             ref AsymmetricKeyEntry unmarkedKeyEntry)
@@ -196,7 +196,7 @@ namespace Org.BouncyCastle.Pkcs
         /// true to use the historically incorrect PKCS#12 password encoding for empty passwords.
         /// </param>
         /// <param name="unmarkedKeyEntry">
-        /// The key entry without a key identifier, if one has been seen; updated if this bag provides one.
+        /// Receives this bag's key entry if the bag has no local key ID attribute; otherwise left unchanged.
         /// </param>
         protected virtual void LoadPkcs8ShroudedKeyBag(EncryptedPrivateKeyInfo encPrivKeyInfo, Asn1Set bagAttributes,
             char[] password, bool wrongPkcs12Zero, ref AsymmetricKeyEntry unmarkedKeyEntry)

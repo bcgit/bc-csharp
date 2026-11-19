@@ -345,6 +345,9 @@ namespace Org.BouncyCastle.OpenSsl
 
                 case "ENCRYPTED":
                 {
+                    if (pFinder == null)
+                        throw new PasswordException("No password finder specified, but a password is required");
+
                     char[] password = pFinder.GetPassword();
 
                     if (password == null)
