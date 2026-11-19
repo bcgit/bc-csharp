@@ -15,6 +15,7 @@ namespace Org.BouncyCastle.Pkix
         /// <param name="crlSelector">The selector for the CRLs of interest.</param>
         /// <param name="paramsPkix">The PKIX parameters, whose CRL stores are searched.</param>
         /// <returns>The matching CRLs. May be empty but is never null.</returns>
+        /// <exception cref="Exception">There is at least one CRL store, and none of them can be searched.</exception>
         // TODO[api] Redundant
         public virtual ISet<X509Crl> FindCrls(X509CrlStoreSelector crlSelector, PkixParameters paramsPkix) =>
             ImplFindCrls(crlSelector, paramsPkix);
@@ -23,6 +24,7 @@ namespace Org.BouncyCastle.Pkix
         /// <param name="crlSelector">The selector for the CRLs of interest.</param>
         /// <param name="paramsPkix">The PKIX parameters, whose CRL stores are searched.</param>
         /// <returns>The matching CRLs. May be empty but is never null.</returns>
+        /// <exception cref="Exception">There is at least one CRL store, and none of them can be searched.</exception>
         // TODO[api] Rename 'paramsPkix' to 'pkixParams'
         public virtual ISet<X509Crl> FindCrls(ISelector<X509Crl> crlSelector, PkixParameters paramsPkix) =>
             ImplFindCrls(crlSelector, paramsPkix);
@@ -34,6 +36,7 @@ namespace Org.BouncyCastle.Pkix
         /// <param name="paramsPkix">The PKIX parameters, whose CRL stores are searched.</param>
         /// <param name="currentDate">The current date, used to determine the validity date.</param>
         /// <returns>The matching CRLs. May be empty but is never null.</returns>
+        /// <exception cref="Exception">There is at least one CRL store, and none of them can be searched.</exception>
         // TODO[api] Redundant
         public virtual ISet<X509Crl> FindCrls(X509CrlStoreSelector crlSelector, PkixParameters paramsPkix,
             DateTime currentDate)
@@ -49,6 +52,7 @@ namespace Org.BouncyCastle.Pkix
         /// <param name="paramsPkix">The PKIX parameters, whose CRL stores are searched.</param>
         /// <param name="currentDate">The current date, used to determine the validity date.</param>
         /// <returns>The matching CRLs. May be empty but is never null.</returns>
+        /// <exception cref="Exception">There is at least one CRL store, and none of them can be searched.</exception>
         // TODO[api] Rename 'paramsPkix' to 'pkixParams'
         public virtual ISet<X509Crl> FindCrls(ISelector<X509Crl> crlSelector, PkixParameters paramsPkix,
             DateTime currentDate)

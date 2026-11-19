@@ -70,13 +70,22 @@ namespace Org.BouncyCastle.Pkix
         }
 
         /// <summary>Build and validate a CertPath using the given parameter.</summary>
-        /// <param name="tbvCert">The tbv cert.</param>
+        /// <remarks>
+        /// This is called from the public <see cref="Build(PkixBuilderParameters)"/>, which sets up the node budget:
+        /// the search is bounded by the limit in the property named by
+        /// <see cref="Properties.X509MaxCertPathBuildNodes"/>. Exceeding the limit aborts the whole build, which the
+        /// public <see cref="Build(PkixBuilderParameters)"/> reports as <see cref="PkixCertPathBuilderException"/>.
+        /// </remarks>
+        /// <param name="tbvCert">
+        /// The certificate to be verified: the target certificate, or the next candidate issuer to append to
+        /// <paramref name="tbvPath"/>.
+        /// </param>
         /// <param name="pkixParams">Object containing all information to build the CertPath.</param>
-        /// <param name="tbvPath">The tbv path.</param>
-        /// <returns>The result for the first valid path found, including the path and its trust anchor.</returns>
-        /// <exception cref="PkixCertPathBuilderException">
-        /// No valid path could be found, or the search exceeded its node limit.
-        /// </exception>
+        /// <param name="tbvPath">The partial path built so far, target certificate first.</param>
+        /// <returns>
+        /// The result for the first valid path found from <paramref name="tbvCert"/>, including the path and its
+        /// trust anchor, or null if none is found.
+        /// </returns>
         // TODO[api] Make private
         protected virtual PkixCertPathBuilderResult Build(X509Certificate tbvCert, PkixBuilderParameters pkixParams,
             IList<X509Certificate> tbvPath)

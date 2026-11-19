@@ -404,6 +404,7 @@ namespace Org.BouncyCastle.Pkix
         /// </summary>
         /// <param name="permitted">The permitted subtree.</param>
         /// <exception cref="PkixNameConstraintValidatorException">The constraint is structurally invalid.</exception>
+        /// <exception cref="InvalidOperationException">The name type is not supported.</exception>
         public void IntersectPermittedSubtree(GeneralSubtree permitted) =>
             IntersectPermittedSubtree(permitted.Base.TagNo, new HashSet<GeneralSubtree>() { permitted });
 
@@ -412,6 +413,7 @@ namespace Org.BouncyCastle.Pkix
         /// </summary>
         /// <param name="permitted">A sequence of <c>GeneralSubtree</c> structures.</param>
         /// <exception cref="PkixNameConstraintValidatorException">A constraint is structurally invalid.</exception>
+        /// <exception cref="InvalidOperationException">The name type is not supported.</exception>
         public void IntersectPermittedSubtree(Asn1Sequence permitted)
         {
             var subtreesMap = new Dictionary<int, HashSet<GeneralSubtree>>();
@@ -469,6 +471,7 @@ namespace Org.BouncyCastle.Pkix
         /// Makes the permitted subtrees of the given name type empty, so that no name of that type is permitted.
         /// </summary>
         /// <param name="nameType">The <see cref="GeneralName"/> tag number of the name type.</param>
+        /// <exception cref="InvalidOperationException">The name type is not supported.</exception>
         public void IntersectEmptyPermittedSubtree(int nameType)
         {
             switch (nameType)
@@ -499,6 +502,7 @@ namespace Org.BouncyCastle.Pkix
         /// <summary>Adds a subtree to the excluded subtrees of these name constraints.</summary>
         /// <param name="subtree">A subtree with an excluded GeneralName.</param>
         /// <exception cref="PkixNameConstraintValidatorException">The constraint is structurally invalid.</exception>
+        /// <exception cref="InvalidOperationException">The name type is not supported.</exception>
         public void AddExcludedSubtree(GeneralSubtree subtree)
         {
             var subtreeBase = subtree.Base;

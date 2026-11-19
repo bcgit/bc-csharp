@@ -112,7 +112,10 @@ namespace Org.BouncyCastle.Pkix
         }
 
         /// <summary>Creates a certification path from the given certificates.</summary>
-        /// <remarks>The certificates are copied and then put into path order (target certificate first).</remarks>
+        /// <remarks>
+        /// The certificates are copied and, where possible, put into path order (target certificate first); otherwise
+        /// the given order is kept.
+        /// </remarks>
         /// <param name="certificates">The certificates of the path.</param>
         public PkixCertPath(IList<X509Certificate> certificates)
         {
@@ -122,6 +125,7 @@ namespace Org.BouncyCastle.Pkix
         /// <summary>Reads a certification path from a stream containing a PkiPath encoding.</summary>
         /// <param name="inStream">The stream to read from.</param>
         /// <exception cref="CertificateException">The data cannot be decoded.</exception>
+        /// <exception cref="ArgumentException">An element of the PkiPath encoding is not a certificate.</exception>
         public PkixCertPath(Stream inStream)
             : this(inStream, "PkiPath")
         {
@@ -132,6 +136,7 @@ namespace Org.BouncyCastle.Pkix
         /// <param name="encoding">The name of the encoding: "PkiPath", "PEM" or "PKCS7" (case-insensitive).</param>
         /// <exception cref="CertificateException">The encoding is not supported or the data cannot be decoded.
         /// </exception>
+        /// <exception cref="ArgumentException">An element of the PkiPath encoding is not a certificate.</exception>
         public PkixCertPath(Stream inStream, string encoding)
         {
             IList<X509Certificate> certs;

@@ -71,15 +71,9 @@ namespace Org.BouncyCastle.Pkix
             SetTrustAnchors(trustAnchors);
         }
 
-        /**
-         * Creates an instance of PkixParameters with a single most-trusted CA.
-         *
-         * @param trustAnchor
-         *            the TrustAnchor for the single most-trusted CA
-         *
-         * @exception NullPointerException
-         *                if the specified TrustAnchor is <code>null</code>
-         */
+        /// <summary>Creates an instance of PkixParameters with a single most-trusted CA.</summary>
+        /// <param name="trustAnchor">The <see cref="TrustAnchor"/> for the single most-trusted CA.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="trustAnchor"/> is null.</exception>
         public PkixParameters(TrustAnchor trustAnchor)
             : this()
         {
@@ -223,7 +217,9 @@ namespace Org.BouncyCastle.Pkix
                 throw new ArgumentException("non-empty set required", nameof(tas));
         }
 
-        // Sets a single most-trusted CA.
+        /// <summary>Sets a single most-trusted CA, replacing any existing trust anchors.</summary>
+        /// <param name="trustAnchor">The <see cref="TrustAnchor"/> for the single most-trusted CA.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="trustAnchor"/> is null.</exception>
         public virtual void SetTrustAnchor(TrustAnchor trustAnchor)
         {
             if (trustAnchor == null)
