@@ -102,7 +102,8 @@ namespace Org.BouncyCastle.X509.Store
         }
 
         /// <summary>
-        /// Gets or sets the extended key usage purposes; a certificate must allow at least one of them.
+        /// Gets or sets the extended key usage purposes; a certificate must allow all of them. A certificate with no
+        /// extended key usage extension, or with anyExtendedKeyUsage, always matches.
         /// </summary>
         public ISet<DerObjectIdentifier> ExtendedKeyUsage
         {

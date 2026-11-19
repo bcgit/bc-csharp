@@ -560,12 +560,20 @@ namespace Org.BouncyCastle.X509
             CheckSignatureValid(verifierProvider.CreateVerifierFactory(c.SignatureAlgorithm));
 
         /// <summary>Check whether the alternative signature in the certificate's extensions is valid.</summary>
+        /// <remarks>
+        /// The certificate must carry an alternative signature. If the AltSignatureAlgorithm or AltSignatureValue
+        /// extension is missing, this method currently throws <see cref="NullReferenceException"/>.
+        /// </remarks>
         /// <param name="publicKey">The public key for the alternative signature.</param>
         /// <returns>true if the alternative signature is valid, false otherwise.</returns>
         public virtual bool IsAlternativeSignatureValid(AsymmetricKeyParameter publicKey) =>
             IsAlternativeSignatureValid(new Asn1VerifierFactoryProvider(publicKey));
 
         /// <summary>Check whether the alternative signature in the certificate's extensions is valid.</summary>
+        /// <remarks>
+        /// The certificate must carry an alternative signature. If the AltSignatureAlgorithm or AltSignatureValue
+        /// extension is missing, this method currently throws <see cref="NullReferenceException"/>.
+        /// </remarks>
         /// <param name="verifierProvider">A provider of signature verifier factories.</param>
         /// <returns>true if the alternative signature is valid, false otherwise.</returns>
         public virtual bool IsAlternativeSignatureValid(IVerifierFactoryProvider verifierProvider)
@@ -602,6 +610,7 @@ namespace Org.BouncyCastle.X509
         /// ECDsaPublicKeyParameters
         /// </param>
         /// <exception cref="InvalidKeyException">The certificate does not verify with the key.</exception>
+        /// <exception cref="CertificateException">The signature algorithms in the certificate do not match.</exception>
         // TODO[api] Rename 'key' to 'publicKey'
         public virtual void Verify(AsymmetricKeyParameter key)
         {
@@ -621,6 +630,10 @@ namespace Org.BouncyCastle.X509
 
         /// <summary>Verify the certificate's alternative signature using a verifier created using the passed in
         /// verifier provider.</summary>
+        /// <remarks>
+        /// The certificate must carry an alternative signature. If the AltSignatureAlgorithm or AltSignatureValue
+        /// extension is missing, this method currently throws <see cref="NullReferenceException"/>.
+        /// </remarks>
         /// <param name="verifierProvider">An appropriate provider for verifying the certificate's alternative
         /// signature.</param>
         /// <exception cref="Exception">If verifier provider is not appropriate or the certificate alternative signature
