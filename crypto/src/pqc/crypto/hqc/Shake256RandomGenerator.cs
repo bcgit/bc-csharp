@@ -4,29 +4,30 @@ using Org.BouncyCastle.Utilities;
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
     /**
-     * The XOF of the HQC specification (2026-10-12, Section 3.1): XOF.Init(seed) absorbs the seed into SHAKE256 and
-     * XOF.GetBytes squeezes. Earlier specifications appended a fixed domain byte (0x01) to every seed; the current one
-     * does not, and the only domain separation left on the XOF is the parameter set's k appended to seedKEM when the
-     * KEM key is expanded, see <see cref="HqcEngine.ExpandSecretKey"/>.
+     * The XOF of HQC specification version 5.1 (Section 3.1): XOF.Init() starts SHAKE256, XOF.Absorb absorbs a seed
+     * and XOF.GetBytes squeezes; each constructor and <see cref="Init"/> performs Init followed by Absorb. Earlier
+     * specifications appended a fixed domain byte (0x01) to every seed; the current one does not, and the only domain
+     * separation left on the XOF is the parameter set's k/8 appended to seedKEM when the KEM key is expanded, see
+     * <see cref="HqcEngine.ExpandSecretKey"/>.
      */
     internal sealed class Shake256RandomGenerator
     {
         private readonly ShakeDigest m_digest = new ShakeDigest(256);
 
-        /** XOF.Init(seed). */
+        /** XOF.Absorb(XOF.Init(), seed). */
         internal Shake256RandomGenerator(byte[] seed, int off, int len)
         {
             Init(seed, off, len);
         }
 
-        /** XOF.Init(seed || domain), the KEM seed expansion's parameter-set binding. */
+        /** XOF.Absorb(XOF.Init(), seed || domain), the KEM seed expansion's parameter-set binding (domain = k/8). */
         internal Shake256RandomGenerator(byte[] seed, int off, int len, byte domain)
         {
             Init(seed, off, len);
             m_digest.Update(domain);
         }
 
-        /** Re-initialise as XOF.Init(seed), discarding any state. */
+        /** Re-initialise as XOF.Absorb(XOF.Init(), seed), discarding any state. */
         internal void Init(byte[] seed, int off, int len)
         {
             Arrays.ValidateSegment(seed, off, len);

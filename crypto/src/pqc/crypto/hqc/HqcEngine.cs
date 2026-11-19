@@ -9,19 +9,19 @@ using Org.BouncyCastle.Utilities;
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
     /**
-     * HQC-PKE and HQC-KEM of the HQC specification of 2026-10-12 (Sections 3.6 and 3.7).
+     * HQC-PKE and HQC-KEM of HQC specification version 5.1 (2026-10-12, reissued 2026-11-09; Sections 3.6 and 3.7).
      * <p>
      * The decapsulation key dkKEM is the 32-byte seedKEM alone. Everything decapsulation needs is re-derived from it -
-     * ctxKEM = XOF.Init(seedKEM || k), seedPKE = GetBytes(32), sigma = GetBytes(k), (ekPKE, dkPKE) =
-     * HQC-PKE.Keygen(seedPKE) - and that derivation costs a key generation, so <see cref="ExpandSecretKey"/> performs
-     * it once into the "expanded key" ekPKE || seedPKE.dk || sigma, which <see cref="HqcPrivateKeyParameters"/> caches
-     * and <see cref="Decaps"/> consumes.
+     * ctxKEM = XOF.Absorb(XOF.Init(), seedKEM || k/8), seedPKE = GetBytes(32), sigma = GetBytes(k/8), (ekPKE, dkPKE)
+     * = HQC-PKE.Keygen(seedPKE) - and that derivation costs a key generation, so <see cref="ExpandSecretKey"/>
+     * performs it once into the "expanded key" ekPKE || seedPKE.dk || sigma, which
+     * <see cref="HqcPrivateKeyParameters"/> caches and <see cref="Decaps"/> consumes.
      * </p>
      * <p>
-     * NOTE: the specification text writes ctxKEM = XOF.Init(seedKEM), with nothing appended (Section 3.7, Keygen step 3
-     * and Decaps step 2). The reference implementation absorbs seedKEM followed by k (in bytes: 16, 24 or 32) as a
-     * single byte, so a seed reused across parameter sets yields unrelated keys, and the known-answer tests follow the
-     * code. This implementation follows the reference implementation and its known-answer tests.
+     * NOTE: k/8 (16, 24 or 32) is absorbed after seedKEM as a single byte (Section 3.7, Keygen step 4 and Decaps step
+     * 3), so a seed reused across parameter sets yields unrelated keys. The 2026-10-12 issue of the specification left
+     * that byte out of the text, although its reference implementation and known-answer tests already included it;
+     * the 2026-11-09 reissue corrected the text.
      * </p>
      */
     internal class HqcEngine
@@ -93,9 +93,9 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
         /**
          * Derive from dkKEM = seedKEM everything HQC-KEM.Decaps needs: seedPKE and sigma from
-         * ctxKEM = XOF.Init(seedKEM || k), then (ekPKE, dkPKE) = HQC-PKE.Keygen(seedPKE) with dkPKE = seedPKE.dk,
-         * (seedPKE.dk, seedPKE.ek) = I(seedPKE), y then x sampled from XOF(seedPKE.dk) by SampleFixedWeightVect$,
-         * h from XOF(seedPKE.ek) and s = x + h.y.
+         * ctxKEM = XOF.Absorb(XOF.Init(), seedKEM || k/8), then (ekPKE, dkPKE) = HQC-PKE.Keygen(seedPKE) with
+         * dkPKE = seedPKE.dk, (seedPKE.dk, seedPKE.ek) = I(seedPKE), y then x sampled from XOF(seedPKE.dk) by
+         * SampleFixedWeightVect$, h from XOF(seedPKE.ek) and s = x + h.y.
          *
          * @param seedKem the 32-byte seedKEM
          * @return ekPKE || seedPKE.dk || sigma
@@ -108,7 +108,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             ulong[] y = m_gf2x.Create();
             ulong[] h = m_gf2x.Create(); // becomes s
 
-            // k is absorbed after seedKEM as the reference implementation does; see the class comment
+            // ctxKEM = XOF.Absorb(XOF.Init(), seedKEM || k/8), m_k being k/8; see the class comment
             var ctxKem = new Shake256RandomGenerator(seedKem, 0, SeedBytes, (byte)m_k);
             ctxKem.NextBytes(seedPke);
             ctxKem.NextBytes(expanded, m_pkSize + SeedBytes, m_k); // sigma
