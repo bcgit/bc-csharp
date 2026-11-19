@@ -385,7 +385,8 @@ namespace Org.BouncyCastle.Math.EC
             for (int i = 0; i < len; ++i)
             {
                 ECPoint p = points[off + i];
-                if (null != p && (iso != null || !p.IsNormalized()))
+                // Infinity has no Z coordinate to invert; with an iso it would otherwise be included.
+                if (null != p && !p.IsInfinity && (iso != null || !p.IsNormalized()))
                 {
                     zs[count] = p.GetZCoord(0);
                     indices[count++] = off + i;

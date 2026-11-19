@@ -5,6 +5,7 @@ using Org.BouncyCastle.Utilities;
 namespace Org.BouncyCastle.Math.EC.Multiplier
 {
     /// <summary>Utility methods for window NAF (non-adjacent form) multiplication.</summary>
+    // TODO[api] Make static
     public abstract class WNafUtilities
     {
         /// <summary>The name under which window NAF precomputation data is stored.</summary>
@@ -428,6 +429,16 @@ namespace Org.BouncyCastle.Math.EC.Multiplier
             return result;
         }
 
+        private static bool ContainsInfinity(ECPoint[] table, int from, int to)
+        {
+            for (int i = from; i < to; ++i)
+            {
+                if (table[i].IsInfinity)
+                    return true;
+            }
+            return false;
+        }
+
         private static ECPoint[] ResizeTable(ECPoint[] a, int length)
         {
             ECPoint[] result = new ECPoint[length];
@@ -585,7 +596,7 @@ namespace Org.BouncyCastle.Math.EC.Multiplier
 
                 if (iniPreCompLen < reqPreCompLen)
                 {
-                    preComp = WNafUtilities.ResizeTable(preComp, reqPreCompLen);
+                    preComp = ResizeTable(preComp, reqPreCompLen);
 
                     if (reqPreCompLen == 1)
                     {
@@ -658,6 +669,26 @@ namespace Org.BouncyCastle.Math.EC.Multiplier
                                  */
                                 preComp[curPreCompLen++] = last = last.Add(isoTwiceP);
                             }
+
+                            if (null != iso && ContainsInfinity(preComp, iniPreCompLen, reqPreCompLen))
+                            {
+                                /*
+                                 * P has small odd order, so the table met the Q +/- Q special cases the
+                                 * isomorphism does not handle (the doubling case would use the wrong A):
+                                 * rebuild it by plain addition on the curve itself.
+                                 */
+                                iso = null;
+                                if (iniPreCompLen == 0)
+                                {
+                                    preComp[0] = m_p;
+                                }
+                                curPreCompLen = System.Math.Max(1, iniPreCompLen);
+                                last = preComp[curPreCompLen - 1];
+                                while (curPreCompLen < reqPreCompLen)
+                                {
+                                    preComp[curPreCompLen++] = last = last.Add(twiceP);
+                                }
+                            }
                         }
 
                         /*
@@ -680,7 +711,7 @@ namespace Org.BouncyCastle.Math.EC.Multiplier
                         pos = preCompNeg.Length;
                         if (pos < reqPreCompLen)
                         {
-                            preCompNeg = WNafUtilities.ResizeTable(preCompNeg, reqPreCompLen);
+                            preCompNeg = ResizeTable(preCompNeg, reqPreCompLen);
                         }
                     }
 

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 
 using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto.EC;
+using Org.BouncyCastle.Pqc.Crypto.Lms;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
@@ -637,6 +639,68 @@ namespace Org.BouncyCastle.Math.EC.Tests
             X9ECParameters x9 = new X9ECParameters(curve, G, n, h, S);
 
             ImplAddSubtractMultiplyTwiceEncodingTestAllCoords(x9);
+        }
+
+        /// <summary>
+        /// Multiplying a point of small odd order used to throw <see cref="NullReferenceException"/> from the WNAF
+        /// precomputation.
+        /// </summary>
+        /// <remarks>
+        /// The odd-multiples table 1P, 3P, 5P, ... reaches the point at infinity, which the isomorphism-based
+        /// normalisation of Fp Jacobian curves could not invert, and the table then meets the doubling case too. Only a
+        /// point never checked for order gets here, but the answer should still be the right multiple. Uses BLS12-381's
+        /// G1 curve, whose cofactor is 3 * 11^2 * ...: (0, 2) has order 3, and the 11-torsion comes from random curve
+        /// points.
+        /// </remarks>
+        [Test]
+        public void MultiplySmallOrderPoint()
+        {
+            BigInteger p = new BigInteger(
+                "1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab", 16);
+            BigInteger r = new BigInteger("73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001", 16);
+            BigInteger h = new BigInteger("396c8c005555e1568c00aaab0000aaab", 16);
+            ECCurve curve = new FpCurve(p, BigInteger.Zero, BigInteger.Four, r, h);
+
+            var points = new List<ECPoint>();
+            ECPoint order3 = curve.CreatePoint(BigInteger.Zero, BigInteger.Two);
+            Assert.AreEqual(order3.Negate(), order3.Twice());
+            points.Add(order3);
+
+            BigInteger sqrtExp = p.Add(BigInteger.One).ShiftRight(2);
+            while (points.Count < 4)
+            {
+                BigInteger x = BigIntegers.CreateRandomBigInteger(p.BitLength, Random).Mod(p);
+                BigInteger rhs = x.ModMultiply(x, p).Multiply(x).Add(BigInteger.Four).Mod(p);
+                BigInteger y = rhs.ModPow(sqrtExp, p);
+                if (!y.ModSquare(p).Equals(rhs))
+                    continue;
+
+                ECPoint torsion = ECAlgorithms.ReferenceMultiply(curve.CreatePoint(x, y), r);
+                ECPoint order11 = ECAlgorithms.ReferenceMultiply(torsion,
+                    h.Divide(BigInteger.ValueOf(121))).Normalize();
+                if (!order11.IsInfinity)
+                {
+                    points.Add(order11);
+                    points.Add(ECAlgorithms.ReferenceMultiply(torsion, h.Divide(BigInteger.ValueOf(11))).Normalize());
+                    points.Add(torsion.Normalize());
+                }
+            }
+
+            BigInteger[] scalars = { BigInteger.One, BigInteger.Two, BigInteger.Three, BigInteger.ValueOf(11),
+                BigInteger.ValueOf(0x12345), new BigInteger("1234567890abcdef1234567890abcdef", 16), r,
+                r.Add(BigInteger.Two), h, BigIntegers.CreateRandomBigInteger(255, Random),
+                BigIntegers.CreateRandomBigInteger(400, Random) };
+            for (int i = 0; i < points.Count; ++i)
+            {
+                ECPoint q = points[i];
+                for (int j = 0; j < scalars.Length; ++j)
+                {
+                    ECPoint expected = ECAlgorithms.ReferenceMultiply(q, scalars[j]).Normalize();
+                    Assert.AreEqual(expected, q.Multiply(scalars[j]).Normalize(), "point " + i + " scalar " + j);
+                    Assert.AreEqual(expected.Negate(), q.Multiply(scalars[j].Negate()).Normalize(),
+                        "point " + i + " scalar -" + j);
+                }
+            }
         }
 
         /// <summary>
