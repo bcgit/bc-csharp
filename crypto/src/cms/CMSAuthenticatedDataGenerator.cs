@@ -93,7 +93,7 @@ namespace Org.BouncyCastle.Cms
 
             DerSet recipientInfos = DerSet.Map(recipientInfoGenerators, rig => rig.Generate(encKey, m_random));
 
-            Asn1Set authed = null;
+            Asn1Set authAttrs = null;
             AlgorithmIdentifier digestAlgID = null;
 
             var bOut = new MemoryStream();
@@ -112,12 +112,12 @@ namespace Org.BouncyCastle.Cms
                 var parameters = GetBaseParameters(content.ContentType, digestAlgID, macAlgID,
                     DigestUtilities.DoFinal(digest));
 
-                var authGen = m_authGen ?? new DefaultAuthenticatedAttributeTableGenerator();
-                authed = new DerSet(authGen.GetAttributes(parameters).ToAsn1EncodableVector());
+                var authAttrGen = m_authAttrGen ?? new DefaultAuthenticatedAttributeTableGenerator();
+                authAttrs = DerSet.FromCollection(authAttrGen.GetAttributes(parameters));
 
                 using (var mOut = new MacSink(mac))
                 {
-                    authed.EncodeTo(mOut, Asn1Encodable.Der);
+                    authAttrs.EncodeTo(mOut, Asn1Encodable.Der);
                 }
             }
             else
@@ -143,7 +143,7 @@ namespace Org.BouncyCastle.Cms
             var originatorInfo = m_originatorInformation?.ToAsn1Structure();
 
             var authenticatedData = new AuthenticatedData(originatorInfo, recipientInfos, macAlgID, digestAlgID, eci,
-                authed, macResult, unauthed);
+                authAttrs, macResult, unauthed);
 
             var contentInfo = new ContentInfo(CmsObjectIdentifiers.AuthenticatedData, authenticatedData);
 
@@ -164,9 +164,9 @@ namespace Org.BouncyCastle.Cms
             // TODO[cms] Configurable on CmsEnvelopedGenerator (but needs support in more places than here)
             string encoding = Asn1Encodable.Ber;
 
-            return Asn1Encodable.Ber.Equals(encoding) ? CmsUtilities.GetAttrBerSet(m_unauthGen)
-                :  Asn1Encodable.Der.Equals(encoding) ? CmsUtilities.GetAttrDerSet(m_unauthGen)
-                :                                       CmsUtilities.GetAttrDLSet(m_unauthGen);
+            return Asn1Encodable.Ber.Equals(encoding) ? CmsUtilities.GetAttrBerSet(m_unauthAttrGen)
+                :  Asn1Encodable.Der.Equals(encoding) ? CmsUtilities.GetAttrDerSet(m_unauthAttrGen)
+                :                                       CmsUtilities.GetAttrDLSet(m_unauthAttrGen);
         }
     }
 }

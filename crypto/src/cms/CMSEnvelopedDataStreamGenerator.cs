@@ -254,12 +254,10 @@ namespace Org.BouncyCastle.Cms
                     m_ecGen.Dispose();
                     m_eciGen.Dispose();
 
+                    var unprotectedAttrGen = m_outer.unprotectedAttributeGenerator;
                     if (m_outer.unprotectedAttributeGenerator != null)
                     {
-                        Asn1.Cms.AttributeTable attrTable = m_outer.unprotectedAttributeGenerator.GetAttributes(
-                            new Dictionary<CmsAttributeTableParameter, object>());
-
-                        Asn1Set unprotectedAttrs = BerSet.FromCollection(attrTable);
+                        Asn1Set unprotectedAttrs = CmsUtilities.GetAttrBerSet(unprotectedAttrGen);
 
                         m_envGen.AddObject(new DerTaggedObject(false, 1, unprotectedAttrs));
                     }

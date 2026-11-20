@@ -184,7 +184,7 @@ namespace Org.BouncyCastle.Asn1.Cms
 
             if (nextObject != null)
             {
-                Asn1TaggedObject o = (Asn1TaggedObject)nextObject;
+                Asn1TaggedObjectParser o = (Asn1TaggedObjectParser)nextObject;
                 nextObject = null;
                 return (Asn1SetParser)Asn1Utilities.ParseContextBaseUniversal(o, 3, false, Asn1Tags.SetOf);
             }

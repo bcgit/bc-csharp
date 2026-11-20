@@ -10,8 +10,8 @@ namespace Org.BouncyCastle.Cms
     public class CmsAuthenticatedGenerator
         : CmsEnvelopedGenerator
     {
-        internal CmsAttributeTableGenerator m_authGen = null;
-        internal CmsAttributeTableGenerator m_unauthGen = null;
+        internal CmsAttributeTableGenerator m_authAttrGen = null;
+        internal CmsAttributeTableGenerator m_unauthAttrGen = null;
 
         /// <summary>Create a generator using the default source of randomness.</summary>
         public CmsAuthenticatedGenerator()
@@ -28,18 +28,18 @@ namespace Org.BouncyCastle.Cms
         /// <summary>Gets or sets the generator for the authenticated attributes.</summary>
         public CmsAttributeTableGenerator AuthenticatedAttributeGenerator
         {
-            get { return m_authGen; }
-            set { m_authGen = value; }
+            get { return m_authAttrGen; }
+            set { m_authAttrGen = value; }
         }
 
         /// <summary>Gets or sets the generator for the unauthenticated attributes.</summary>
         public CmsAttributeTableGenerator UnauthenticatedAttributeGenerator
         {
-            get { return m_unauthGen; }
-            set { m_unauthGen = value; }
+            get { return m_unauthAttrGen; }
+            set { m_unauthAttrGen = value; }
         }
 
-        internal IDictionary<CmsAttributeTableParameter, object> GetBaseParameters(DerObjectIdentifier contentType,
+        internal Dictionary<CmsAttributeTableParameter, object> GetBaseParameters(DerObjectIdentifier contentType,
             AlgorithmIdentifier digAlgID, AlgorithmIdentifier macAlgID, byte[] hash)
         {
             var param = new Dictionary<CmsAttributeTableParameter, object>();

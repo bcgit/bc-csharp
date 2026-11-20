@@ -411,16 +411,27 @@ namespace Org.BouncyCastle.Cms
             return -1;
         }
 
+        internal static void AddAttributesToGenerator(BerSequenceGenerator seqGen, CmsAttributeTableGenerator attrGen,
+            int tagNo, Dictionary<CmsAttributeTableParameter, object> parameters)
+        {
+            if (attrGen != null)
+            {
+                Asn1.Cms.AttributeTable attrTable = attrGen.GetAttributes(parameters);
+
+                seqGen.AddObject(new DerTaggedObject(false, tagNo, BerSet.FromCollection(attrTable)));
+            }
+        }
+
         internal static Asn1Set GetAttrBerSet(CmsAttributeTableGenerator gen) =>
-            gen == null ? null : new BerSet(gen.GetAttributes(GetEmptyParameters()).ToAsn1EncodableVector());
+            gen == null ? null : BerSet.FromCollection(gen.GetAttributes(GetEmptyParameters()));
 
         internal static Asn1Set GetAttrDerSet(CmsAttributeTableGenerator gen) =>
-            gen == null ? null : new DerSet(gen.GetAttributes(GetEmptyParameters()).ToAsn1EncodableVector());
+            gen == null ? null : DerSet.FromCollection(gen.GetAttributes(GetEmptyParameters()));
 
         internal static Asn1Set GetAttrDLSet(CmsAttributeTableGenerator gen) =>
-            gen == null ? null : new DLSet(gen.GetAttributes(GetEmptyParameters()).ToAsn1EncodableVector());
+            gen == null ? null : DLSet.FromCollection(gen.GetAttributes(GetEmptyParameters()));
 
-        private static Dictionary<CmsAttributeTableParameter, object> GetEmptyParameters() =>
+        internal static Dictionary<CmsAttributeTableParameter, object> GetEmptyParameters() =>
             new Dictionary<CmsAttributeTableParameter, object>();
     }
 }

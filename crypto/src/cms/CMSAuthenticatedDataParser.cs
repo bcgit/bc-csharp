@@ -67,8 +67,12 @@ namespace Org.BouncyCastle.Cms
             : base(envelopedData)
         {
             this.authAttrNotRead = true;
-            this.authData = new AuthenticatedDataParser(
-                (Asn1SequenceParser)contentInfo.GetContent(Asn1Tags.Sequence));
+            this.unauthAttrNotRead = true;
+
+            Asn1SequenceParser content = (Asn1SequenceParser)contentInfo.GetContent(Asn1Tags.Sequence)
+                ?? throw new CmsException("Missing content.");
+
+            this.authData = new AuthenticatedDataParser(content);
 
             // TODO Validate version?
             //DerInteger version = this.authData.getVersion();

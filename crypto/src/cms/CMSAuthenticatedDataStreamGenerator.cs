@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 using Org.BouncyCastle.Asn1;
@@ -159,7 +160,7 @@ namespace Org.BouncyCastle.Cms
                 mac.Init(cipherParameters);
                 Stream mOut = new TeeOutputStream(ecStream, new MacSink(mac));
 
-                return new CmsAuthenticatedDataOutputStream(mOut, mac, cGen, authGen, eciGen, ecGen);
+                return new CmsAuthenticatedDataOutputStream(this, mOut, mac, cGen, authGen, eciGen, ecGen);
             }
             catch (SecurityUtilityException e)
             {
@@ -210,6 +211,8 @@ namespace Org.BouncyCastle.Cms
         private class CmsAuthenticatedDataOutputStream
             : BaseOutputStream
         {
+            private readonly CmsAuthenticatedGenerator m_outer;
+
             private readonly Stream m_macStream;
             private readonly IMac m_mac;
             private readonly BerSequenceGenerator m_cGen;
@@ -217,9 +220,11 @@ namespace Org.BouncyCastle.Cms
             private readonly BerSequenceGenerator m_eciGen;
             private readonly BerOctetStringGenerator m_ecGen;
 
-            public CmsAuthenticatedDataOutputStream(Stream macStream, IMac mac, BerSequenceGenerator cGen,
-                BerSequenceGenerator authGen, BerSequenceGenerator eciGen, BerOctetStringGenerator ecGen)
+            public CmsAuthenticatedDataOutputStream(CmsAuthenticatedGenerator outer, Stream macStream, IMac mac,
+                BerSequenceGenerator cGen, BerSequenceGenerator authGen, BerSequenceGenerator eciGen,
+                BerOctetStringGenerator ecGen)
             {
+                m_outer = outer;
                 m_macStream = macStream;
                 m_mac = mac;
                 m_cGen = cGen;
@@ -256,9 +261,21 @@ namespace Org.BouncyCastle.Cms
                     m_ecGen.Dispose();
                     m_eciGen.Dispose();
 
-                    // [TODO] auth attributes go here
+                    Dictionary<CmsAttributeTableParameter, object> parameters;
+
+                    // TODO[cms] Support generating with a digest
+                    //if (digest-used)
+                    //{
+                    //    // [TODO] auth attributes go here
+                    //}
+                    //else
+                    {
+                        parameters = CmsUtilities.GetEmptyParameters();
+                    }
+
                     m_authGen.AddObject(DerOctetString.WithContents(MacUtilities.DoFinal(m_mac)));
-                    // [TODO] unauth attributes go here
+
+                    CmsUtilities.AddAttributesToGenerator(m_authGen, m_outer.m_unauthAttrGen, 3, parameters);
 
                     m_authGen.Dispose();
                     m_cGen.Dispose();
