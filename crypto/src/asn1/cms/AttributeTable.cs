@@ -40,6 +40,17 @@ namespace Org.BouncyCastle.Asn1.Cms
         }
 
         /// <summary>Create a new <see cref="AttributeTable"/>.</summary>
+        /// <param name="attr">A single attribute.</param>
+        public AttributeTable(Attribute attr)
+        {
+            var attributes = new Dictionary<DerObjectIdentifier, object>();
+            AddAttribute(attributes, attr);
+
+            m_attributes = attributes;
+            m_count = 1;
+        }
+
+        /// <summary>Create a new <see cref="AttributeTable"/>.</summary>
         /// <param name="attrs">The attrs.</param>
         public AttributeTable(Attributes attrs)
             : this(Asn1Set.GetInstance(attrs.ToAsn1Object()))
