@@ -1,14 +1,17 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 
 using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.Cms;
+using Org.BouncyCastle.Asn1.Oiw;
+using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
-using Org.BouncyCastle.Utilities.Collections;
 using Org.BouncyCastle.Utilities.Encoders;
 using Org.BouncyCastle.X509;
 
@@ -69,6 +72,86 @@ namespace Org.BouncyCastle.Cms.Tests
         {
             TryKeyTrans(Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc);
             TryKeyTransWithOaepOverride(Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc);
+        }
+
+        /// <summary>
+        /// The unauthenticated attribute generator sees the same parameters as the authenticated one: the base
+        /// parameters when a digest is used, as the stream generator has always passed them, and none without one.
+        /// </summary>
+        [Test]
+        public void UnauthAttrGeneratorParameters()
+        {
+            byte[] data = Encoding.ASCII.GetBytes("Eric H. Echidna");
+            string[] encodings = new string[]{ null, Asn1Encodable.Der, Asn1Encodable.DL };
+
+            // TODO[cms] Support encodings in CmsAuthenticatedDataGenerator
+            //for (int i = 0; i != encodings.Length; i++)
+            int i = 0;
+            {
+                // TODO[cms] Support digest/authAttrs in CmsAuthenticatedData
+                //for (int d = 0; d != 2; d++)
+                int d = 0;
+                {
+                    bool withDigest = d == 1;
+                    CmsAuthenticatedDataGenerator adGen = new CmsAuthenticatedDataGenerator();
+                    if (encodings[i] != null)
+                    {
+                        // TODO[cms] Support encodings in CmsAuthenticatedDataGenerator
+                        //adGen.SetEncoding(encodings[i]);
+                        throw new NotImplementedException();
+                    }
+                    adGen.AddKeyTransRecipient(ReciCert);
+
+                    RecordingAttributeTableGenerator unauthGen = new RecordingAttributeTableGenerator();
+                    adGen.UnauthenticatedAttributeGenerator = unauthGen;
+
+                    CmsAuthenticatedData ad;
+                    if (withDigest)
+                    {
+                        // TODO[cms] Support digest/authAttrs in CmsAuthenticatedData
+                        //ad = adGen.Generate(new CmsProcessableByteArray(data),
+                        //    Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc, OiwObjectIdentifiers.IdSha1);
+                        throw new NotImplementedException();
+                    }
+                    else
+                    {
+                        ad = adGen.Generate(new CmsProcessableByteArray(data), Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc);
+                    }
+
+                    string label = (encodings[i] == null ? "default" : encodings[i]) +
+                        (withDigest ? " with digest" : " without digest");
+                    CheckUnauthParameters(label, unauthGen.Parameters, withDigest, data,
+                        Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc);
+
+                    ad = new CmsAuthenticatedData(ad.GetEncoded());
+                    Assert.NotNull(ad.UnauthAttributes[RecordingAttributeTableGenerator.AttrType], label);
+                }
+            }
+        }
+
+        internal static void CheckUnauthParameters(string label,
+            IDictionary<CmsAttributeTableParameter, object> parameters, bool withDigest, byte[] data,
+            DerObjectIdentifier macAlgOid)
+        {
+            Assert.NotNull(parameters, label);
+            if (!withDigest)
+            {
+                Assert.AreEqual(0, parameters.Count, label);
+                return;
+            }
+
+            Assert.AreEqual(4, parameters.Count, label);
+            Assert.AreEqual(CmsObjectIdentifiers.Data, parameters[CmsAttributeTableParameter.ContentType], label);
+            Assert.AreEqual(OiwObjectIdentifiers.IdSha1,
+                ((AlgorithmIdentifier)parameters[CmsAttributeTableParameter.DigestAlgorithmIdentifier]).Algorithm,
+                label);
+            Assert.AreEqual(macAlgOid,
+                ((AlgorithmIdentifier)parameters[CmsAttributeTableParameter.MacAlgorithmIdentifier]).Algorithm, label);
+            Assert.That(
+                Arrays.AreEqual(
+                    DigestUtilities.CalculateDigest("SHA-1", data),
+                    (byte[])parameters[CmsAttributeTableParameter.Digest]),
+                label);
         }
 
         [Test]

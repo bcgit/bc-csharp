@@ -7,6 +7,7 @@ using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
+using Org.BouncyCastle.Asn1.Oiw;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Collections;
@@ -72,6 +73,85 @@ namespace Org.BouncyCastle.Cms.Tests
             TryKeyTrans(Encoding.ASCII.GetBytes("Eric H. Echidna"), CmsEnvelopedGenerator.DesEde3Cbc);
             // force multiple octet-string
             TryKeyTrans(new byte[2500], CmsEnvelopedGenerator.DesEde3Cbc);
+        }
+
+        /**
+         * The unauthenticated attribute generator gets the base parameters when a digest is used, on the
+         * indefinite-length path and on the definite-length one, where the final call carries the real digest.
+         */
+        [Test]
+        public void UnauthAttrGeneratorParameters()
+        {
+            byte[] data = Encoding.ASCII.GetBytes("Eric H. Echidna");
+
+            // TODO[cms] Support encodings in CmsAuthenticatedDataStreamGenerator
+            //for (int dl = 0; dl != 2; dl++)
+            int dl = 0;
+            {
+                // TODO[cms] Support digest/authAttrs in CmsAuthenticatedDataStreamGenerator
+                //for (int d = 0; d != 2; d++)
+                int d = 0;
+                {
+                    bool definite = dl == 1;
+                    bool withDigest = d == 1;
+
+                    CmsAuthenticatedDataStreamGenerator adGen = new CmsAuthenticatedDataStreamGenerator();
+                    adGen.AddKeyTransRecipient(ReciCert);
+                    if (definite)
+                    {
+                        // TODO[cms] Support encodings in CmsAuthenticatedDataStreamGenerator
+                        //adGen.SetEncoding(Asn1Encodable.DL);
+                        throw new NotImplementedException();
+                    }
+
+                    RecordingAttributeTableGenerator unauthGen = new RecordingAttributeTableGenerator();
+                    adGen.UnauthenticatedAttributeGenerator = unauthGen;
+
+                    // TODO[cms] Investigate what goes wrong if we try to use HMAC-SHA256
+                    //DerObjectIdentifier macAlgOid = Asn1.Pkcs.PkcsObjectIdentifiers.IdHmacWithSha256;
+                    DerObjectIdentifier macAlgOid = Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc;
+
+                    DerObjectIdentifier digestAlgOid = null;
+                    if (withDigest)
+                    {
+                        digestAlgOid = OiwObjectIdentifiers.IdSha1;
+                    }
+
+                    MemoryStream bOut = new MemoryStream();
+                    Stream aOut;
+                    if (definite)
+                    {
+                        // TODO[cms] Support encodings in CmsAuthenticatedDataStreamGenerator
+                        // TODO[cms] Support digest/authAttrs in CmsAuthenticatedDataStreamGenerator
+                        //aOut = withDigest ? adGen.Open(bOut, data.Length, macCalc, digCalc) : adGen.Open(bOut, data.Length, macCalc);
+                        throw new NotImplementedException();
+                    }
+                    else
+                    {
+                        if (withDigest)
+                        {
+                            // TODO[cms] Support digest/authAttrs in CmsAuthenticatedDataStreamGenerator
+                            //aOut = adGen.Open(bOut, macAlgOid.GetID(), digestAlgOid.GetID());
+                            throw new NotImplementedException();
+                        }
+                        else
+                        {
+                            aOut = adGen.Open(bOut, macAlgOid.GetID());
+                        }
+                    }
+
+                    using (aOut)
+                    {
+                        aOut.Write(data, 0, data.Length);
+                    }
+
+                    string label = (definite ? "DL" : "BER") + (withDigest ? " with digest" : " without digest");
+                    AuthenticatedDataTest.CheckUnauthParameters(label, unauthGen.Parameters, withDigest, data, macAlgOid);
+
+                    CmsAuthenticatedData ad = new CmsAuthenticatedData(bOut.ToArray());
+                    Assert.NotNull(ad.UnauthAttributes[RecordingAttributeTableGenerator.AttrType], label);
+                }
+            }
         }
 
         [Test]

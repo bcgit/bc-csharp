@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 using Org.BouncyCastle.Asn1;
@@ -95,11 +96,13 @@ namespace Org.BouncyCastle.Cms
 
             Asn1Set authAttrs = null;
             AlgorithmIdentifier digestAlgID = null;
+            Dictionary<CmsAttributeTableParameter, object> parameters;
 
             var bOut = new MemoryStream();
 
             if (digestOid != null)
             {
+                // TODO[cms] Possibly a configurable IDigestAlgorithmFinder, but prefer to take AlgorithmIdentifier
                 digestAlgID = DefaultDigestAlgorithmFinder.Instance.Find(digestOid);
 
                 IDigest digest = DigestUtilities.GetDigest(digestAlgID);
@@ -109,7 +112,7 @@ namespace Org.BouncyCastle.Cms
                     content.Write(dOut);
                 }
 
-                var parameters = GetBaseParameters(content.ContentType, digestAlgID, macAlgID,
+                parameters = GetBaseParameters(content.ContentType, digestAlgID, macAlgID,
                     DigestUtilities.DoFinal(digest));
 
                 var authAttrGen = m_authAttrGen ?? new DefaultAuthenticatedAttributeTableGenerator();
@@ -129,6 +132,8 @@ namespace Org.BouncyCastle.Cms
                 {
                     content.Write(mOut);
                 }
+
+                parameters = CmsUtilities.GetEmptyParameters();
             }
 
             Asn1OctetString encContent = Encapsulate(bOut.ToArray());
@@ -136,14 +141,14 @@ namespace Org.BouncyCastle.Cms
             byte[] macOctets = MacUtilities.DoFinal(mac);
             Asn1OctetString macResult = new DerOctetString(macOctets);
 
-            var unauthed = GetUnauthedAttrSet();
+            var unauthedAttrs = GetUnauthedAttrSet(parameters);
 
             var eci = new ContentInfo(content.ContentType, encContent);
 
             var originatorInfo = m_originatorInformation?.ToAsn1Structure();
 
             var authenticatedData = new AuthenticatedData(originatorInfo, recipientInfos, macAlgID, digestAlgID, eci,
-                authAttrs, macResult, unauthed);
+                authAttrs, macResult, unauthedAttrs);
 
             var contentInfo = new ContentInfo(CmsObjectIdentifiers.AuthenticatedData, authenticatedData);
 
@@ -155,18 +160,23 @@ namespace Org.BouncyCastle.Cms
             // TODO[cms] Configurable on CmsEnvelopedGenerator (but needs support in more places than here)
             string encoding = Asn1Encodable.Ber;
 
-            return Asn1Encodable.Ber.Equals(encoding) ? (Asn1OctetString)new BerOctetString(content)
-                :                                       (Asn1OctetString)new DerOctetString(content);
+            return Asn1Encodable.Ber.Equals(encoding) ? new BerOctetString(content)
+                :                                       new DerOctetString(content);
         }
 
-        private Asn1Set GetUnauthedAttrSet()
+        private Asn1Set GetUnauthedAttrSet(Dictionary<CmsAttributeTableParameter, object> parameters)
         {
+            if (m_unauthAttrGen == null)
+                return null;
+
+            var attrs = m_unauthAttrGen.GetAttributes(parameters);
+
             // TODO[cms] Configurable on CmsEnvelopedGenerator (but needs support in more places than here)
             string encoding = Asn1Encodable.Ber;
 
-            return Asn1Encodable.Ber.Equals(encoding) ? CmsUtilities.GetAttrBerSet(m_unauthAttrGen)
-                :  Asn1Encodable.Der.Equals(encoding) ? CmsUtilities.GetAttrDerSet(m_unauthAttrGen)
-                :                                       CmsUtilities.GetAttrDLSet(m_unauthAttrGen);
+            return Asn1Encodable.Ber.Equals(encoding) ? BerSet.FromCollection(attrs)
+                :  Asn1Encodable.Der.Equals(encoding) ? DerSet.FromCollection(attrs)
+                :                                       DLSet.FromCollection(attrs);
         }
     }
 }
