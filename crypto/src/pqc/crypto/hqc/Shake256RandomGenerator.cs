@@ -36,6 +36,9 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             m_digest.BlockUpdate(seed, off, len);
         }
 
+        /** Re-initialise as XOF.Absorb(XOF.Init(), seed), discarding any state. */
+        internal void Init(ArenaSlice<byte> seed) => Init(seed.Array, seed.Offset, seed.Length);
+
         /**
          * Discard the sponge state, which is a function of the secret seed absorbed last: resetting the digest zeroes
          * its state and input queue. Call this once the generator is no longer needed.
@@ -46,11 +49,14 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
         internal void NextBytes(byte[] bytes, int start, int len) => m_digest.Output(bytes, start, len);
 
+        internal void NextBytes(ArenaSlice<byte> bytes) => m_digest.Output(bytes.Array, bytes.Offset, bytes.Length);
+
         /**
-         * XOF.GetBytes: a plain squeeze of exactly <paramref name="outLen"/> bytes. The earlier reference code squeezed
-         * in 8-byte units and discarded the tail of the last unit; the 2026-10-12 reference code squeezes exactly what
+         * XOF.GetBytes: a plain squeeze of exactly <c>output.Length</c> bytes. The earlier reference code squeezed in
+         * 8-byte units and discarded the tail of the last unit; the 2026-10-12 reference code squeezes exactly what
          * it uses, so a short read no longer skips bytes of the stream.
          */
-        internal void XofGetBytes(byte[] output, int outLen) => m_digest.Output(output, 0, outLen);
+        internal void XofGetBytes(ArenaSlice<byte> output) =>
+            m_digest.Output(output.Array, output.Offset, output.Length);
     }
 }

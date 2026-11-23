@@ -142,7 +142,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
         private static int Bit0Mask(int b) => -(b & 1);
 
-        public static void Encode(ulong[] codeword, byte[] m, int n1, int mulParam)
+        public static void Encode(ArenaSlice<ulong> codeword, ArenaSlice<byte> m, int n1, int mulParam)
         {
             int[] word32 = new int[4];
             int outOff = 0;
@@ -163,7 +163,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             Arrays.ZeroMemory(word32);
         }
 
-        public static void Decode(byte[] m, ulong[] codeword, int n1, int mulParam, Workspace ws)
+        public static void Decode(ArenaSlice<byte> m, ArenaSlice<ulong> codeword, int n1, int mulParam, Workspace ws)
         {
             int[] byteCodeWords = ws.ByteCodeWords;
             Utils.FromUInt64ArrayToByte32Array(byteCodeWords, codeword);
