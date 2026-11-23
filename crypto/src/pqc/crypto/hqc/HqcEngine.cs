@@ -347,10 +347,11 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             internal readonly ArenaSlice<byte> HashEkKem, Message;
 
             // PkeEncrypt (Encaps and Decaps): the encoded message, r2 densely, h then s then s.r2 + e, the r2, e and
-            // r1 supports, and the XOF bytes each support is sampled from
+            // r1 supports, the XOF bytes each support is sampled from, and the Reed-Muller encoding of one byte
             internal readonly ArenaSlice<ulong> R2Dense, PkeTmp;
             internal readonly ArenaSlice<byte> Codeword, SupportBytes;
             internal readonly ArenaSlice<uint> R2Support, ESupport, R1Support;
+            internal readonly ArenaSlice<int> RmWord32;
 
             // Decaps only
             internal readonly ArenaSlice<ulong> CKemPrimeU64, CKemPrimeV64;
@@ -413,6 +414,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                     R2Support = arena.UInts(wr);
                     ESupport = arena.UInts(wr);
                     R1Support = arena.UInts(wr);
+                    RmWord32 = arena.Ints(4);
                 }
 
                 if (use == WorkspaceUse.Decaps)
@@ -422,7 +424,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                     KThetaPrime = arena.Bytes(32 + SeedBytes);
                     KBar = arena.Bytes(32);
                     Decoded = arena.Bytes(engine.m_n1);
-                    RM = new ReedMuller.Workspace(size);
+                    RM = new ReedMuller.Workspace(arena, size);
                     RS = new ReedSolomon.Workspace(engine.m_n1, engine.m_fft, engine.m_delta, engine.m_k);
                 }
 
@@ -449,7 +451,6 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             internal void Clear()
             {
                 m_arena.Clear();
-                RM?.Clear();
                 RS?.Clear();
             }
         }
@@ -479,7 +480,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             try
             {
                 ReedSolomon.Encode(res, m, m_n1, m_k, m_generatorPoly);
-                ReedMuller.Encode(v, res, m_n1, m_mulParam);
+                ReedMuller.Encode(v, res, m_n1, m_mulParam, ws.RmWord32);
 
                 m_gf2x.Random(randomGenerator, ws.RandomBytes, tmp);
 

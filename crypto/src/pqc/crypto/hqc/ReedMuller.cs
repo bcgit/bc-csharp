@@ -1,32 +1,23 @@
 using System;
 
-using Org.BouncyCastle.Utilities;
-
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
     internal static class ReedMuller
     {
         /**
-         * The scratch arrays of <see cref="Decode"/>: the noisy codeword v - u.y as 32-bit words, and the bit sums and
-         * Hadamard coefficients of each block, all derived from the secret error. Every array is fully rewritten
-         * before it is read, block by block.
+         * The scratch of <see cref="Decode"/>, carved from the caller's <see cref="HqcArena"/>, which wipes it: the
+         * noisy codeword v - u.y as 32-bit words, and the bit sums and Hadamard coefficients of each block, all derived
+         * from the secret error. Every slot is fully rewritten before it is read, block by block.
          */
         internal sealed class Workspace
         {
-            internal readonly int[] ByteCodeWords, ExpandedCodeword, Tmp;
+            internal readonly ArenaSlice<int> ByteCodeWords, ExpandedCodeword, Tmp;
 
-            internal Workspace(int codewordLimbs)
+            internal Workspace(HqcArena arena, int codewordLimbs)
             {
-                ByteCodeWords = new int[codewordLimbs * 2];
-                ExpandedCodeword = new int[128];
-                Tmp = new int[128];
-            }
-
-            internal void Clear()
-            {
-                Arrays.ZeroMemory(ByteCodeWords);
-                Arrays.ZeroMemory(ExpandedCodeword);
-                Arrays.ZeroMemory(Tmp);
+                ByteCodeWords = arena.Ints(codewordLimbs * 2);
+                ExpandedCodeword = arena.Ints(128);
+                Tmp = arena.Ints(128);
             }
         }
 
@@ -37,7 +28,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * i of a codeword byte read as ByteToBit(byte, 7 - i) - so, relative to the 2025-08-22 specification, the bits
          * of every codeword byte are in the reverse order.
          */
-        internal static void EncodeSub(int[] output, int m)
+        internal static void EncodeSub(ArenaSlice<int> output, int m)
         {
             int w0 = Bit0Mask(m >> 7);
             w0 ^= (int)(Bit0Mask(m >> 0) & 0x55555555);
@@ -58,7 +49,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             output[3] = w3;
         }
 
-        private static void HadamardTransform(int[] src, int[] dst)
+        private static void HadamardTransform(ArenaSlice<int> src, ArenaSlice<int> dst)
         {
             for (int i = 0; i < 7; i++)
             {
@@ -70,7 +61,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 }
 
                 // Swap
-                int[] tmp = src; src = dst; dst = tmp;
+                ArenaSlice<int> tmp = src; src = dst; dst = tmp;
             }
         }
 
@@ -78,7 +69,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * dRM.Decode.ExpandAndSum: bit_sums[8j + k] counts, over the rm_multiplicity copies, ByteToBit(byte j, 7 - k),
          * hence the {@code ^ 7} on the bit index within each byte of the 32-bit words.
          */
-        private static void ExpandThenSum(int[] dst, int[] src, int off, int mulParam)
+        private static void ExpandThenSum(ArenaSlice<int> dst, ArenaSlice<int> src, int off, int mulParam)
         {
             int srcOff = off * 4;
             {
@@ -118,7 +109,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * the subtractions can overflow.
          * </p>
          */
-        private static int FindPeaks(int[] input)
+        private static int FindPeaks(ArenaSlice<int> input)
         {
             int peakAbsVal = 0;
             int peakVal = 0;
@@ -142,9 +133,14 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
         private static int Bit0Mask(int b) => -(b & 1);
 
-        public static void Encode(ArenaSlice<ulong> codeword, ArenaSlice<byte> m, int n1, int mulParam)
+        /**
+         * Encode the n1 bytes of <paramref name="m"/> into <paramref name="codeword"/>, using
+         * <paramref name="word32"/> (4 ints) for the encoding of one byte; word32 is left holding the encoding of the
+         * last byte, for the caller's workspace wipe.
+         */
+        public static void Encode(ArenaSlice<ulong> codeword, ArenaSlice<byte> m, int n1, int mulParam,
+            ArenaSlice<int> word32)
         {
-            int[] word32 = new int[4];
             int outOff = 0;
             for (int i = 0; i < n1; i++)
             {
@@ -158,18 +154,15 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                     outOff += 2;
                 }
             }
-
-            // word32 holds the encoding of the last message byte
-            Arrays.ZeroMemory(word32);
         }
 
         public static void Decode(ArenaSlice<byte> m, ArenaSlice<ulong> codeword, int n1, int mulParam, Workspace ws)
         {
-            int[] byteCodeWords = ws.ByteCodeWords;
+            ArenaSlice<int> byteCodeWords = ws.ByteCodeWords;
             Utils.FromUInt64ArrayToByte32Array(byteCodeWords, codeword);
 
-            int[] expandedCodeword = ws.ExpandedCodeword;
-            int[] tmp = ws.Tmp;
+            ArenaSlice<int> expandedCodeword = ws.ExpandedCodeword;
+            ArenaSlice<int> tmp = ws.Tmp;
 
             for (int i = 0; i < n1; i++)
             {
