@@ -44,6 +44,11 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             }
         }
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /** The slice as a Span, for hot loops: indexing a Span needs no offset and lets the JIT drop bounds checks. */
+        internal Span<T> AsSpan() => new Span<T>(Array, Offset, Length);
+#endif
+
         internal ArenaSlice<T> Sub(int offset, int length)
         {
             Debug.Assert(offset >= 0 && length >= 0 && offset <= Length - length);

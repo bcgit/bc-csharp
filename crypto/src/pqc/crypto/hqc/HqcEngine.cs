@@ -586,6 +586,23 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 indexTab[i] = (int)(support[i] >> 6);
                 bitTab[i] = 1UL << ((int)support[i] & 0x3F);
             }
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            // the hot loop of every operation: Spans index from zero, which the arena slices cannot
+            Span<ulong> vs = v.AsSpan();
+            ReadOnlySpan<int> idx = indexTab.AsSpan().Slice(0, weight);
+            ReadOnlySpan<ulong> bits = bitTab.AsSpan().Slice(0, weight);
+            for (int i = 0; i < vs.Length; i++)
+            {
+                ulong val = 0;
+                for (int j = 0; j < idx.Length; j++)
+                {
+                    int tmp = i - idx[j];
+                    long mask = ~((tmp | -tmp) >> 31);
+                    val |= bits[j] & (ulong)mask;
+                }
+                vs[i] = val;
+            }
+#else
             for (int i = 0; i < v.Length; i++)
             {
                 ulong val = 0;
@@ -597,6 +614,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 }
                 v[i] = val;
             }
+#endif
         }
 
         /**
@@ -616,6 +634,23 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 indexTab[i] = (int)(support[i] >> 6);
                 bitTab[i] = 1UL << ((int)support[i] & 0x3F);
             }
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            // the hot loop of every operation: Spans index from zero, which the arena slices cannot
+            Span<ulong> vs = v.AsSpan();
+            ReadOnlySpan<int> idx = indexTab.AsSpan().Slice(0, weight);
+            ReadOnlySpan<ulong> bits = bitTab.AsSpan().Slice(0, weight);
+            for (int i = 0; i < vs.Length; i++)
+            {
+                ulong val = vs[i];
+                for (int j = 0; j < idx.Length; j++)
+                {
+                    int tmp = i - idx[j];
+                    long mask = ~((tmp | -tmp) >> 31);
+                    val ^= bits[j] & (ulong)mask;
+                }
+                vs[i] = val;
+            }
+#else
             for (int i = 0; i < v.Length; i++)
             {
                 ulong val = v[i];
@@ -627,6 +662,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 }
                 v[i] = val;
             }
+#endif
         }
 
         // Overwrites all m_wr entries of support, sampled from the 4 * m_wr bytes of rand, which is left for the

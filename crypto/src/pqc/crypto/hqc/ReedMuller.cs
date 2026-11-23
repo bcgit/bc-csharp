@@ -1,5 +1,12 @@
 using System;
 
+// The decoder's hot loops index a Span where there is one: an arena slice adds its offset to every index.
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+using IntBuffer = System.Span<int>;
+#else
+using IntBuffer = Org.BouncyCastle.Pqc.Crypto.Hqc.ArenaSlice<int>;
+#endif
+
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
     internal static class ReedMuller
@@ -49,7 +56,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             output[3] = w3;
         }
 
-        private static void HadamardTransform(ArenaSlice<int> src, ArenaSlice<int> dst)
+        private static void HadamardTransform(IntBuffer src, IntBuffer dst)
         {
             for (int i = 0; i < 7; i++)
             {
@@ -61,7 +68,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 }
 
                 // Swap
-                ArenaSlice<int> tmp = src; src = dst; dst = tmp;
+                IntBuffer tmp = src; src = dst; dst = tmp;
             }
         }
 
@@ -69,7 +76,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * dRM.Decode.ExpandAndSum: bit_sums[8j + k] counts, over the rm_multiplicity copies, ByteToBit(byte j, 7 - k),
          * hence the {@code ^ 7} on the bit index within each byte of the 32-bit words.
          */
-        private static void ExpandThenSum(ArenaSlice<int> dst, ArenaSlice<int> src, int off, int mulParam)
+        private static void ExpandThenSum(IntBuffer dst, IntBuffer src, int off, int mulParam)
         {
             int srcOff = off * 4;
             {
@@ -109,7 +116,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * the subtractions can overflow.
          * </p>
          */
-        private static int FindPeaks(ArenaSlice<int> input)
+        private static int FindPeaks(IntBuffer input)
         {
             int peakAbsVal = 0;
             int peakVal = 0;
@@ -158,11 +165,11 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
         public static void Decode(ArenaSlice<byte> m, ArenaSlice<ulong> codeword, int n1, int mulParam, Workspace ws)
         {
-            ArenaSlice<int> byteCodeWords = ws.ByteCodeWords;
-            Utils.FromUInt64ArrayToByte32Array(byteCodeWords, codeword);
+            Utils.FromUInt64ArrayToByte32Array(ws.ByteCodeWords, codeword);
 
-            ArenaSlice<int> expandedCodeword = ws.ExpandedCodeword;
-            ArenaSlice<int> tmp = ws.Tmp;
+            IntBuffer byteCodeWords = Buffer(ws.ByteCodeWords);
+            IntBuffer expandedCodeword = Buffer(ws.ExpandedCodeword);
+            IntBuffer tmp = Buffer(ws.Tmp);
 
             for (int i = 0; i < n1; i++)
             {
@@ -172,5 +179,11 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 m[i] = (byte)FindPeaks(tmp);
             }
         }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static IntBuffer Buffer(ArenaSlice<int> slice) => slice.AsSpan();
+#else
+        private static IntBuffer Buffer(ArenaSlice<int> slice) => slice;
+#endif
     }
 }
