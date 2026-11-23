@@ -1,7 +1,4 @@
-using System;
 using System.Diagnostics;
-
-using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
@@ -49,56 +46,40 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         }
 
         /**
-         * The scratch arrays of one <see cref="Decode"/> call, sized by the parameter set; they hold the received word,
-         * its syndromes, the error locator and the error positions and values, all derived from the secret error.
-         * Syndromes, Sigma, SigmaP, ErrorSet, Errors and BetaSet are accumulated into or only partly set, so they rely
-         * on starting zeroed, and a workspace therefore serves a single call.
+         * The scratch of one <see cref="Decode"/> call, carved from the caller's <see cref="HqcArena"/>, which wipes
+         * it, and sized by the parameter set; it holds the received word, its syndromes, the error locator and the
+         * error positions and values, all derived from the secret error. Syndromes, Sigma, SigmaP, ErrorSet, Errors and
+         * BetaSet are accumulated into or only partly set, so they rely on starting zeroed, as a new arena is, and a
+         * workspace therefore serves a single call.
          */
         internal sealed class Workspace
         {
-            internal readonly byte[] CodeWordByte, ErrorSet, MTmp;
-            internal readonly int[] Syndromes, Sigma, FftRes, Zx, Errors;
+            internal readonly ArenaSlice<byte> CodeWordByte, ErrorSet, MTmp;
+            internal readonly ArenaSlice<int> Syndromes, Sigma, FftRes, Zx, Errors;
 
             // ComputeELP
-            internal readonly int[] SigmaDup, SigmaP;
+            internal readonly ArenaSlice<int> SigmaDup, SigmaP;
 
             // ComputeErrors
-            internal readonly int[] BetaSet, ESet;
+            internal readonly ArenaSlice<int> BetaSet, ESet;
 
             internal readonly FastFourierTransform.Workspace Fft;
 
-            internal Workspace(int n1, int fft, int delta, int paramK)
+            internal Workspace(HqcArena arena, int n1, int fft, int delta, int paramK)
             {
-                CodeWordByte = new byte[n1];
-                Syndromes = new int[2 * delta];
-                Sigma = new int[1 << fft];
-                FftRes = new int[1 << HqcParameters.PARAM_M];
-                ErrorSet = new byte[1 << HqcParameters.PARAM_M];
-                Zx = new int[n1];
-                Errors = new int[n1];
-                MTmp = new byte[paramK];
-                SigmaDup = new int[delta + 1];
-                SigmaP = new int[delta + 1];
-                BetaSet = new int[delta];
-                ESet = new int[delta];
-                Fft = new FastFourierTransform.Workspace(fft);
-            }
-
-            internal void Clear()
-            {
-                Arrays.ZeroMemory(CodeWordByte);
-                Arrays.ZeroMemory(ErrorSet);
-                Arrays.ZeroMemory(MTmp);
-                Arrays.ZeroMemory(Syndromes);
-                Arrays.ZeroMemory(Sigma);
-                Arrays.ZeroMemory(FftRes);
-                Arrays.ZeroMemory(Zx);
-                Arrays.ZeroMemory(Errors);
-                Arrays.ZeroMemory(SigmaDup);
-                Arrays.ZeroMemory(SigmaP);
-                Arrays.ZeroMemory(BetaSet);
-                Arrays.ZeroMemory(ESet);
-                Fft.Clear();
+                CodeWordByte = arena.Bytes(n1);
+                Syndromes = arena.Ints(2 * delta);
+                Sigma = arena.Ints(1 << fft);
+                FftRes = arena.Ints(1 << HqcParameters.PARAM_M);
+                ErrorSet = arena.Bytes(1 << HqcParameters.PARAM_M);
+                Zx = arena.Ints(n1);
+                Errors = arena.Ints(n1);
+                MTmp = arena.Bytes(paramK);
+                SigmaDup = arena.Ints(delta + 1);
+                SigmaP = arena.Ints(delta + 1);
+                BetaSet = arena.Ints(delta);
+                ESet = arena.Ints(delta);
+                Fft = new FastFourierTransform.Workspace(arena, fft);
             }
         }
 
@@ -108,29 +89,29 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         {
             int mSize = 1 << (HqcParameters.PARAM_M - 1);
 
-            byte[] codeWordByte = ws.CodeWordByte;
+            ArenaSlice<byte> codeWordByte = ws.CodeWordByte;
             ArenaSlice<byte>.Copy(codeWord, 0, codeWordByte, 0, n1);
 
-            int[] syndromes = ws.Syndromes;
+            ArenaSlice<int> syndromes = ws.Syndromes;
             // Step 1: Compute syndromes
             ComputeSyndromes(syndromes, codeWordByte, delta, n1);
 
             // Step 2: Compute the error locator polynomial sigma
-            int[] sigma = ws.Sigma;
+            ArenaSlice<int> sigma = ws.Sigma;
             int degSigma = ComputeELP(sigma, syndromes, delta, ws);
 
             // Step 3: Compute roots using FFT
-            int[] fftRes = ws.FftRes;
-            byte[] errorSet = ws.ErrorSet;
+            ArenaSlice<int> fftRes = ws.FftRes;
+            ArenaSlice<byte> errorSet = ws.ErrorSet;
             FastFourierTransform.Fft(fftRes, sigma, delta + 1, fft, ws.Fft);
             FastFourierTransform.FastFourierTransformGetError(errorSet, fftRes, mSize, logArrays, ws.Fft);
 
             // Step 4: Compute z(x)
-            int[] zx = ws.Zx;
+            ArenaSlice<int> zx = ws.Zx;
             ComputeZx(zx, sigma, degSigma, syndromes, delta);
 
             // Step 5: Compute errors
-            int[] errors = ws.Errors;
+            ArenaSlice<int> errors = ws.Errors;
             ComputeErrors(errors, zx, errorSet, delta, n1, ws);
 
             // Step 6: Correct errors
@@ -138,12 +119,12 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             {
                 codeWordByte[i] ^= (byte)errors[i];
             }
-            byte[] mTmp = ws.MTmp;
-            Array.Copy(codeWordByte, paramG - 1, mTmp, 0, paramK);
+            ArenaSlice<byte> mTmp = ws.MTmp;
+            ArenaSlice<byte>.Copy(codeWordByte, paramG - 1, mTmp, 0, paramK);
             ArenaSlice<byte>.Copy(mTmp, 0, message, 0, message.Length);
         }
 
-        private static void ComputeSyndromes(int[] syndromes, byte[] codeWord, int delta, int n1)
+        private static void ComputeSyndromes(ArenaSlice<int> syndromes, ArenaSlice<byte> codeWord, int delta, int n1)
         {
             if (n1 == 46)
             {
@@ -159,7 +140,8 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             }
         }
 
-        private static void ComputeSyndromes(int[] syndromes, byte[] codeWord, int delta, int n1, int[,] alpha)
+        private static void ComputeSyndromes(ArenaSlice<int> syndromes, ArenaSlice<byte> codeWord, int delta, int n1,
+            int[,] alpha)
         {
             for (int i = 0; i < 2 * delta; i++)
             {
@@ -172,13 +154,13 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             }
         }
 
-        private static int ComputeELP(int[] sigma, int[] syndromes, int delta, Workspace ws)
+        private static int ComputeELP(ArenaSlice<int> sigma, ArenaSlice<int> syndromes, int delta, Workspace ws)
         {
             sigma[0] = 1;
             int degSigma = 0;
             int degSigmaP = 0;
-            int[] sigmaDup = ws.SigmaDup;
-            int[] sigmaP = ws.SigmaP;
+            ArenaSlice<int> sigmaDup = ws.SigmaDup;
+            ArenaSlice<int> sigmaP = ws.SigmaP;
             int pp = Utils.ToUnsigned16Bits(-1);
             int dp = 1;
             int d = syndromes[0];
@@ -187,7 +169,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
             for (int i = 0; i < 2 * delta; i++)
             {
-                Array.Copy(sigma, 0, sigmaDup, 0, delta + 1);
+                ArenaSlice<int>.Copy(sigma, 0, sigmaDup, 0, delta + 1);
                 int degSigmaDup = degSigma;
                 int dd = GF.Div(d, dp);
 
@@ -224,7 +206,8 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             return degSigma;
         }
 
-        private static void ComputeZx(int[] output, int[] sigma, int deg, int[] syndromes, int delta)
+        private static void ComputeZx(ArenaSlice<int> output, ArenaSlice<int> sigma, int deg, ArenaSlice<int> syndromes,
+            int delta)
         {
             output[0] = 1;
             output[1] = syndromes[0];
@@ -245,9 +228,10 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             }
         }
 
-        private static void ComputeErrors(int[] res, int[] zx, byte[] errorCompactSet, int delta, int n1, Workspace ws)
+        private static void ComputeErrors(ArenaSlice<int> res, ArenaSlice<int> zx, ArenaSlice<byte> errorCompactSet,
+            int delta, int n1, Workspace ws)
         {
-            int[] betaSet = ws.BetaSet;
+            ArenaSlice<int> betaSet = ws.BetaSet;
 
             int deltaCount1 = 0;
             for (int i = 0; i < n1; i++)
@@ -265,7 +249,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 deltaCount1 += mark;
             }
 
-            int[] eSet = ws.ESet;
+            ArenaSlice<int> eSet = ws.ESet;
             for (int i = 0; i < delta; i++)
             {
                 // With b = betaSet[i], the error value is Z(1/b) / prod_{j != i} (1 + betaSet[j]/b), where

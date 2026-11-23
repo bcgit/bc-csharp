@@ -90,14 +90,19 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
         internal void ReedSolomonDecode(byte[] message, byte[] codeword)
         {
-            var ws = new ReedSolomon.Workspace(m_n1, m_fft, m_delta, m_k);
+            var measure = new HqcArena();
+            new ReedSolomon.Workspace(measure, m_n1, m_fft, m_delta, m_k);
+
+            var arena = new HqcArena(measure.Sizes);
+            var ws = new ReedSolomon.Workspace(arena, m_n1, m_fft, m_delta, m_k);
+            arena.AssertFullyCarved();
             try
             {
                 ReedSolomon.Decode(message, codeword, m_n1, m_fft, m_delta, m_k, m_generatorPoly.Length, ws);
             }
             finally
             {
-                ws.Clear();
+                arena.Clear();
             }
         }
 
@@ -425,7 +430,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                     KBar = arena.Bytes(32);
                     Decoded = arena.Bytes(engine.m_n1);
                     RM = new ReedMuller.Workspace(arena, size);
-                    RS = new ReedSolomon.Workspace(engine.m_n1, engine.m_fft, engine.m_delta, engine.m_k);
+                    RS = new ReedSolomon.Workspace(arena, engine.m_n1, engine.m_fft, engine.m_delta, engine.m_k);
                 }
 
                 if (use == WorkspaceUse.Decaps || use == WorkspaceUse.ExpandSecretKey)
@@ -448,11 +453,8 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
                 BitTab = arena.ULongs(wr);
             }
 
-            internal void Clear()
-            {
-                m_arena.Clear();
-                RS?.Clear();
-            }
+            /** Wipe every slot, the Reed-Muller, Reed-Solomon and FFT ones included. */
+            internal void Clear() => m_arena.Clear();
         }
 
         private ArenaSizes SizesFor(WorkspaceUse use)
