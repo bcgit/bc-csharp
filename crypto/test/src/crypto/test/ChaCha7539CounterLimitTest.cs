@@ -45,6 +45,22 @@ namespace Org.BouncyCastle.Crypto.Tests
             return output;
         }
 
+        // An output buffer filled with a non-zero value, to show that a refused call wrote nothing.
+        private static byte[] CreateSentinelBuffer(int length)
+        {
+            byte[] buffer = new byte[length];
+            Arrays.Fill(buffer, 0xA5);
+            return buffer;
+        }
+
+        // A subclass whose GenerateKeyStream doesn't call the base method, so it skips the check there.
+        private sealed class NoCheckGenerateKeyStreamEngine
+            : ChaCha7539Engine
+        {
+            protected override void GenerateKeyStream(byte[] output) =>
+                ChaChaEngine.ChaChaCore(rounds, engineState, output);
+        }
+
         [Test]
         public void LastCounterBlockIsUsable()
         {
@@ -89,6 +105,45 @@ namespace Org.BouncyCastle.Crypto.Tests
             var engine = CreateEngine(0xFFFFFFFFU);
             Assert.Throws<InvalidOperationException>(() => ProcessBytes(engine, 65));
         }
+
+        [Test]
+        public void BlockPastTheLastIsRefusedBeforeAnyOutput()
+        {
+            var engine = CreateEngine(0xFFFFFFFFU);
+            byte[] output = CreateSentinelBuffer(65);
+            Assert.Throws<InvalidOperationException>(() => engine.ProcessBytes(new byte[65], 0, 65, output, 0));
+            Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(65), output));
+
+            // Nothing was consumed, so the whole last block is still available.
+            Assert.AreEqual(KeystreamFFFFFFFF, Hex.ToHexString(ProcessBytes(engine, 64)));
+        }
+
+        [Test]
+        public void BlockPastTheLastIsRefusedBeforeAnyOutputMidBlock()
+        {
+            var engine = CreateEngine(0xFFFFFFFFU);
+            byte[] head = ProcessBytes(engine, 10);
+
+            // 54 bytes of the last block are left.
+            byte[] output = CreateSentinelBuffer(55);
+            Assert.Throws<InvalidOperationException>(() => engine.ProcessBytes(new byte[55], 0, 55, output, 0));
+            Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(55), output));
+
+            byte[] tail = ProcessBytes(engine, 54);
+            Assert.AreEqual(KeystreamFFFFFFFF, Hex.ToHexString(Arrays.Concatenate(head, tail)));
+            Assert.Throws<InvalidOperationException>(() => ProcessBytes(engine, 1));
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        [Test]
+        public void BlockPastTheLastIsRefusedBeforeAnyOutputSpan()
+        {
+            var engine = CreateEngine(0xFFFFFFFFU);
+            byte[] output = CreateSentinelBuffer(65);
+            Assert.Throws<InvalidOperationException>(() => engine.ProcessBytes(new byte[65], output));
+            Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(65), output));
+        }
+#endif
 
         [Test]
         public void BlockPastTheLastIsRefusedInLaterCalls()
@@ -142,6 +197,69 @@ namespace Org.BouncyCastle.Crypto.Tests
 #else
             Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlocks(new byte[128], 0, 128, output, 0));
 #endif
+        }
+
+        [Test]
+        public void ProcessBlockAllowsTheLastCounterBlockAndRefusesTheNext()
+        {
+            var engine = CreateEngine(0xFFFFFFFFU);
+            byte[] output = new byte[64];
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            engine.ProcessBlock(new byte[64], output);
+#else
+            engine.ProcessBlock(new byte[64], 0, output, 0);
+#endif
+            Assert.AreEqual(KeystreamFFFFFFFF, Hex.ToHexString(output));
+
+            byte[] next = CreateSentinelBuffer(64);
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlock(new byte[64], next));
+#else
+            Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlock(new byte[64], 0, next, 0));
+#endif
+            Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(64), next));
+        }
+
+        [Test]
+        public void DoFinalAllowsTheLastCounterBlock()
+        {
+            var engine = CreateEngine(0xFFFFFFFEU);
+            byte[] output = new byte[100];
+            engine.DoFinal(new byte[100], 0, 100, output, 0);
+            Assert.AreEqual((KeystreamFFFFFFFE + KeystreamFFFFFFFF).Substring(0, 200), Hex.ToHexString(output));
+        }
+
+        [Test]
+        public void DoFinalRefusesTrailingPartialBlockPastTheLast()
+        {
+            // The full block fits (counter 0xFFFFFFFF), but the trailing partial block would need one more.
+            var engine = CreateEngine(0xFFFFFFFFU);
+            byte[] output = CreateSentinelBuffer(65);
+            Assert.Throws<MaxBytesExceededException>(() => engine.DoFinal(new byte[65], 0, 65, output, 0));
+            Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(65), output));
+
+            // Nothing was consumed, so the whole last block is still available.
+            Assert.AreEqual(KeystreamFFFFFFFF, Hex.ToHexString(ProcessBytes(engine, 64)));
+        }
+
+        [Test]
+        public void AdvanceCounterRefusesEvenIfGenerateKeyStreamIsOverridden()
+        {
+            var engine = new NoCheckGenerateKeyStreamEngine();
+            engine.Init(true, new ParametersWithIV(new KeyParameter(new byte[32]), new byte[12]));
+            engine.engineState[12] = 0xFFFFFFFFU;
+
+            byte[] output = new byte[64];
+            for (int i = 0; i < output.Length; ++i)
+            {
+                output[i] = engine.ReturnByte(0);
+            }
+            Assert.AreEqual(KeystreamFFFFFFFF, Hex.ToHexString(output));
+
+            // ReturnByte has no up-front length check, and GenerateKeyStream is overridden, so this is refused by
+            // AdvanceCounter alone, before the wrapped (counter 0) keystream is used.
+            Assert.Throws<InvalidOperationException>(() => engine.ReturnByte(0));
+            Assert.Throws<InvalidOperationException>(() => engine.ReturnByte(0));
         }
     }
 }

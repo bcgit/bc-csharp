@@ -24,8 +24,8 @@ namespace Org.BouncyCastle.Crypto.Engines
         : Salsa20Engine
     {
         // Set once the block for counter 0xFFFFFFFF (the last one RFC 8439 allows) has been generated, and cleared only
-        // by ResetCounter (via Init/Reset). While set, no further keystream block is produced: the counter has wrapped
-        // to 0, so another block would repeat earlier keystream.
+        // by ResetCounter (via Init, Reset and DoFinal). While set, no further keystream block is produced: the counter
+        // has wrapped to 0, so another block would repeat earlier keystream.
         private bool m_counterExhausted;
 
         /// <summary>
@@ -46,7 +46,12 @@ namespace Org.BouncyCastle.Crypto.Engines
         protected override void AdvanceCounter()
         {
             // The counter is advanced as soon as a block's keystream is generated, before that keystream is used, so
-            // wrapping here only means no further block may be generated; the check is in CheckCounterNotExhausted.
+            // wrapping here only means no further block may be generated. Refusing here once the counter is exhausted
+            // covers every path through AdvanceCounter (ProcessBytes, ReturnByte, DoFinal, ImplProcessBlock), even for
+            // a subclass that overrides GenerateKeyStream. GenerateKeyStream and ProcessBlock also test the flag, and
+            // ProcessBytes, ProcessBlocks and DoFinal compare their length with what is left before writing anything.
+            CheckCounterNotExhausted();
+
             if (++engineState[12] == 0)
             {
                 m_counterExhausted = true;
@@ -94,6 +99,36 @@ namespace Org.BouncyCastle.Crypto.Engines
         /// <summary>The number of keystream blocks that can still be generated.</summary>
         private ulong RemainingBlocks => m_counterExhausted ? 0UL : (1UL << 32) - engineState[12];
 
+        /// <summary>
+        /// The number of keystream bytes that can still be used: the rest of the current block, then the blocks that
+        /// can still be generated.
+        /// </summary>
+        private ulong RemainingBytes => RemainingBlocks * 64UL + (uint)((64 - index) & 63);
+
+        /// <inheritdoc/>
+        public override void ProcessBytes(byte[] inBytes, int inOff, int len, byte[] outBytes, int outOff)
+        {
+            CheckKeyStreamAvailable(len);
+            base.ProcessBytes(inBytes, inOff, len, outBytes, outOff);
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
+        public override void ProcessBytes(ReadOnlySpan<byte> input, Span<byte> output)
+        {
+            CheckKeyStreamAvailable(input.Length);
+            base.ProcessBytes(input, output);
+        }
+#endif
+
+        // Refuse before any output is written, rather than part-way through, so that a caller (in-place buffers in
+        // particular) isn't left with a partly processed buffer.
+        private void CheckKeyStreamAvailable(int len)
+        {
+            if (len > 0 && (ulong)len > RemainingBytes)
+                throw new InvalidOperationException("attempt to increase counter past 2^32.");
+        }
+
         internal void DoFinal(byte[] inBuf, int inOff, int inLen, byte[] outBuf, int outOff)
         {
             if (!initialised)
@@ -103,6 +138,11 @@ namespace Org.BouncyCastle.Crypto.Engines
 
             Check.DataLength(inBuf, inOff, inLen, "input buffer too short");
             Check.OutputLength(outBuf, outOff, inLen, "output buffer too short");
+
+            // ProcessBlocks checks only the full blocks; refuse here, before anything is written, if the trailing
+            // partial block won't fit either.
+            if (inLen > 0 && (ulong)inLen > RemainingBytes)
+                throw new MaxBytesExceededException("2^38 byte limit per IV would be exceeded; Change IV");
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             int processed = ProcessBlocks(inBuf.AsSpan(inOff, inLen), outBuf.AsSpan(outOff));
