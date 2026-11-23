@@ -88,7 +88,7 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.Throws<InvalidOperationException>(() => engine.ReturnByte(0));
         }
 
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         [Test]
         public void LastCounterBlockIsUsableSpan()
         {
@@ -134,7 +134,7 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.Throws<InvalidOperationException>(() => ProcessBytes(engine, 1));
         }
 
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         [Test]
         public void BlockPastTheLastIsRefusedBeforeAnyOutputSpan()
         {
@@ -175,7 +175,7 @@ namespace Org.BouncyCastle.Crypto.Tests
         {
             var engine = CreateEngine(0xFFFFFFFEU);
             byte[] output = new byte[128];
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             int processed = engine.ProcessBlocks(new byte[128], output);
 #else
             int processed = engine.ProcessBlocks(new byte[128], 0, 128, output, 0);
@@ -192,7 +192,7 @@ namespace Org.BouncyCastle.Crypto.Tests
         {
             var engine = CreateEngine(0xFFFFFFFFU);
             byte[] output = new byte[128];
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlocks(new byte[128], output));
 #else
             Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlocks(new byte[128], 0, 128, output, 0));
@@ -204,7 +204,7 @@ namespace Org.BouncyCastle.Crypto.Tests
         {
             var engine = CreateEngine(0xFFFFFFFFU);
             byte[] output = new byte[64];
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             engine.ProcessBlock(new byte[64], output);
 #else
             engine.ProcessBlock(new byte[64], 0, output, 0);
@@ -212,7 +212,7 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.AreEqual(KeystreamFFFFFFFF, Hex.ToHexString(output));
 
             byte[] next = CreateSentinelBuffer(64);
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlock(new byte[64], next));
 #else
             Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlock(new byte[64], 0, next, 0));
