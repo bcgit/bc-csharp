@@ -792,17 +792,26 @@ namespace Org.BouncyCastle.Security
             if (!keyLengthObject.TryGetIntValueExact(out int keyLength))
                 throw new ArgumentException("PBKDF2 key length out of range for " + encOid);
 
+            // Variable-length ciphers accept any key length in their legal range (RFC 8018 B.2.3 describes this for
+            // RC2). Any other scheme is held to its default key size, which for most of them is the only one. That
+            // holds even where the engine would take other sizes (AES-256-CBC with a 16-octet key, 2-key DES-EDE3):
+            // the OID names the algorithm, and a key length must not silently change it.
             bool valid;
-            if (PkcsObjectIdentifiers.RC2Cbc.Equals(encOid))
+            switch (GeneratorUtilities.GetCanonicalKeyGeneratorAlgorithm(encOid.Id))
             {
-                // RC2 is the variable-length scheme of RFC 8018 B.2.3; its keys are 1 to 128 octets.
+            case "BLOWFISH":
+                valid = keyLength >= 4 && keyLength <= 56;
+                break;
+            case "CAST5":
+                // RFC 2144: 40 to 128 bits in 8-bit increments.
+                valid = keyLength >= 5 && keyLength <= 16;
+                break;
+            case "RC2":
                 valid = keyLength <= 128;
-            }
-            else
-            {
-                // Otherwise require the scheme's (normally fixed) key size; variable-length schemes other than RC2
-                // are held to their default size rather than enumerating their legal ranges.
+                break;
+            default:
                 valid = (long)keyLength * 8 == defaultKeySize;
+                break;
             }
 
             if (!valid)

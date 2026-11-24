@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 
 using NUnit.Framework;
@@ -161,26 +162,55 @@ namespace Org.BouncyCastle.Pkcs.Tests
             Assert.Throws<SecurityUtilityException>(() => PrivateKeyInfoFactory.CreatePrivateKeyInfo(password, badInfo));
         }
 
-        [TestCase(1)]
-        [TestCase(5)]
-        [TestCase(16)]
-        [TestCase(128)]
-        public void Pbkdf2KeyLengthRC2(int keyLength)
+        private static readonly DerObjectIdentifier BlowfishCbcLegacy =
+            MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC_legacy;
+
+        private static IEnumerable<TestCaseData> VariableKeyLengthsValid()
         {
-            // RFC 8018 B.2.3: RC2-CBC takes its (variable) key length from the PBKDF2 parameters.
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 1);
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 5);
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 16);
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 128);
+            yield return VariableKeyLengthCase("CAST5", MiscObjectIdentifiers.cast5CBC, 5);
+            yield return VariableKeyLengthCase("CAST5", MiscObjectIdentifiers.cast5CBC, 16);
+            yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 4);
+            yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 56);
+            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 4);
+            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 16);
+            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 56);
+        }
+
+        private static IEnumerable<TestCaseData> VariableKeyLengthsInvalid()
+        {
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 129);
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 4096);
+            yield return VariableKeyLengthCase("CAST5", MiscObjectIdentifiers.cast5CBC, 4);
+            yield return VariableKeyLengthCase("CAST5", MiscObjectIdentifiers.cast5CBC, 17);
+            yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 3);
+            yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 57);
+            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 3);
+            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 57);
+        }
+
+        private static TestCaseData VariableKeyLengthCase(string name, DerObjectIdentifier encOid, int keyLength) =>
+            new TestCaseData(encOid, keyLength).SetArgDisplayNames(name, keyLength.ToString());
+
+        [TestCaseSource(nameof(VariableKeyLengthsValid))]
+        public void Pbkdf2KeyLengthVariable(DerObjectIdentifier encOid, int keyLength)
+        {
+            // Variable-length ciphers take their key length from the PBKDF2 parameters (RFC 8018 B.2.3 for RC2).
             ICipherParameters parameters = PbeUtilities.GenerateCipherParameters(
-                PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2RC2(keyLength));
+                PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2(encOid, keyLength));
 
             KeyParameter key = (KeyParameter)((ParametersWithIV)parameters).Parameters;
             Assert.AreEqual(keyLength, key.KeyLength);
         }
 
-        [TestCase(129)]
-        [TestCase(4096)]
-        public void Pbkdf2KeyLengthRC2TooLong(int keyLength)
+        [TestCaseSource(nameof(VariableKeyLengthsInvalid))]
+        public void Pbkdf2KeyLengthVariableOutOfRange(DerObjectIdentifier encOid, int keyLength)
         {
             ArgumentException e = Assert.Throws<ArgumentException>(() => PbeUtilities.GenerateCipherParameters(
-                PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2RC2(keyLength)));
+                PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2(encOid, keyLength)));
             Assert.IsTrue(e.Message.IndexOf("PBKDF2 key length") >= 0, "unexpected message: " + e.Message);
         }
 
@@ -214,14 +244,17 @@ namespace Org.BouncyCastle.Pkcs.Tests
                 PkcsObjectIdentifiers.IdHmacWithSha256, password, salt, 2048, new SecureRandom(), pkInfo);
         }
 
-        private static PbeS2Parameters CreatePbes2RC2(int keyLength)
+        // RC2 parameters per RFC 8018 B.2.3; other schemes get a bare IV, as OpenSSL writes them (CAST5 included).
+        private static PbeS2Parameters CreatePbes2(DerObjectIdentifier encOid, int keyLength)
         {
             byte[] salt = { 1, 2, 3, 4, 5, 6, 7, 8 };
-            var kdf = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2,
-                new Pbkdf2Params(salt, 1024, keyLength));
+            var kdf = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2, new Pbkdf2Params(salt, 1024, keyLength));
+
             byte[] iv = { 1, 2, 3, 4, 5, 6, 7, 8 };
-            var encScheme = new EncryptionScheme(PkcsObjectIdentifiers.RC2Cbc, new RC2CbcParameter(iv));
-            return new PbeS2Parameters(kdf, encScheme);
+            Asn1Encodable encParams = PkcsObjectIdentifiers.RC2Cbc.Equals(encOid)
+                ?   (Asn1Encodable)new RC2CbcParameter(iv)
+                :   new DerOctetString(iv);
+            return new PbeS2Parameters(kdf, new EncryptionScheme(encOid, encParams));
         }
 
         // Re-encode encInfo with the PBES2 key derivation function replaced by one with the given OID, the original
