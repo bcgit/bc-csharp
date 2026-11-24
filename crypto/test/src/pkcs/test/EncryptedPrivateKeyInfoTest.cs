@@ -7,6 +7,7 @@ using NUnit.Framework;
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Misc;
 using Org.BouncyCastle.Asn1.Nist;
+using Org.BouncyCastle.Asn1.Oiw;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
@@ -167,15 +168,14 @@ namespace Org.BouncyCastle.Pkcs.Tests
 
         private static IEnumerable<TestCaseData> VariableKeyLengthsValid()
         {
-            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 1);
             yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 5);
             yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 16);
             yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 128);
             yield return VariableKeyLengthCase("CAST5", MiscObjectIdentifiers.cast5CBC, 5);
             yield return VariableKeyLengthCase("CAST5", MiscObjectIdentifiers.cast5CBC, 16);
-            yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 4);
+            yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 5);
             yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 56);
-            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 4);
+            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 5);
             yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 16);
             yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 56);
         }
@@ -214,6 +214,70 @@ namespace Org.BouncyCastle.Pkcs.Tests
             Assert.IsTrue(e.Message.IndexOf("PBKDF2 key length") >= 0, "unexpected message: " + e.Message);
         }
 
+        private static IEnumerable<TestCaseData> VariableKeyLengthsBelowMinimum()
+        {
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 1);
+            yield return VariableKeyLengthCase("RC2", PkcsObjectIdentifiers.RC2Cbc, 4);
+            yield return VariableKeyLengthCase("Blowfish", MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC, 4);
+            yield return VariableKeyLengthCase("BlowfishLegacy", BlowfishCbcLegacy, 4);
+        }
+
+        [TestCaseSource(nameof(VariableKeyLengthsBelowMinimum))]
+        public void Pbkdf2KeyLengthBelowMinimum(DerObjectIdentifier encOid, int keyLength)
+        {
+            // Legal for the cipher, but a short key derives a prefix of a longer one: a key-recovery oracle.
+            ArgumentException e = Assert.Throws<ArgumentException>(() => PbeUtilities.GenerateCipherParameters(
+                PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2(encOid, keyLength)));
+            Assert.IsTrue(e.Message.IndexOf("less than 5") >= 0, "unexpected message: " + e.Message);
+
+            // The minimum can be lowered to read legacy files.
+            Properties.WithThreadProperty(Properties.PbeMinKeyLength, "1", () =>
+            {
+                ICipherParameters parameters = PbeUtilities.GenerateCipherParameters(
+                    PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2(encOid, keyLength));
+
+                KeyParameter key = (KeyParameter)((ParametersWithIV)parameters).Parameters;
+                Assert.AreEqual(keyLength, key.KeyLength);
+            });
+        }
+
+        [Test]
+        public void Pbkdf2KeyLengthMinimumRaised()
+        {
+            Properties.WithThreadProperty(Properties.PbeMinKeyLength, "16", () =>
+            {
+                ArgumentException e = Assert.Throws<ArgumentException>(() => PbeUtilities.GenerateCipherParameters(
+                    PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(),
+                    CreatePbes2(PkcsObjectIdentifiers.RC2Cbc, 8)));
+                Assert.IsTrue(e.Message.IndexOf("less than 16") >= 0, "unexpected message: " + e.Message);
+
+                PbeUtilities.GenerateCipherParameters(PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(),
+                    CreatePbes2(PkcsObjectIdentifiers.RC2Cbc, 16));
+            });
+        }
+
+        [Test]
+        public void Pbkdf2KeyLengthMinimumAppliesToDefault()
+        {
+            // With no keyLength the scheme's default size is used; the scheme is unauthenticated too, so DES (8 bytes)
+            // must not slip under a raised minimum.
+            var noKeyLength = new Pbkdf2Params(new byte[]{ 1, 2, 3, 4, 5, 6, 7, 8 }, 1024);
+
+            Properties.WithThreadProperty(Properties.PbeMinKeyLength, "16", () =>
+            {
+                ArgumentException e = Assert.Throws<ArgumentException>(() => PbeUtilities.GenerateCipherParameters(
+                    PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(),
+                    CreatePbes2(OiwObjectIdentifiers.DesCbc, noKeyLength)));
+                Assert.IsTrue(e.Message.IndexOf("less than 16") >= 0, "unexpected message: " + e.Message);
+
+                PbeUtilities.GenerateCipherParameters(PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(),
+                    CreatePbes2(NistObjectIdentifiers.IdAes256Cbc, noKeyLength));
+            });
+
+            PbeUtilities.GenerateCipherParameters(PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(),
+                CreatePbes2(OiwObjectIdentifiers.DesCbc, noKeyLength));
+        }
+
         [Test]
         public void OpensslTestKeys()
         {
@@ -245,10 +309,12 @@ namespace Org.BouncyCastle.Pkcs.Tests
         }
 
         // RC2 parameters per RFC 8018 B.2.3; other schemes get a bare IV, as OpenSSL writes them (CAST5 included).
-        private static PbeS2Parameters CreatePbes2(DerObjectIdentifier encOid, int keyLength)
+        private static PbeS2Parameters CreatePbes2(DerObjectIdentifier encOid, int keyLength) =>
+            CreatePbes2(encOid, new Pbkdf2Params(new byte[]{ 1, 2, 3, 4, 5, 6, 7, 8 }, 1024, keyLength));
+
+        private static PbeS2Parameters CreatePbes2(DerObjectIdentifier encOid, Pbkdf2Params pbkdf2Params)
         {
-            byte[] salt = { 1, 2, 3, 4, 5, 6, 7, 8 };
-            var kdf = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2, new Pbkdf2Params(salt, 1024, keyLength));
+            var kdf = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2, pbkdf2Params);
 
             byte[] iv = { 1, 2, 3, 4, 5, 6, 7, 8 };
             Asn1Encodable encParams = PkcsObjectIdentifiers.RC2Cbc.Equals(encOid)

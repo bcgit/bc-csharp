@@ -785,9 +785,24 @@ namespace Org.BouncyCastle.Security
         private static int CheckPbes2KeyLength(DerObjectIdentifier encOid, DerInteger keyLengthObject)
         {
             int defaultKeySize = GeneratorUtilities.GetDefaultKeySize(encOid);
-            if (keyLengthObject == null)
-                return defaultKeySize;
+            int keyLength = keyLengthObject == null
+                ?   (defaultKeySize + 7) / 8
+                :   CheckPbes2ExplicitKeyLength(encOid, keyLengthObject, defaultKeySize);
 
+            // A short key derives a prefix of the key for a longer one, so it is a key-recovery oracle against other
+            // files sharing the same KDF parameters (RFC 8018 section 4.1). Applies to default sizes too, since the
+            // encryption scheme is equally unauthenticated.
+            int minKeyLength = Properties.GetInt32(Properties.PbeMinKeyLength, 5);
+            if (keyLength < minKeyLength)
+                throw new ArgumentException("PBKDF2 key length (" + keyLength + ") less than " + minKeyLength);
+
+            return keyLength * 8;
+        }
+
+        // Returns the key length in bytes.
+        private static int CheckPbes2ExplicitKeyLength(DerObjectIdentifier encOid, DerInteger keyLengthObject,
+            int defaultKeySize)
+        {
             // Pbkdf2Params guarantees a positive keyLength (RFC 8018 INTEGER (1..MAX)); it need not fit an int.
             if (!keyLengthObject.TryGetIntValueExact(out int keyLength))
                 throw new ArgumentException("PBKDF2 key length out of range for " + encOid);
@@ -817,7 +832,7 @@ namespace Org.BouncyCastle.Security
             if (!valid)
                 throw new ArgumentException("PBKDF2 key length (" + keyLength + ") invalid for " + encOid);
 
-            return keyLength * 8;
+            return keyLength;
         }
 
         // The KDF cost parameters of a PBES2-protected key arrive in an unauthenticated container, so

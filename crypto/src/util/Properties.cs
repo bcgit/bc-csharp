@@ -187,6 +187,19 @@ namespace Org.BouncyCastle.Utilities
         public static readonly string PbeMaxScryptMemory = "Org.BouncyCastle.Pbe.MaxScryptMemory";
 
         /// <summary>
+        /// Lower bound, in bytes, on the PBKDF2 key length (explicit, or the encryption scheme's default) honoured when
+        /// decrypting with PBES2. Default 5.
+        /// </summary>
+        /// <remarks>
+        /// PBKDF2 output for a shorter key length is a prefix of that for a longer one, and the keyLength (like the
+        /// encryption scheme) is not authenticated. Given an oracle on whether a crafted file decrypts, short key
+        /// lengths let an attacker recover the derived key of another file sharing its KDF parameters, a few bytes at
+        /// a time (RFC 8018 section 4.1). The default admits OpenSSL's 40-bit RC2; raise it to harden further, or
+        /// lower it to read legacy files with shorter keys.
+        /// </remarks>
+        public static readonly string PbeMinKeyLength = "Org.BouncyCastle.Pbe.MinKeyLength";
+
+        /// <summary>
         /// When set to <c>true</c>, suppresses the error raised when loading a PKCS12 store with a password, for data
         /// that does not require a password.
         /// </summary>
