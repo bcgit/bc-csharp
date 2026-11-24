@@ -97,12 +97,9 @@ namespace Org.BouncyCastle.Security
                 NistObjectIdentifiers.IdAes256Wrap,
                 NistObjectIdentifiers.IdAes256WrapPad);
             AddKgAlgorithm("BLOWFISH",
-                /*
-                 * TODO[api] Incorrect version of cryptlib_algorithm_blowfish_CBC
-                 * Remove at major version update and delete bad test data "pbes2.bf-cbc.key"
-                 */
-                "1.3.6.1.4.1.3029.1.2",
-                MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC);
+                MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC,
+                // Keep the legacy OID: OpenSSL wrote bf-cbc with it, and still reads it (openssl/openssl#25289)
+                MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC_legacy);
             AddKgAlgorithm("CAMELLIA",
                 "CAMELLIAWRAP");
             AddKgAlgorithm("ARIA");

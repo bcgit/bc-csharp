@@ -274,12 +274,9 @@ namespace Org.BouncyCastle.Security
 
             AlgorithmOidMap[KisaObjectIdentifiers.IdSeedCbc] = "SEED/CBC/PKCS7PADDING";
 
-            /*
-             * TODO[api] Incorrect version of cryptlib_algorithm_blowfish_CBC
-             * Remove at major version update and delete bad test data "pbes2.bf-cbc.key"
-             */
-            AlgorithmOidMap[new DerObjectIdentifier("1.3.6.1.4.1.3029.1.2")] = "BLOWFISH/CBC";
             AlgorithmOidMap[MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC] = "BLOWFISH/CBC";
+            // Keep the legacy OID: OpenSSL wrote bf-cbc with it, and still reads it (openssl/openssl#25289)
+            AlgorithmOidMap[MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC_legacy] = "BLOWFISH/CBC";
 
             AlgorithmMap["CHACHA20"] = "CHACHA7539";
             AlgorithmOidMap[PkcsObjectIdentifiers.IdAlgAeadChaCha20Poly1305] = "CHACHA20-POLY1305";

@@ -104,6 +104,15 @@ namespace Org.BouncyCastle.Asn1.Misc
         public static readonly DerObjectIdentifier cryptlib_algorithm_blowfish_CFB = cryptlib_algorithm.Branch("1.3");
         /// <summary>The object identifier <c>1.3.6.1.4.1.3029.1.1.4</c>.</summary>
         public static readonly DerObjectIdentifier cryptlib_algorithm_blowfish_OFB = cryptlib_algorithm.Branch("1.4");
+        /// <summary>The object identifier <c>1.3.6.1.4.1.3029.1.2</c>.</summary>
+        /// <remarks>
+        /// A legacy, incorrect identifier for Blowfish in CBC mode (in cryptlib's arc it denotes public-key
+        /// encryption). OpenSSL wrote "bf-cbc" with it until switching to
+        /// <see cref="cryptlib_algorithm_blowfish_CBC"/> (openssl/openssl#25289), and still accepts it, so data
+        /// carrying it remains in use.
+        /// </remarks>
+        public static readonly DerObjectIdentifier cryptlib_algorithm_blowfish_CBC_legacy =
+            cryptlib_algorithm.Branch("2");
 
         /// <summary>The object identifier <c>1.3.6.1.4.1.1722.12.2</c>.</summary>
         //
