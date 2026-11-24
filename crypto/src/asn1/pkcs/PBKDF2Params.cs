@@ -74,6 +74,11 @@ namespace Org.BouncyCastle.Asn1.Pkcs
 
             if (pos != count)
                 throw new ArgumentException("Unexpected elements in sequence", nameof(seq));
+
+            if (!IsPositive(m_iterationCount))
+                throw new ArgumentException("iterationCount must be positive", nameof(seq));
+            if (m_keyLength != null && !IsPositive(m_keyLength))
+                throw new ArgumentException("keyLength must be positive", nameof(seq));
         }
 
         /// <summary>Create a new <see cref="Pbkdf2Params"/>.</summary>
@@ -99,6 +104,9 @@ namespace Org.BouncyCastle.Asn1.Pkcs
         /// <param name="prf">The prf.</param>
         public Pbkdf2Params(byte[] salt, int iterationCount, AlgorithmIdentifier prf)
         {
+            if (iterationCount < 1)
+                throw new ArgumentOutOfRangeException(nameof(iterationCount), "must be positive");
+
             m_octStr = DerOctetString.FromContents(salt);
             m_iterationCount = DerInteger.ValueOf(iterationCount);
             m_keyLength = null;
@@ -112,6 +120,11 @@ namespace Org.BouncyCastle.Asn1.Pkcs
         /// <param name="prf">The prf.</param>
         public Pbkdf2Params(byte[] salt, int iterationCount, int keyLength, AlgorithmIdentifier prf)
         {
+            if (iterationCount < 1)
+                throw new ArgumentOutOfRangeException(nameof(iterationCount), "must be positive");
+            if (keyLength < 1)
+                throw new ArgumentOutOfRangeException(nameof(keyLength), "must be positive");
+
             m_octStr = DerOctetString.FromContents(salt);
             m_iterationCount = DerInteger.ValueOf(iterationCount);
             m_keyLength = DerInteger.ValueOf(keyLength);
@@ -156,5 +169,8 @@ namespace Org.BouncyCastle.Asn1.Pkcs
 
             return new DerSequence(v);
         }
+
+        // RFC 8018 constrains both iterationCount and keyLength to INTEGER (1..MAX).
+        private static bool IsPositive(DerInteger x) => !x.IsNegative && !x.HasValue(0);
     }
 }

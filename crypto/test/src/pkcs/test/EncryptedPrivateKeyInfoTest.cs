@@ -3,8 +3,11 @@ using System.IO;
 
 using NUnit.Framework;
 
+using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.Misc;
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Asn1.Pkcs;
+using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
@@ -113,6 +116,75 @@ namespace Org.BouncyCastle.Pkcs.Tests
         }
 
         [Test]
+        public void Pbkdf2KeyLengthMatchingScheme()
+        {
+            char[] password = { 'h', 'e', 'l', 'l', 'o' };
+            PrivateKeyInfo pkInfo = CreateRsaPrivateKeyInfo();
+            EncryptedPrivateKeyInfo encInfo = CreatePbes2Aes256(password, pkInfo);
+
+            // An explicit keyLength equal to the AES-256 key size derives the same key as an absent one.
+            EncryptedPrivateKeyInfo explicitInfo = WithKeyDerivationFunc(encInfo, PkcsObjectIdentifiers.IdPbkdf2,
+                new DerInteger(32));
+
+            Assert.AreEqual(pkInfo, PrivateKeyInfoFactory.CreatePrivateKeyInfo(password, explicitInfo));
+        }
+
+        [TestCase(16L)]
+        [TestCase(33L)]
+        [TestCase(320L)]
+        [TestCase(268435456L)]
+        [TestCase(2147483648L)]
+        public void Pbkdf2KeyLengthMismatch(long keyLength)
+        {
+            char[] password = { 'h', 'e', 'l', 'l', 'o' };
+            EncryptedPrivateKeyInfo encInfo = CreatePbes2Aes256(password, CreateRsaPrivateKeyInfo());
+
+            // PBKDF2 work grows with keyLength, which travels in the unauthenticated container, so a keyLength
+            // that AES-256 cannot use must be rejected before the derivation runs (and without overflowing).
+            EncryptedPrivateKeyInfo badInfo = WithKeyDerivationFunc(encInfo, PkcsObjectIdentifiers.IdPbkdf2,
+                new DerInteger(keyLength));
+
+            ArgumentException e = Assert.Throws<ArgumentException>(
+                () => PrivateKeyInfoFactory.CreatePrivateKeyInfo(password, badInfo));
+            Assert.IsTrue(e.Message.IndexOf("PBKDF2 key length") >= 0, "unexpected message: " + e.Message);
+        }
+
+        [Test]
+        public void Pbes2NonPbkdf2KeyDerivationFunc()
+        {
+            char[] password = { 'h', 'e', 'l', 'l', 'o' };
+            EncryptedPrivateKeyInfo encInfo = CreatePbes2Aes256(password, CreateRsaPrivateKeyInfo());
+
+            // PBKDF2-shaped parameters under another KDF identifier must not be derived as PBKDF2.
+            EncryptedPrivateKeyInfo badInfo = WithKeyDerivationFunc(encInfo, MiscObjectIdentifiers.id_scrypt, null);
+
+            Assert.Throws<SecurityUtilityException>(() => PrivateKeyInfoFactory.CreatePrivateKeyInfo(password, badInfo));
+        }
+
+        [TestCase(1)]
+        [TestCase(5)]
+        [TestCase(16)]
+        [TestCase(128)]
+        public void Pbkdf2KeyLengthRC2(int keyLength)
+        {
+            // RFC 8018 B.2.3: RC2-CBC takes its (variable) key length from the PBKDF2 parameters.
+            ICipherParameters parameters = PbeUtilities.GenerateCipherParameters(
+                PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2RC2(keyLength));
+
+            KeyParameter key = (KeyParameter)((ParametersWithIV)parameters).Parameters;
+            Assert.AreEqual(keyLength, key.KeyLength);
+        }
+
+        [TestCase(129)]
+        [TestCase(4096)]
+        public void Pbkdf2KeyLengthRC2TooLong(int keyLength)
+        {
+            ArgumentException e = Assert.Throws<ArgumentException>(() => PbeUtilities.GenerateCipherParameters(
+                PkcsObjectIdentifiers.IdPbeS2.GetID(), "hello".ToCharArray(), CreatePbes2RC2(keyLength)));
+            Assert.IsTrue(e.Message.IndexOf("PBKDF2 key length") >= 0, "unexpected message: " + e.Message);
+        }
+
+        [Test]
         public void OpensslTestKeys()
         {
             string[] names = SimpleTest.GetTestDataEntries("keys");
@@ -126,6 +198,50 @@ namespace Org.BouncyCastle.Pkcs.Tests
 
                 Assert.True(key is RsaPrivateCrtKeyParameters, "Sample key could not be decrypted: " + name);
             }
+        }
+
+        private static PrivateKeyInfo CreateRsaPrivateKeyInfo()
+        {
+            IAsymmetricCipherKeyPairGenerator pGen = GeneratorUtilities.GetKeyPairGenerator("RSA");
+            pGen.Init(new RsaKeyGenerationParameters(BigInteger.ValueOf(0x10001), new SecureRandom(), 512, 25));
+            return PrivateKeyInfoFactory.CreatePrivateKeyInfo(pGen.GenerateKeyPair().Private);
+        }
+
+        private static EncryptedPrivateKeyInfo CreatePbes2Aes256(char[] password, PrivateKeyInfo pkInfo)
+        {
+            byte[] salt = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+            return EncryptedPrivateKeyInfoFactory.CreateEncryptedPrivateKeyInfo(NistObjectIdentifiers.IdAes256Cbc,
+                PkcsObjectIdentifiers.IdHmacWithSha256, password, salt, 2048, new SecureRandom(), pkInfo);
+        }
+
+        private static PbeS2Parameters CreatePbes2RC2(int keyLength)
+        {
+            byte[] salt = { 1, 2, 3, 4, 5, 6, 7, 8 };
+            var kdf = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2,
+                new Pbkdf2Params(salt, 1024, keyLength));
+            byte[] iv = { 1, 2, 3, 4, 5, 6, 7, 8 };
+            var encScheme = new EncryptionScheme(PkcsObjectIdentifiers.RC2Cbc, new RC2CbcParameter(iv));
+            return new PbeS2Parameters(kdf, encScheme);
+        }
+
+        // Re-encode encInfo with the PBES2 key derivation function replaced by one with the given OID, the original
+        // salt, iteration count and PRF, and the given (possibly absent) keyLength. The ciphertext is unchanged.
+        private static EncryptedPrivateKeyInfo WithKeyDerivationFunc(EncryptedPrivateKeyInfo encInfo,
+            DerObjectIdentifier kdfOid, DerInteger keyLength)
+        {
+            PbeS2Parameters s2p = PbeS2Parameters.GetInstance(encInfo.EncryptionAlgorithm.Parameters);
+            Pbkdf2Params pbkdf2 = Pbkdf2Params.GetInstance(s2p.KeyDerivationFunc.Parameters);
+
+            Asn1EncodableVector v = new Asn1EncodableVector(4);
+            v.Add(new DerOctetString(pbkdf2.GetSalt()));
+            v.Add(pbkdf2.IterationCountObject);
+            v.AddOptional(keyLength);
+            v.Add(pbkdf2.Prf);
+
+            var kdf = new KeyDerivationFunc(kdfOid, new DerSequence(v));
+            var algID = new AlgorithmIdentifier(PkcsObjectIdentifiers.IdPbeS2,
+                new PbeS2Parameters(kdf, s2p.EncryptionScheme));
+            return new EncryptedPrivateKeyInfo(algID, encInfo.EncryptedData);
         }
     }
 }

@@ -517,7 +517,14 @@ namespace Org.BouncyCastle.Security
                 DerObjectIdentifier encOid = encScheme.Algorithm;
                 Asn1Object encParams = encScheme.Parameters.ToAsn1Object();
 
-                Pbkdf2Params pbeParams = Pbkdf2Params.GetInstance(s2p.KeyDerivationFunc.Parameters);
+                KeyDerivationFunc keyDerivationFunc = s2p.KeyDerivationFunc;
+                if (!PkcsObjectIdentifiers.IdPbkdf2.Equals(keyDerivationFunc.Algorithm))
+                {
+                    throw new SecurityUtilityException(
+                        "PBES2 key derivation function " + keyDerivationFunc.Algorithm + " not supported.");
+                }
+
+                Pbkdf2Params pbeParams = Pbkdf2Params.GetInstance(keyDerivationFunc.Parameters);
                 IDigest digest = DigestUtilities.GetDigest(pbeParams.Prf.Algorithm);
 
                 byte[] iv;
@@ -535,10 +542,7 @@ namespace Org.BouncyCastle.Security
                 iterationCount = CheckPbeIterationCount(pbeParams.IterationCountObject);
                 keyBytes = PbeParametersGenerator.Pkcs5PasswordToBytes(password);
 
-                var keyLengthObject = pbeParams.KeyLengthObject;
-                int keyLength = keyLengthObject != null
-                    ? keyLengthObject.IntValueExact * 8
-                    : GeneratorUtilities.GetDefaultKeySize(encOid);
+                int keyLength = CheckPbes2KeyLength(encOid, pbeParams.KeyLengthObject);
 
                 PbeParametersGenerator gen = MakePbeGenerator(
                     AlgorithmType[mechanism], digest, keyBytes, salt, iterationCount);
@@ -773,6 +777,38 @@ namespace Org.BouncyCastle.Security
                 throw new ArgumentException("PBE iteration count (" + iterationCount + ") greater than " + maxIterations);
 
             return iterationCount;
+        }
+
+        // The PBKDF2 keyLength arrives in the same unauthenticated container as the iteration count, and the
+        // derivation cost grows linearly with it, so it must be a key size the encryption scheme accepts before any
+        // derivation runs. Returns the key size in bits.
+        private static int CheckPbes2KeyLength(DerObjectIdentifier encOid, DerInteger keyLengthObject)
+        {
+            int defaultKeySize = GeneratorUtilities.GetDefaultKeySize(encOid);
+            if (keyLengthObject == null)
+                return defaultKeySize;
+
+            // Pbkdf2Params guarantees a positive keyLength (RFC 8018 INTEGER (1..MAX)); it need not fit an int.
+            if (!keyLengthObject.TryGetIntValueExact(out int keyLength))
+                throw new ArgumentException("PBKDF2 key length out of range for " + encOid);
+
+            bool valid;
+            if (PkcsObjectIdentifiers.RC2Cbc.Equals(encOid))
+            {
+                // RC2 is the variable-length scheme of RFC 8018 B.2.3; its keys are 1 to 128 octets.
+                valid = keyLength <= 128;
+            }
+            else
+            {
+                // Otherwise require the scheme's (normally fixed) key size; variable-length schemes other than RC2
+                // are held to their default size rather than enumerating their legal ranges.
+                valid = (long)keyLength * 8 == defaultKeySize;
+            }
+
+            if (!valid)
+                throw new ArgumentException("PBKDF2 key length (" + keyLength + ") invalid for " + encOid);
+
+            return keyLength * 8;
         }
 
         // The KDF cost parameters of a PBES2-protected key arrive in an unauthenticated container, so

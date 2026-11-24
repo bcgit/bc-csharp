@@ -2099,6 +2099,27 @@ namespace Org.BouncyCastle.Pkcs.Tests
         }
 
         [Test]
+        public void Pbes2KeyLengthBound()
+        {
+            // A shrouded key bag whose PBKDF2 keyLength AES-256 cannot use must be rejected before the derivation
+            // runs (PBKDF2 work grows with keyLength), so loading costs nothing even with no password check yet.
+            var kdf = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2, new Pbkdf2Params(new byte[16], 2048, 320,
+                new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha256, DerNull.Instance)));
+            var encScheme = new EncryptionScheme(NistObjectIdentifiers.IdAes256Cbc, new DerOctetString(new byte[16]));
+            var algID = new AlgorithmIdentifier(PkcsObjectIdentifiers.IdPbeS2, new PbeS2Parameters(kdf, encScheme));
+            var encInfo = new EncryptedPrivateKeyInfo(algID, new byte[48]);
+
+            byte[] pfx = CreateKeyBagPfx(new SafeBag(PkcsObjectIdentifiers.Pkcs8ShroudedKeyBag, encInfo.ToAsn1Object()));
+
+            var store = new Pkcs12StoreBuilder().Build();
+            using (var stream = new MemoryStream(pfx, false))
+            {
+                ArgumentException e = Assert.Throws<ArgumentException>(() => store.Load(stream, passwd));
+                Assert.IsTrue(e.Message.IndexOf("PBKDF2 key length") >= 0, "unexpected message: " + e.Message);
+            }
+        }
+
+        [Test]
         public void WrongPassword()
         {
             var store = new Pkcs12StoreBuilder().Build();
