@@ -2874,19 +2874,16 @@ namespace Org.BouncyCastle.Math
                 return One.ShiftLeft((int)powOf2);
             }
 
-            BigInteger y = One;
-            BigInteger z = this;
+            BigInteger y = this;
 
-            for (;;)
+            for (int i = BitLen((uint)exp) - 2; i >= 0; --i)
             {
-                if ((exp & 1) == 1)
+                y = y.Square();
+
+                if (((exp >> i) & 1) != 0)
                 {
-                    y = y.Multiply(z);
+                    y = y.Multiply(this);
                 }
-                exp >>= 1;
-                if (exp == 0)
-                    break;
-                z = z.Square();
             }
 
             return y;
