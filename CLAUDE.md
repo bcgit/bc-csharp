@@ -67,7 +67,7 @@ The library follows Semantic Versioning ([version.json](version.json)); the curr
 Follow [.editorconfig](.editorconfig) (4-space indent, Allman braces, modifier order, etc.). Beyond what it encodes:
 
 - **Line length: 120 characters max** for new code and comments. Plenty of older code exceeds this — leave it alone unless you're otherwise editing it.
-- **Always brace control statements.** The only exceptions: an `if` with no `else` whose body is a single-line `return` or `throw`, and a `lock` with a single-line `return` or `throw` body.
+- **Always brace control statements.** The only exceptions: an `if` with no `else` whose body is a single-line `return`, `throw`, `break` or `continue`, and a `lock` with a single-line `return` or `throw` body.
 - **Prefer expression-bodied methods** when the whole declaration fits on one or two lines (signature on line one, expression on a single indented second line). Use a block body when the expression would need wrapping or the body is more than a single expression.
 - Keep patches focused ([CONTRIBUTING.md](CONTRIBUTING.md)): don't reformat unrelated code or whitespace in the same change.
 
