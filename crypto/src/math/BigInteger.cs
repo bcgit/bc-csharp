@@ -266,25 +266,16 @@ namespace Org.BouncyCastle.Math
             this.nBitLength = -1;
         }
 
-        private static int GetBytesLength(int nBits)
-        {
-            return (nBits + BitsPerByte - 1) / BitsPerByte;
-        }
+        private static int GetBytesLength(int nBits) => (nBits + BitsPerByte - 1) / BitsPerByte;
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        private static int GetIntsLength(int nBits)
-        {
-            return (nBits + BitsPerInt - 1) / BitsPerInt;
-        }
+        private static int GetIntsLength(int nBits) => (nBits + BitsPerInt - 1) / BitsPerInt;
 #endif
 
         /// <summary>Create an arbitrary value of at most the given size in bits (for example for testing).</summary>
         /// <param name="sizeInBits">The maximum size in bits.</param>
         /// <returns>A new value.</returns>
-        public static BigInteger Arbitrary(int sizeInBits)
-        {
-            return new BigInteger(sizeInBits, SecureRandom.ArbitraryRandom);
-        }
+        public static BigInteger Arbitrary(int sizeInBits) => new BigInteger(sizeInBits, SecureRandom.ArbitraryRandom);
 
         private BigInteger(int signum, uint[] mag, bool checkMag)
         {
@@ -377,7 +368,6 @@ namespace Org.BouncyCastle.Math
                 throw new FormatException("Only bases 2, 8, 10, or 16 allowed");
             }
 
-
             int index = 0;
             sign = 1;
 
@@ -411,7 +401,6 @@ namespace Org.BouncyCastle.Math
             //////
 
             BigInteger b = Zero;
-
 
             int next = index + chunk;
 
@@ -499,15 +488,14 @@ namespace Org.BouncyCastle.Math
             }
 
             // Note: This is the previous (slower) algorithm
-// while (index < value.Length)
-//            {
-// char c = value[index];
-// string s = c.ToString();
-// int i = int.Parse(s, style);
-//
-//                b = b.Multiply(r).Add(ValueOf(i));
-//                index++;
-//            }
+            // while (index < value.Length)
+            // {
+            //     char c = value[index++];
+            //     string s = c.ToString();
+            //     int i = int.Parse(s, style);
+
+            //     b = b.Multiply(r).Add(ValueOf(i));
+            // }
 
             magnitude = b.magnitude;
         }
@@ -670,10 +658,7 @@ namespace Org.BouncyCastle.Math
             return MakeMagnitudeLE(inverse);
         }
 
-        private static uint[] MakeMagnitudeBE(byte[] bytes)
-        {
-            return MakeMagnitudeBE(bytes, 0, bytes.Length);
-        }
+        private static uint[] MakeMagnitudeBE(byte[] bytes) => MakeMagnitudeBE(bytes, 0, bytes.Length);
 
         private static uint[] MakeMagnitudeBE(byte[] bytes, int offset, int length)
         {
@@ -733,10 +718,7 @@ namespace Org.BouncyCastle.Math
         }
 #endif
 
-        private static uint[] MakeMagnitudeLE(byte[] bytes)
-        {
-            return MakeMagnitudeLE(bytes, 0, bytes.Length);
-        }
+        private static uint[] MakeMagnitudeLE(byte[] bytes) => MakeMagnitudeLE(bytes, 0, bytes.Length);
 
         private static uint[] MakeMagnitudeLE(byte[] bytes, int offset, int length)
         {
@@ -1026,14 +1008,9 @@ namespace Org.BouncyCastle.Math
 
         /// <summary>Return the absolute value.</summary>
         /// <returns>The absolute value.</returns>
-        public BigInteger Abs()
-        {
-            return sign >= 0 ? this : Negate();
-        }
+        public BigInteger Abs() => sign >= 0 ? this : Negate();
 
-        /**
-         * return a = a + b - b preserved.
-         */
+        /// <summary>Update a to a + b, preserving b, and return a.</summary>
         private static uint[] AddMagnitudes(uint[] a, uint[] b)
         {
             int tI = a.Length - 1;
@@ -1171,10 +1148,7 @@ namespace Org.BouncyCastle.Math
         /// <summary>Return the bitwise AND of this value and the complement of another.</summary>
         /// <param name="val">The other value.</param>
         /// <returns>The result.</returns>
-        public BigInteger AndNot(BigInteger val)
-        {
-            return And(val.Not());
-        }
+        public BigInteger AndNot(BigInteger val) => And(val.Not());
 
         /// <summary>Gets the bit count.</summary>
         public int BitCount
@@ -1283,10 +1257,7 @@ namespace Org.BouncyCastle.Math
 #endif
         }
 
-        private bool QuickPow2Check()
-        {
-            return sign > 0 && nBits == 1;
-        }
+        private bool QuickPow2Check() => sign > 0 && nBits == 1;
 
         /// <summary>Compare this value with another object, which must be a <see cref="BigInteger"/>.</summary>
         /// <param name="obj">The object to compare with.</param>
@@ -1323,10 +1294,8 @@ namespace Org.BouncyCastle.Math
                 :  sign * CompareNoLeadingZeros(0, magnitude, 0, other.magnitude);
         }
 
-        /**
-         * unsigned comparison on two arrays - note the arrays may
-         * start with leading zeros.
-         */
+        /// <summary>Unsigned comparison of two arrays.</summary>
+        /// <remarks>The arrays may start with leading zeros.</remarks>
         private static int CompareTo(int xIndx, uint[] x, int yIndx, uint[] y)
         {
             while (xIndx != x.Length && x[xIndx] == 0U)
@@ -1363,10 +1332,7 @@ namespace Org.BouncyCastle.Math
             return 0;
         }
 
-        /**
-         * return z = x / y - done in place (z value preserved, x contains the
-         * remainder)
-         */
+        /// <summary>Return z = x / y - done in place (z value preserved, x contains the remainder).</summary>
         private static uint[] Divide(uint[] x, uint[] y)
         {
             int xStart = 0;
@@ -1679,15 +1645,13 @@ namespace Org.BouncyCastle.Math
             }
         }
 
-        /**
-         * return whether or not a BigInteger is probably prime with a
-         * probability of 1 - (1/2)**certainty.
-         * <p>From Knuth Vol 2, pg 395.</p>
-         */
-        public bool IsProbablePrime(int certainty)
-        {
-            return IsProbablePrime(certainty, false);
-        }
+        /// <summary>
+        /// Return whether or not this value is probably prime with a probability of 1 - (1/2)**certainty.
+        /// </summary>
+        /// <remarks>
+        /// From Knuth Vol 2, pg 395.
+        /// </remarks>
+        public bool IsProbablePrime(int certainty) => IsProbablePrime(certainty, randomlySelected: false);
 
         internal bool IsProbablePrime(int certainty, bool randomlySelected)
         {
@@ -1756,10 +1720,8 @@ namespace Org.BouncyCastle.Math
         /// <param name="certainty">A measure of the uncertainty that the caller is willing to tolerate.</param>
         /// <param name="random">The source of randomness.</param>
         /// <returns>true if the value is probably prime, false if it is definitely composite.</returns>
-        public bool RabinMillerTest(int certainty, Random random)
-        {
-            return RabinMillerTest(certainty, random, false);
-        }
+        public bool RabinMillerTest(int certainty, Random random) =>
+            RabinMillerTest(certainty, random, randomlySelected: false);
 
         internal bool RabinMillerTest(int certainty, Random random, bool randomlySelected)
         {
@@ -1868,20 +1830,12 @@ namespace Org.BouncyCastle.Math
         /// <summary>Return the larger of this value and another.</summary>
         /// <param name="value">The other value.</param>
         /// <returns>The larger value.</returns>
-        public BigInteger Max(
-            BigInteger value)
-        {
-            return CompareTo(value) > 0 ? this : value;
-        }
+        public BigInteger Max(BigInteger value) => CompareTo(value) > 0 ? this : value;
 
         /// <summary>Return the smaller of this value and another.</summary>
         /// <param name="value">The other value.</param>
         /// <returns>The smaller value.</returns>
-        public BigInteger Min(
-            BigInteger value)
-        {
-            return CompareTo(value) < 0 ? this : value;
-        }
+        public BigInteger Min(BigInteger value) => CompareTo(value) < 0 ? this : value;
 
         /// <summary>Return this value modulo m, always in the range 0 to m - 1.</summary>
         /// <param name="m">The modulus, which must be positive.</param>
@@ -1894,7 +1848,7 @@ namespace Org.BouncyCastle.Math
 
             BigInteger biggie = Remainder(m);
 
-            return (biggie.sign >= 0 ? biggie : biggie.Add(m));
+            return biggie.sign >= 0 ? biggie : biggie.Add(m);
         }
 
         /// <summary>Return this value divided by y, modulo m.</summary>
@@ -1906,8 +1860,7 @@ namespace Org.BouncyCastle.Math
         /// <summary>Return the multiplicative inverse of this value modulo m.</summary>
         /// <param name="m">The modulus.</param>
         /// <returns>The inverse.</returns>
-        public BigInteger ModInverse(
-            BigInteger m)
+        public BigInteger ModInverse(BigInteger m)
         {
             if (m.sign < 1)
                 throw new ArithmeticException("Modulus must be positive");
@@ -1951,11 +1904,9 @@ namespace Org.BouncyCastle.Math
 // }
 
             if (m.QuickPow2Check())
-            {
                 return ModInversePow2(m);
-            }
 
-            BigInteger d = this.Remainder(m);
+            BigInteger d = Remainder(m);
             BigInteger gcd = ExtEuclid(d, m, out BigInteger x);
 
             if (!gcd.Equals(One))
@@ -1975,9 +1926,7 @@ namespace Org.BouncyCastle.Math
             Debug.Assert(m.BitCount == 1);
 
             if (!TestBit(0))
-            {
                 throw new ArithmeticException("Numbers not relatively prime.");
-            }
 
             int pow = m.BitLength - 1;
 
@@ -2023,8 +1972,7 @@ namespace Org.BouncyCastle.Math
         // zero) holds d * z, and each word of z is chosen to bring the corresponding word of acc to that of 1. As
         // d * z has at most i + dLen words before step i, each step's carry lands in a still-zero word.
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        private static void InversePow2(int pow, int len, ReadOnlySpan<uint> d, int dLen, Span<uint> acc,
-            Span<uint> z)
+        private static void InversePow2(int pow, int len, ReadOnlySpan<uint> d, int dLen, Span<uint> acc, Span<uint> z)
         {
             // the final mask (and len >= 1) needs pow >= 1; ModInversePow2 only calls this for pow > 64
             Debug.Assert(pow > 64 && len == Raw.Nat.GetLengthForBits(pow));
@@ -2075,22 +2023,18 @@ namespace Org.BouncyCastle.Math
             z[len - 1] &= uint.MaxValue >> -pow;
         }
 
-        /**
-         * Calculate the numbers u1, u2, and u3 such that:
-         *
-         * u1 * a + u2 * b = u3
-         *
-         * where u3 is the greatest common divider of a and b.
-         * a and b using the extended Euclid algorithm (refer p. 323
-         * of The Art of Computer Programming vol 2, 2nd ed).
-         * This also seems to have the side effect of calculating
-         * some form of multiplicative inverse.
-         *
-         * @param a    First number to calculate gcd for
-         * @param b    Second number to calculate gcd for
-         * @param u1Out      the return object for the u1 value
-         * @return     The greatest common divisor of a and b
-         */
+        /// <summary>
+        /// Calculate the numbers u1, u2, and u3 such that: u1 * a + u2 * b = u3, where u3 is the greatest common
+        /// divisor (GCD) of <paramref name="a"/> and <paramref name="b"/>.
+        /// </summary>
+        /// <remarks>
+        /// Uses the Extended Euclidean Algorithm (refer p. 323 of The Art of Computer Programming vol 2, 2nd ed). This
+        /// also seems to have the side effect of calculating some form of multiplicative inverse.
+        /// </remarks>
+        /// <param name="a">First number to calculate GCD for.</param>
+        /// <param name="b">Second number to calculate GCD for.</param>
+        /// <param name="u1Out">The return object for the u1 value.</param>
+        /// <returns>The greatest common divisor (GCD) of <paramref name="a"/> and <paramref name="b"/>.</returns>
         private static BigInteger ExtEuclid(BigInteger a, BigInteger b, out BigInteger u1Out)
         {
             BigInteger u1 = One, v1 = Zero;
@@ -2117,12 +2061,6 @@ namespace Org.BouncyCastle.Math
             u1Out = u1;
 
             return u3;
-        }
-
-        private static void ZeroOut(
-            int[] x)
-        {
-            Array.Clear(x, 0, x.Length);
         }
 
         /// <summary>Return the product of this value and y, modulo m.</summary>
@@ -2156,7 +2094,9 @@ namespace Org.BouncyCastle.Math
 
             bool negExp = e.sign < 0;
             if (negExp)
+            {
                 e = e.Negate();
+            }
 
             BigInteger result = this.Mod(m);
             if (!e.Equals(One))
@@ -2173,7 +2113,9 @@ namespace Org.BouncyCastle.Math
             }
 
             if (negExp)
+            {
                 result = result.ModInverse(m);
+            }
 
             return result;
         }
@@ -2478,9 +2420,7 @@ namespace Org.BouncyCastle.Math
             return mult | (zeros << 8);
         }
 
-        /**
-         * return w with w = x * x - w is assumed to have enough space.
-         */
+        /// <summary>Return w with w = x * x - w is assumed to have enough space.</summary>
         private static uint[] Square(uint[] w, uint[] x)
         {
             // Note: this method allows w to be only (2 * x.Length - 1) words if result will fit
@@ -2540,9 +2480,7 @@ namespace Org.BouncyCastle.Math
             return w;
         }
 
-        /**
-         * return x with x = y * z - x is assumed to have enough space.
-         */
+        /// <summary>Return x with x = y * z - x is assumed to have enough space.</summary>
         private static uint[] Multiply(uint[] x, uint[] y, uint[] z)
         {
             int i = z.Length;
@@ -2585,9 +2523,7 @@ namespace Org.BouncyCastle.Math
             return x;
         }
 
-        /**
-         * Calculate mQuote = -m^(-1) mod b with b = 2^32 (32 = word size)
-         */
+        /// <summary>Calculate mQuote = -m^(-1) mod b with b = 2^32 (32 = word size).</summary>
         private uint GetMQuote()
         {
             Debug.Assert(this.sign > 0);
@@ -2632,19 +2568,18 @@ namespace Org.BouncyCastle.Math
             }
         }
 
-        /**
-         * Montgomery multiplication: a = x * y * R^(-1) mod m
-         * <br/>
-         * Based algorithm 14.36 of Handbook of Applied Cryptography.
-         * <br/>
-         * <li> m, x, y should have length n </li>
-         * <li> a should have length (n + 1) </li>
-         * <li> b = 2^32, R = b^n </li>
-         * <br/>
-         * The result is put in x
-         * <br/>
-         * NOTE: the indices of x, y, m, a different in HAC and in Java
-         */
+        /// <summary>
+        /// Montgomery multiplication: a = x * y * R^(-1) mod m.
+        /// </summary>
+        /// <remarks>
+        /// Based on algorithm 14.36 of Handbook of Applied Cryptography.
+        /// <para>
+        /// The result is placed in <paramref name="x"/>.
+        /// </para>
+        /// <para>
+        /// NOTE: the indices of x, y, m, a are different here from the HAC algorithm.
+        /// </para>
+        /// </remarks>
         private static void MultiplyMonty(uint[] a, uint[] x, uint[] y, uint[] m, uint mDash, bool smallMontyModulus)
             // mDash = -m^(-1) mod b
         {
@@ -2902,7 +2837,7 @@ namespace Org.BouncyCastle.Math
 
             BigInteger n = Inc().SetBit(0);
 
-            while (!n.CheckProbablePrime(100, SecureRandom.ArbitraryRandom, false))
+            while (!n.CheckProbablePrime(100, SecureRandom.ArbitraryRandom, randomlySelected: false))
             {
                 n = n.Add(Two);
             }
@@ -2912,10 +2847,7 @@ namespace Org.BouncyCastle.Math
 
         /// <summary>Return the bitwise complement of this value.</summary>
         /// <returns>The complement.</returns>
-        public BigInteger Not()
-        {
-            return Inc().Negate();
-        }
+        public BigInteger Not() => Inc().Negate();
 
         /// <summary>Return this value raised to a non-negative power.</summary>
         /// <param name="exp">The exponent.</param>
@@ -2931,17 +2863,14 @@ namespace Org.BouncyCastle.Math
             }
 
             if (sign == 0)
-            {
                 return this;
-            }
 
             if (QuickPow2Check())
             {
                 long powOf2 = (long)exp * (BitLength - 1);
                 if (powOf2 > int.MaxValue)
-                {
                     throw new ArithmeticException("Result too large");
-                }
+
                 return One.ShiftLeft((int)powOf2);
             }
 
@@ -2950,13 +2879,14 @@ namespace Org.BouncyCastle.Math
 
             for (;;)
             {
-                if ((exp & 0x1) == 1)
+                if ((exp & 1) == 1)
                 {
                     y = y.Multiply(z);
                 }
                 exp >>= 1;
-                if (exp == 0) break;
-                z = z.Multiply(z);
+                if (exp == 0)
+                    break;
+                z = z.Square();
             }
 
             return y;
@@ -2966,10 +2896,7 @@ namespace Org.BouncyCastle.Math
         /// <param name="bitLength">The bit length.</param>
         /// <param name="random">The source of randomness.</param>
         /// <returns>A probable prime.</returns>
-        public static BigInteger ProbablePrime(int bitLength, Random random)
-        {
-            return new BigInteger(bitLength, 100, random);
-        }
+        public static BigInteger ProbablePrime(int bitLength, Random random) => new BigInteger(bitLength, 100, random);
 
         private int Remainder(int m)
         {
@@ -2985,9 +2912,7 @@ namespace Org.BouncyCastle.Math
             return (int)acc;
         }
 
-        /**
-         * return x = x % y - done in place (y value preserved)
-         */
+        /// <summary>Return x = x % y - done in place (y value preserved).</summary>
         private static uint[] Remainder(uint[] x, uint[] y)
         {
             int xStart = 0;
@@ -3186,9 +3111,7 @@ namespace Org.BouncyCastle.Math
             return new BigInteger(sign, mag, false);
         }
 
-        /**
-         * do a left shift - this returns a new array.
-         */
+        /// <summary>Do a left shift - this returns a new array.</summary>
         private static uint[] ShiftLeft(uint[] mag, int n)
         {
             int nInts = (int)((uint)n >> 5);
@@ -3276,9 +3199,7 @@ namespace Org.BouncyCastle.Math
             return result;
         }
 
-        /**
-         * do a right shift - this does it in place.
-         */
+        /// <summary>Do a right shift - this does it in place.</summary>
         private static void ShiftRightInPlace(int start, uint[] mag, int n)
         {
             int nInts = (int)((uint)n >> 5) + start;
@@ -3316,9 +3237,7 @@ namespace Org.BouncyCastle.Math
             }
         }
 
-        /**
-         * do a right shift by one - this does it in place.
-         */
+        /// <summary>Do a right shift by one - this does it in place.</summary>
         private static void ShiftRightOneInPlace(int start, uint[] mag)
         {
             int i = mag.Length;
@@ -3380,14 +3299,9 @@ namespace Org.BouncyCastle.Math
         }
 
         /// <summary>Gets the sign value.</summary>
-        public int SignValue
-        {
-            get { return sign; }
-        }
+        public int SignValue => this.sign;
 
-        /**
-         * returns x = x - y - we assume x is >= y
-         */
+        /// <summary>Returns x = x - y; we assume x is >= y</summary>
         private static uint[] Subtract(int xStart, uint[] x, int yStart, uint[] y)
         {
             Debug.Assert(yStart < y.Length);
@@ -3458,93 +3372,58 @@ namespace Org.BouncyCastle.Math
         }
 
         /// <summary>Return the lengthof byte array.</summary>
-        public int GetLengthofByteArray()
-        {
-            return GetBytesLength(BitLength + 1);
-        }
+        public int GetLengthofByteArray() => GetBytesLength(BitLength + 1);
 
         /// <summary>Return the lengthof byte array unsigned.</summary>
-        public int GetLengthofByteArrayUnsigned()
-        {
-            return GetBytesLength(sign < 0 ? BitLength + 1 : BitLength);
-        }
+        public int GetLengthofByteArrayUnsigned() => GetBytesLength(sign < 0 ? BitLength + 1 : BitLength);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Return the lengthof u int 32 array.</summary>
-        public int GetLengthofUInt32Array()
-        {
-            return GetIntsLength(BitLength + 1);
-        }
+        public int GetLengthofUInt32Array() => GetIntsLength(BitLength + 1);
 
         /// <summary>Return the lengthof u int 32 array unsigned.</summary>
-        public int GetLengthofUInt32ArrayUnsigned()
-        {
-            return GetIntsLength(sign < 0 ? BitLength + 1 : BitLength);
-        }
+        public int GetLengthofUInt32ArrayUnsigned() => GetIntsLength(sign < 0 ? BitLength + 1 : BitLength);
 #endif
 
         /// <summary>Return the two's complement big-endian encoding of this value.</summary>
         /// <returns>The encoding.</returns>
-        public byte[] ToByteArray()
-        {
-            return ToByteArray(false);
-        }
+        public byte[] ToByteArray() => ToByteArray(unsigned: false);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Write the two's complement big-endian encoding of this value to a span.</summary>
         /// <param name="output">The span to receive the encoding.</param>
-        public void ToByteArray(Span<byte> output)
-        {
-            ToByteArray(false, output);
-        }
+        public void ToByteArray(Span<byte> output) => ToByteArray(unsigned: false, output);
 
         /// <summary>Write the two's complement value as 32-bit words, most significant word first.</summary>
         /// <param name="output">The span to receive the words.</param>
         [CLSCompliant(false)]
-        public void ToUInt32ArrayBigEndian(Span<uint> output)
-        {
-            ToUInt32ArrayBigEndian(false, output);
-        }
+        public void ToUInt32ArrayBigEndian(Span<uint> output) => ToUInt32ArrayBigEndian(unsigned: false, output);
 
         /// <summary>Write the two's complement value as 32-bit words, least significant word first.</summary>
         /// <param name="output">The span to receive the words.</param>
         [CLSCompliant(false)]
-        public void ToUInt32ArrayLittleEndian(Span<uint> output)
-        {
-            ToUInt32ArrayLittleEndian(false, output);
-        }
+        public void ToUInt32ArrayLittleEndian(Span<uint> output) => ToUInt32ArrayLittleEndian(unsigned: false, output);
 #endif
 
         /// <summary>Return the big-endian encoding of the magnitude of this value.</summary>
         /// <returns>The encoding.</returns>
-        public byte[] ToByteArrayUnsigned()
-        {
-            return ToByteArray(true);
-        }
+        public byte[] ToByteArrayUnsigned() => ToByteArray(unsigned: true);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Write the big-endian encoding of the magnitude of this value to a span.</summary>
         /// <param name="output">The span to receive the encoding.</param>
-        public void ToByteArrayUnsigned(Span<byte> output)
-        {
-            ToByteArray(true, output);
-        }
+        public void ToByteArrayUnsigned(Span<byte> output) => ToByteArray(unsigned: true, output);
 
         /// <summary>Write the magnitude of this value as 32-bit words, most significant word first.</summary>
         /// <param name="output">The span to receive the words.</param>
         [CLSCompliant(false)]
-        public void ToUInt32ArrayBigEndianUnsigned(Span<uint> output)
-        {
-            ToUInt32ArrayBigEndian(true, output);
-        }
+        public void ToUInt32ArrayBigEndianUnsigned(Span<uint> output) => ToUInt32ArrayBigEndian(unsigned: true, output);
 
         /// <summary>Write the magnitude of this value as 32-bit words, least significant word first.</summary>
         /// <param name="output">The span to receive the words.</param>
         [CLSCompliant(false)]
-        public void ToUInt32ArrayLittleEndianUnsigned(Span<uint> output)
-        {
-            ToUInt32ArrayLittleEndian(true, output);
-        }
+        public void ToUInt32ArrayLittleEndianUnsigned(Span<uint> output) =>
+            ToUInt32ArrayLittleEndian(unsigned: true, output);
 #endif
 
         private byte[] ToByteArray(bool unsigned)
@@ -3574,11 +3453,11 @@ namespace Org.BouncyCastle.Math
                 uint lastMag = magnitude[0];
                 while (lastMag > byte.MaxValue)
                 {
-                    bytes[--bytesIndex] = (byte) lastMag;
+                    bytes[--bytesIndex] = (byte)lastMag;
                     lastMag >>= 8;
                 }
 
-                bytes[--bytesIndex] = (byte) lastMag;
+                bytes[--bytesIndex] = (byte)lastMag;
                 Debug.Assert((bytesIndex & 1) == bytesIndex);
                 //if (bytesIndex != 0)
                 //{
@@ -3814,10 +3693,7 @@ namespace Org.BouncyCastle.Math
 #endif
 
         /// <inheritdoc/>
-        public override string ToString()
-        {
-            return ToString(10);
-        }
+        public override string ToString() => ToString(radix: 10);
 
         /// <summary>Return the string representation of this value in the given radix.</summary>
         /// <param name="radix">The radix, from 2 to 36.</param>
