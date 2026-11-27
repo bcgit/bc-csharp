@@ -781,16 +781,26 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             uint x0 = x[0], x1 = x[1], x2 = x[2], x3 = x[3], x4 = x[4], x5 = x[5], x6 = x[6], x7 = x[7];
             uint x8 = x[8], x9 = x[9], x10 = x[10], x11 = x[11], x12 = x[12], x13 = x[13], x14 = x[14], x15 = x[15];
 
-            uint z1, z5, z9, z13;
+            uint z0, z1, z4, z5, z8, z9, z12, z13;
             ulong c, d, e, f;
 
-            c     = (ulong)x1 * y;
+            // Four carry chains, starting at limbs 0, 4, 8, 12 and each ending in the next one's first limb
+            c     = (ulong)x0 * y;
+            z0    = (uint)c & M28; c >>= 28;
+            d     = (ulong)x4 * y;
+            z4    = (uint)d & M28; d >>= 28;
+            e     = (ulong)x8 * y;
+            z8    = (uint)e & M28; e >>= 28;
+            f     = (ulong)x12 * y;
+            z12   = (uint)f & M28; f >>= 28;
+
+            c    += (ulong)x1 * y;
             z1    = (uint)c & M28; c >>= 28;
-            d     = (ulong)x5 * y;
+            d    += (ulong)x5 * y;
             z5    = (uint)d & M28; d >>= 28;
-            e     = (ulong)x9 * y;
+            e    += (ulong)x9 * y;
             z9    = (uint)e & M28; e >>= 28;
-            f     = (ulong)x13 * y;
+            f    += (ulong)x13 * y;
             z13   = (uint)f & M28; f >>= 28;
 
             c    += (ulong)x2 * y;
@@ -811,21 +821,17 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             f    += (ulong)x15 * y;
             z[15] = (uint)f & M28; f >>= 28;
 
-            d    += f;
+            // The last chain ends at 2^448, which is 2^224 + 1
+            c    += z4;
+            d    += z8 + f;
+            e    += z12;
+            f    += z0;
 
-            c    += (ulong)x4 * y;
-            z[4]  = (uint)c & M28; c >>= 28;
-            d    += (ulong)x8 * y;
-            z[8]  = (uint)d & M28; d >>= 28;
-            e    += (ulong)x12 * y;
-            z[12] = (uint)e & M28; e >>= 28;
-            f    += (ulong)x0 * y;
-            z[0]  = (uint)f & M28; f >>= 28;
-
-            z[1]  = z1 + (uint)f;
-            z[5]  = z5 + (uint)c;
-            z[9]  = z9 + (uint)d;
-            z[13] = z13 + (uint)e;
+            // One more step (as at the end of Carry), so that for small y the result is no further out of range
+            z[0]  = (uint)f & M28;  z[1]  = z1 + (uint)(f >> 28);
+            z[4]  = (uint)c & M28;  z[5]  = z5 + (uint)(c >> 28);
+            z[8]  = (uint)d & M28;  z[9]  = z9 + (uint)(d >> 28);
+            z[12] = (uint)e & M28;  z[13] = z13 + (uint)(e >> 28);
         }
 
         /// <summary>Multiply two values, or a value by a small constant.</summary>
