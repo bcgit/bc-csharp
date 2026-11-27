@@ -2637,5 +2637,315 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return ImplVerify(sig, publicPoint, ctx, phflag: 0x01, m);
         }
 #endif
+
+        /// <summary>
+        /// The Elligator 2 map to this curve, as specified in
+        /// <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 6.8.2, with Z == -1).
+        /// </summary>
+        /// <remarks>
+        /// A field element is given as 56 bytes and decoded as an X448 u-coordinate is
+        /// (<a href="https://www.rfc-editor.org/rfc/rfc7748">RFC 7748</a>): little-endian, accepting values that are
+        /// not fully reduced, so that every input is valid. Points are output in the same encoding as public keys.
+        /// The calculations are constant time.
+        /// </remarks>
+        public static class Elligator2
+        {
+            // The Montgomery curve (curve448) is v^2 == u^3 + A * u^2 + u
+            private const uint C_A = 156326U;
+
+            private const int FieldBytes = 56;
+
+            /// <summary>
+            /// Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+            /// followed by multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fes">The two field elements, one after the other (112 bytes).</param>
+            /// <param name="fesOff">The offset into <paramref name="fes"/> at which the first one starts.</param>
+            /// <param name="p">The buffer to receive the encoded point (<see cref="PublicKeySize"/> bytes).</param>
+            /// <param name="pOff">The offset into <paramref name="p"/> at which to start writing.</param>
+            public static void MapSumToSubgroup(byte[] fes, int fesOff, byte[] p, int pOff)
+            {
+                Arrays.ValidateSegment(fes, fesOff, FieldBytes * 2);
+                Arrays.ValidateSegment(p, pOff, PointBytes);
+
+                uint[] u0 = F.Create();
+                uint[] u1 = F.Create();
+                F.Decode448(fes, fesOff, u0, 0);
+                F.Decode448(fes, fesOff + FieldBytes, u1, 0);
+
+                SumInit(u0, out PointProjective r);
+                SumAdd(u1, ref r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p, pOff))
+                    throw new InvalidOperationException();
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>
+            /// Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+            /// followed by multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fes">The two field elements, one after the other (exactly 112 bytes).</param>
+            /// <param name="p">
+            /// The buffer to receive the encoded point (exactly <see cref="PublicKeySize"/> bytes).
+            /// </param>
+            public static void MapSumToSubgroup(ReadOnlySpan<byte> fes, Span<byte> p)
+            {
+                if (fes.Length != FieldBytes * 2)
+                    throw new ArgumentException("invalid length", nameof(fes));
+                if (p.Length != PointBytes)
+                    throw new ArgumentException("invalid length", nameof(p));
+
+                uint[] u0 = F.Create();
+                uint[] u1 = F.Create();
+                F.Decode448(fes, u0);
+                F.Decode448(fes[FieldBytes..], u1);
+
+                SumInit(u0, out PointProjective r);
+                SumAdd(u1, ref r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p))
+                    throw new InvalidOperationException();
+            }
+#endif
+
+            /// <summary>
+            /// Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+            /// multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fe">The field element (56 bytes).</param>
+            /// <param name="feOff">The offset into <paramref name="fe"/> at which it starts.</param>
+            /// <param name="p">The buffer to receive the encoded point (<see cref="PublicKeySize"/> bytes).</param>
+            /// <param name="pOff">The offset into <paramref name="p"/> at which to start writing.</param>
+            public static void MapToSubgroup(byte[] fe, int feOff, byte[] p, int pOff)
+            {
+                Arrays.ValidateSegment(fe, feOff, FieldBytes);
+                Arrays.ValidateSegment(p, pOff, PointBytes);
+
+                uint[] u = F.Create();
+                F.Decode448(fe, feOff, u, 0);
+
+                SumInit(u, out PointProjective r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p, pOff))
+                    throw new InvalidOperationException();
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>
+            /// Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+            /// multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fe">The field element (exactly 56 bytes).</param>
+            /// <param name="p">
+            /// The buffer to receive the encoded point (exactly <see cref="PublicKeySize"/> bytes).
+            /// </param>
+            public static void MapToSubgroup(ReadOnlySpan<byte> fe, Span<byte> p)
+            {
+                if (fe.Length != FieldBytes)
+                    throw new ArgumentException("invalid length", nameof(fe));
+                if (p.Length != PointBytes)
+                    throw new ArgumentException("invalid length", nameof(p));
+
+                uint[] u = F.Create();
+                F.Decode448(fe, u);
+
+                SumInit(u, out PointProjective r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p))
+                    throw new InvalidOperationException();
+            }
+#endif
+
+            /*
+             * For X448.Elligator2: the sum of the maps of two field elements, WITHOUT multiplication by the
+             * cofactor, as projective coordinates (x, y). The field elements are decoded ones (as from
+             * F.Decode448).
+             */
+            internal static void MapSumToCurveXY(uint[] u0, uint[] u1, uint[] x, uint[] y)
+            {
+                SumInit(u0, out PointProjective r);
+                SumAdd(u1, ref r);
+
+                CopyResultXY(ref r, x, y);
+            }
+
+            /*
+             * For X448.Elligator2: the map of a field element, WITHOUT multiplication by the cofactor, as
+             * projective coordinates (x, y). The field element is a decoded one (as from F.Decode448).
+             */
+            internal static void MapToCurveXY(uint[] u, uint[] x, uint[] y)
+            {
+                SumInit(u, out PointProjective r);
+
+                CopyResultXY(ref r, x, y);
+            }
+
+            private static void CopyResultXY(ref PointProjective r, uint[] x, uint[] y)
+            {
+                /*
+                 * CheckPoint requires y != 0, which excludes the two points of order 4, (1, 0) and (-1, 0). That
+                 * is safe here even though r has NOT been multiplied by the cofactor: r is in the image of the
+                 * 4-isogeny from curve448 (or is the neutral element), and the dual isogeny would take a point of
+                 * order 4 to the point of order 2 on curve448, which is not 4 times any point.
+                 */
+                if (0 == CheckPoint(r))
+                    throw new InvalidOperationException();
+
+                F.Copy(r.x, 0, x, 0);
+                F.Copy(r.y, 0, y, 0);
+            }
+
+            private static void Map(uint[] u, ref PointProjective r)
+            {
+                /*
+                 * The Elligator 2 map to the Montgomery curve (RFC 9380 6.7.1, with Z == -1), then the rational map
+                 * to this curve (RFC 9380 6.8.2), which is the 4-isogeny of RFC 7748 4.2, in constant time. This
+                 * follows the straight-line methods of RFC 9380 G.2.3 and G.2.4, rearranged to take the square root
+                 * via F.SqrtRatio.
+                 */
+
+                uint[] gx1 = F.Create();
+                uint[] gxd = F.Create();
+                uint[] one = F.Create();
+                uint[] t = F.Create();
+                uint[] tv1 = F.Create();
+                uint[] xd = F.Create();
+                uint[] xn = F.Create();
+                uint[] y = F.Create();
+                uint[] zero = F.Create();
+
+                F.One(one);
+
+                // tv1 = u^2, except in the exceptional case u^2 == 1 where it is set to zero
+                F.Sqr(u, tv1);
+                F.Normalize(tv1);
+                int isExceptional = F.IsOne(tv1);
+                F.CMov(isExceptional, zero, 0, tv1, 0);
+
+                // x1 = -A / xd, where xd = 1 - tv1
+                F.Sub(one, tv1, xd);
+
+                // g(x1) = x1^3 + A * x1^2 + x1 = gx1 / gxd, where gx1 = -A * (A^2 * tv1 + xd^2), gxd = xd^3
+                F.Sqr(xd, gxd);
+                F.Mul(tv1, C_A, gx1);
+                F.Mul(gx1, C_A, gx1);
+                F.Add(gx1, gxd, gx1);
+                F.Mul(gx1, C_A, gx1);
+                F.Negate(gx1, gx1);
+                F.Mul(gxd, xd, gxd);
+
+                // y = sqrt(g(x1)) if g(x1) is square, otherwise y = sqrt(-g(x1))
+                int isSquare = F.SqrtRatio(gx1, gxd, y);
+
+                // If not, x2 = -tv1 * x1 and g(x2) = -tv1 * g(x1), so that sqrt(g(x2)) = u * y (0 if exceptional)
+                F.Mul(y, u, t);
+                F.CMov(isExceptional, zero, 0, t, 0);
+                F.CMov(~isSquare, t, 0, y, 0);
+
+                // xn = -A if g(x1) is square, otherwise xn = A * tv1
+                F.Negate(one, t);
+                F.CMov(~isSquare, tv1, 0, t, 0);
+                F.Mul(t, C_A, xn);
+
+                // Fix the sign of y: sgn0(y) == 1 for x1, sgn0(y) == 0 for x2
+                F.Normalize(y);
+                F.CNegate(((int)y[0] ^ isSquare) & 1, y);
+
+                /*
+                 * The 4-isogeny (xn / xd, y) -> (exn / exd, eyn / eyd), where:
+                 *     exn = 4 * y * (xn^2 - xd^2) * xd^2
+                 *     exd = (4 * y^2 + 1) * xd^4 + (xn^2 - 2 * xd^2) * xn^2
+                 *     eyn = (4 * y^2 - 1) * xn * xd^4 - (xn^2 - 2 * xd^2) * xn^3
+                 *     eyd = (xn^2 - 2 * xd^2) * xn^3 + xn * xd^4 - 2 * (xn^2 + xd^2) * xd^3 * y^2
+                 */
+                uint[] exd = F.Create();
+                uint[] exn = F.Create();
+                uint[] eyd = F.Create();
+                uint[] eyn = F.Create();
+                uint[] tv2 = F.Create();
+                uint[] tv3 = F.Create();
+                uint[] tv4 = F.Create();
+                uint[] xd2 = F.Create();
+                uint[] xd4 = F.Create();
+                uint[] xn2 = F.Create();
+                uint[] yn2 = F.Create();
+
+                F.Sqr(xn, xn2);
+                F.Sqr(xd, xd2);
+                F.Sqr(xd2, xd4);
+                F.Sqr(y, yn2);
+
+                F.Sub(xn2, xd2, exn);
+                F.Sub(exn, xd2, tv2);
+                F.Mul(exn, xd2, exn);
+                F.Mul(exn, y, exn);
+                F.Mul(exn, 4U, exn);
+
+                F.Mul(tv2, xn2, tv2);
+                F.Mul(yn2, 4U, tv3);
+                F.Add(tv3, one, t);
+                F.Mul(t, xd4, t);
+                F.Add(t, tv2, exd);
+
+                F.Mul(tv2, xn, tv2);
+                F.Mul(xn, xd4, tv4);
+                F.Sub(tv3, one, eyn);
+                F.Mul(eyn, tv4, eyn);
+                F.Sub(eyn, tv2, eyn);
+
+                F.Add(xn2, xd2, t);
+                F.Mul(t, xd2, t);
+                F.Mul(t, xd, t);
+                F.Add(yn2, yn2, yn2);
+                F.Mul(t, yn2, t);
+                F.Add(tv2, tv4, eyd);
+                F.Sub(eyd, t, eyd);
+
+                F.Mul(exn, eyd, r.x);
+                F.Mul(eyn, exd, r.y);
+                F.Mul(exd, eyd, r.z);
+
+                // Where either denominator is zero, the result is the neutral element
+                F.Normalize(r.z);
+                int isNeutral = F.IsZero(r.z);
+
+                F.CMov(isNeutral, zero, 0, r.x, 0);
+                F.CMov(isNeutral, one, 0, r.y, 0);
+                F.CMov(isNeutral, one, 0, r.z, 0);
+            }
+
+            /*
+             * A sum of maps is accumulated in r by SumInit (for the first, or only, field element), then SumAdd for
+             * each further one, then SumFinish to clear the cofactor.
+             */
+            private static void SumAdd(uint[] u, ref PointProjective r)
+            {
+                Init(out PointProjective q);
+                Init(out PointTemp t);
+
+                Map(u, ref q);
+                PointAdd(ref q, ref r, ref t);
+            }
+
+            private static void SumFinish(ref PointProjective r)
+            {
+                // Clear the cofactor
+                Init(out PointTemp t);
+                PointDouble(ref r, ref t);
+                PointDouble(ref r, ref t);
+            }
+
+            private static void SumInit(uint[] u, out PointProjective r)
+            {
+                Init(out r);
+
+                Map(u, ref r);
+            }
+        }
     }
 }
