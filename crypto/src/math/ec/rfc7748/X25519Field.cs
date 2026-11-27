@@ -1272,6 +1272,59 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             }
         }
 
+        /// <summary>
+        /// Calculate a square root of u/v if one exists, otherwise a square root of i.u/v, in constant time.
+        /// </summary>
+        /// <remarks>
+        /// Here i is the square root of -1 given by 2^((p - 1)/4). If v is zero the result is zero, and u/v is reported
+        /// as a square only if u is also zero.
+        /// </remarks>
+        /// <param name="u">The numerator.</param>
+        /// <param name="v">The denominator.</param>
+        /// <param name="z">The result.</param>
+        /// <returns>Non-zero (all bits set) if u/v is a square, zero otherwise.</returns>
+        public static int SqrtRatio(int[] u, int[] v, int[] z)
+        {
+            int[] uv3 = Create();
+            int[] uv7 = Create();
+
+            Mul(u, v, uv3);
+            Sqr(v, uv7);
+            Mul(uv3, uv7, uv3);
+            Sqr(uv7, uv7);
+            Mul(uv7, uv3, uv7);
+
+            int[] t = Create();
+            int[] x = Create();
+            PowPm5d8(uv7, t, x);
+            Mul(x, uv3, x);
+
+            // v.x^2 is one of { u, -u, i.u, -i.u }
+            int[] vx2 = Create();
+            Sqr(x, vx2);
+            Mul(vx2, v, vx2);
+
+            Sub(vx2, u, t);
+            Normalize(t);
+            int isPos = IsZero(t);
+
+            Add(vx2, u, t);
+            Normalize(t);
+            int isNeg = IsZero(t);
+
+            Mul(u, RootNegOne, t);
+            Add(vx2, t, t);
+            Normalize(t);
+            int isNegRoot = IsZero(t);
+
+            // Multiplying x by i negates v.x^2, leaving it as either u or i.u
+            Mul(x, RootNegOne, t);
+            CMov(isNeg | isNegRoot, t, 0, x, 0);
+            Copy(x, 0, z, 0);
+
+            return isPos | isNeg;
+        }
+
         /// <summary>Calculate the square root of u/v, if it exists, in variable time.</summary>
         /// <param name="u">The numerator.</param>
         /// <param name="v">The denominator.</param>
