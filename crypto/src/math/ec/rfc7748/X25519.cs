@@ -403,5 +403,143 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             F.Encode(y, r);
         }
 #endif
+
+        /// <summary>
+        /// The Elligator 2 map to this curve, as specified in
+        /// <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 6.7.1, with Z == 2).
+        /// </summary>
+        /// <remarks>
+        /// A field element is given as <see cref="PointSize"/> bytes and decoded as a u-coordinate is: little-endian,
+        /// ignoring the top bit and accepting values that are not fully reduced, so that every input is valid. Points
+        /// are output as the u-coordinate only, with zero for the neutral element. The calculations are constant
+        /// time.
+        /// </remarks>
+        public static class Elligator2
+        {
+            /// <summary>
+            /// Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+            /// followed by multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fes">
+            /// The two field elements, one after the other (2 * <see cref="PointSize"/> bytes).
+            /// </param>
+            /// <param name="fesOff">The offset into <paramref name="fes"/> at which the first one starts.</param>
+            /// <param name="r">The buffer to receive the result (<see cref="PointSize"/> bytes).</param>
+            /// <param name="rOff">The offset into <paramref name="r"/> at which to start writing.</param>
+            public static void MapSumToSubgroup(byte[] fes, int fesOff, byte[] r, int rOff)
+            {
+                Arrays.ValidateSegment(fes, fesOff, PointSize * 2);
+                Arrays.ValidateSegment(r, rOff, PointSize);
+
+                int[] fe0 = F.Create();
+                int[] fe1 = F.Create();
+                F.Decode255(fes, fesOff, fe0, 0);
+                F.Decode255(fes, fesOff + PointSize, fe1, 0);
+
+                int[] u = F.Create();
+                int[] z = F.Create();
+                Ed25519.Elligator2.MapSumToSubgroupYZ(fe0, fe1, u, z);
+                ConvertToU(u, z);
+
+                F.Encode(u, r, rOff);
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>
+            /// Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+            /// followed by multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fes">
+            /// The two field elements, one after the other (exactly 2 * <see cref="PointSize"/> bytes).
+            /// </param>
+            /// <param name="r">The buffer to receive the result (exactly <see cref="PointSize"/> bytes).</param>
+            public static void MapSumToSubgroup(ReadOnlySpan<byte> fes, Span<byte> r)
+            {
+                if (fes.Length != PointSize * 2)
+                    throw new ArgumentException("invalid length", nameof(fes));
+                if (r.Length != PointSize)
+                    throw new ArgumentException("invalid length", nameof(r));
+
+                int[] fe0 = F.Create();
+                int[] fe1 = F.Create();
+                F.Decode255(fes, fe0);
+                F.Decode255(fes[PointSize..], fe1);
+
+                int[] u = F.Create();
+                int[] z = F.Create();
+                Ed25519.Elligator2.MapSumToSubgroupYZ(fe0, fe1, u, z);
+                ConvertToU(u, z);
+
+                F.Encode(u, r);
+            }
+#endif
+
+            /// <summary>
+            /// Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+            /// multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fe">The field element (<see cref="PointSize"/> bytes).</param>
+            /// <param name="feOff">The offset into <paramref name="fe"/> at which it starts.</param>
+            /// <param name="r">The buffer to receive the result (<see cref="PointSize"/> bytes).</param>
+            /// <param name="rOff">The offset into <paramref name="r"/> at which to start writing.</param>
+            public static void MapToSubgroup(byte[] fe, int feOff, byte[] r, int rOff)
+            {
+                Arrays.ValidateSegment(fe, feOff, PointSize);
+                Arrays.ValidateSegment(r, rOff, PointSize);
+
+                int[] fe0 = F.Create();
+                F.Decode255(fe, feOff, fe0, 0);
+
+                int[] u = F.Create();
+                int[] z = F.Create();
+                Ed25519.Elligator2.MapToSubgroupYZ(fe0, u, z);
+                ConvertToU(u, z);
+
+                F.Encode(u, r, rOff);
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>
+            /// Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+            /// multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fe">The field element (exactly <see cref="PointSize"/> bytes).</param>
+            /// <param name="r">The buffer to receive the result (exactly <see cref="PointSize"/> bytes).</param>
+            public static void MapToSubgroup(ReadOnlySpan<byte> fe, Span<byte> r)
+            {
+                if (fe.Length != PointSize)
+                    throw new ArgumentException("invalid length", nameof(fe));
+                if (r.Length != PointSize)
+                    throw new ArgumentException("invalid length", nameof(r));
+
+                int[] fe0 = F.Create();
+                F.Decode255(fe, fe0);
+
+                int[] u = F.Create();
+                int[] z = F.Create();
+                Ed25519.Elligator2.MapToSubgroupYZ(fe0, u, z);
+                ConvertToU(u, z);
+
+                F.Encode(u, r);
+            }
+#endif
+
+            private static void ConvertToU(int[] u, int[] z)
+            {
+                /*
+                 * The rational map between this curve and edwards25519 is a group isomorphism, and RFC 9380 defines
+                 * the Elligator 2 map to edwards25519 as the map to this curve followed by that rational map. So we
+                 * take the edwards25519 result (y / z, with y held in u on entry) and calculate
+                 * u = (1 + y) / (1 - y) = (z + y) / (z - y), as for ScalarMultBase. For the neutral element z - y is
+                 * zero, as is its "inverse", giving u = 0.
+                 */
+                F.Apm(z, u, u, z);
+
+                F.Inv(z, z);
+                F.Mul(u, z, u);
+
+                F.Normalize(u);
+            }
+        }
     }
 }
