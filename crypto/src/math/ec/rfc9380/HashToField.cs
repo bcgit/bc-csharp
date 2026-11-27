@@ -9,6 +9,7 @@ using Org.BouncyCastle.Utilities;
 namespace Org.BouncyCastle.Math.EC.Rfc9380
 {
     using F25519 = Rfc7748.X25519Field;
+    using F448 = Rfc7748.X448Field;
 
     /// <summary>
     /// The <c>hash_to_field</c> function of <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 5),
@@ -16,6 +17,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
     /// </summary>
     internal static class HashToField
     {
+        // The digest size of SHA-512
         private const int DigestSize = 64;
 
         // L == ceil((ceil(log2(p)) + k) / 8), where p == 2^255 - 19 and k == 128
@@ -23,6 +25,15 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
 
         // The size of an encoded element of GF(2^255 - 19)
         private const int FieldBytes25519 = 32;
+
+        // L == ceil((ceil(log2(p)) + k) / 8), where p == 2^448 - 2^224 - 1 and k == 224
+        private const int L448 = 84;
+
+        // The size of an encoded element of GF(2^448 - 2^224 - 1)
+        private const int FieldBytes448 = 56;
+
+        // The size of the hash that replaces a DST longer than 255 bytes: ceil(2 * k / 8), where k == 224
+        private const int HashedDstSize448 = 56;
 
         // "H2C-OVERSIZE-DST-"
         private static readonly byte[] OversizeDstPrefix = { 0x48, 0x32, 0x43, 0x2d, 0x4f, 0x56, 0x45, 0x52, 0x53, 0x49,
@@ -45,7 +56,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
         internal static byte[] ForCurve25519(ReadOnlySpan<byte> dst, ReadOnlySpan<byte> m, int count)
         {
             IDigest d = CreateDigest();
-            byte[] dstPrime = CreateDstPrime(d, dst);
+            byte[] dstPrime = CreateDstPrime(d, dst, DigestSize);
 
             d.BlockUpdate(ZPad);
             d.BlockUpdate(m);
@@ -76,7 +87,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
         internal static byte[] ForCurve25519(byte[] dst, byte[] m, int mOff, int mLen, int count)
         {
             IDigest d = CreateDigest();
-            byte[] dstPrime = CreateDstPrime(d, dst);
+            byte[] dstPrime = CreateDstPrime(d, dst, DigestSize);
 
             d.BlockUpdate(ZPad, 0, ZPad.Length);
             d.BlockUpdate(m, mOff, mLen);
@@ -85,6 +96,66 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
             try
             {
                 return Reduce25519(uniformBytes, count);
+            }
+            finally
+            {
+                Arrays.ZeroMemory(uniformBytes);
+            }
+        }
+#endif
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>
+        /// Hash a message to elements of GF(2^448 - 2^224 - 1), as for the curve448 and edwards448 suites
+        /// (<c>expand_message_xof</c> with SHAKE256, L == 84).
+        /// </summary>
+        /// <param name="dst">The domain separation tag, which cannot be empty.</param>
+        /// <param name="m">The message.</param>
+        /// <param name="count">The number of field elements.</param>
+        /// <returns>
+        /// The field elements, one after the other, each fully reduced and encoded as 56 bytes (little-endian).
+        /// </returns>
+        internal static byte[] ForCurve448(ReadOnlySpan<byte> dst, ReadOnlySpan<byte> m, int count)
+        {
+            IXof d = new ShakeDigest(256);
+            byte[] dstPrime = CreateDstPrime(d, dst, HashedDstSize448);
+
+            d.BlockUpdate(m);
+
+            byte[] uniformBytes = ExpandMessageXof(d, dstPrime, count * L448);
+            try
+            {
+                return Reduce448(uniformBytes, count);
+            }
+            finally
+            {
+                Arrays.ZeroMemory(uniformBytes);
+            }
+        }
+#else
+        /// <summary>
+        /// Hash a message to elements of GF(2^448 - 2^224 - 1), as for the curve448 and edwards448 suites
+        /// (<c>expand_message_xof</c> with SHAKE256, L == 84).
+        /// </summary>
+        /// <param name="dst">The domain separation tag, which cannot be empty.</param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <param name="count">The number of field elements.</param>
+        /// <returns>
+        /// The field elements, one after the other, each fully reduced and encoded as 56 bytes (little-endian).
+        /// </returns>
+        internal static byte[] ForCurve448(byte[] dst, byte[] m, int mOff, int mLen, int count)
+        {
+            IXof d = new ShakeDigest(256);
+            byte[] dstPrime = CreateDstPrime(d, dst, HashedDstSize448);
+
+            d.BlockUpdate(m, mOff, mLen);
+
+            byte[] uniformBytes = ExpandMessageXof(d, dstPrime, count * L448);
+            try
+            {
+                return Reduce448(uniformBytes, count);
             }
             finally
             {
@@ -102,7 +173,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        private static byte[] CreateDstPrime(IDigest d, ReadOnlySpan<byte> dst)
+        private static byte[] CreateDstPrime(IDigest d, ReadOnlySpan<byte> dst, int hashedDstSize)
         {
             int dstLen = dst.Length;
             if (dstLen < 1)
@@ -111,12 +182,20 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
             byte[] dstPrime;
             if (dstLen > 255)
             {
-                dstLen = DigestSize;
+                dstLen = hashedDstSize;
                 dstPrime = new byte[dstLen + 1];
 
                 d.BlockUpdate(OversizeDstPrefix);
                 d.BlockUpdate(dst);
-                d.DoFinal(dstPrime);
+
+                if (d is IXof xof)
+                {
+                    xof.OutputFinal(dstPrime.AsSpan(0, dstLen));
+                }
+                else
+                {
+                    d.DoFinal(dstPrime);
+                }
             }
             else
             {
@@ -128,7 +207,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
             return dstPrime;
         }
 #else
-        private static byte[] CreateDstPrime(IDigest d, byte[] dst)
+        private static byte[] CreateDstPrime(IDigest d, byte[] dst, int hashedDstSize)
         {
             int dstLen = dst.Length;
             if (dstLen < 1)
@@ -137,12 +216,20 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
             byte[] dstPrime;
             if (dstLen > 255)
             {
-                dstLen = DigestSize;
+                dstLen = hashedDstSize;
                 dstPrime = new byte[dstLen + 1];
 
                 d.BlockUpdate(OversizeDstPrefix, 0, OversizeDstPrefix.Length);
                 d.BlockUpdate(dst, 0, dst.Length);
-                d.DoFinal(dstPrime, 0);
+
+                if (d is IXof xof)
+                {
+                    xof.OutputFinal(dstPrime, 0, dstLen);
+                }
+                else
+                {
+                    d.DoFinal(dstPrime, 0);
+                }
             }
             else
             {
@@ -191,6 +278,32 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
             Arrays.ZeroMemory(n);
         }
 
+        private static void Decode448(byte[] bs, int off, uint[] z)
+        {
+            // OS2IP of L448 bytes, n == n0 + 2^448 * n1, reduced using 2^448 == 2^224 + 1 (mod p)
+            byte[] n0 = new byte[56];
+            for (int i = 0; i < 56; ++i)
+            {
+                n0[i] = bs[off + L448 - 1 - i];
+            }
+
+            // n1 + 2^224 * n1
+            byte[] n1 = new byte[56];
+            for (int i = 0; i < 28; ++i)
+            {
+                n1[i] = n1[28 + i] = bs[off + L448 - 57 - i];
+            }
+
+            uint[] t = F448.Create();
+
+            F448.Decode448(n0, z);
+            F448.Decode448(n1, t);
+            F448.Add(z, t, z);
+
+            Arrays.ZeroMemory(n0);
+            Arrays.ZeroMemory(n1);
+        }
+
         private static byte[] ExpandMessageXmd(IDigest d, byte[] dstPrime, int lenInBytes)
         {
             // The digest has already been updated with Z_pad || msg. The result may be longer than requested.
@@ -227,6 +340,37 @@ namespace Org.BouncyCastle.Math.EC.Rfc9380
             Arrays.ZeroMemory(b_0);
 
             return uniformBytes;
+        }
+
+        private static byte[] ExpandMessageXof(IXof d, byte[] dstPrime, int lenInBytes)
+        {
+            // The XOF has already been updated with msg
+            Debug.Assert(0 < lenInBytes && lenInBytes <= 65535);
+
+            byte[] uniformBytes = new byte[lenInBytes];
+
+            d.Update((byte)(lenInBytes >> 8));
+            d.Update((byte)lenInBytes);
+            d.BlockUpdate(dstPrime, 0, dstPrime.Length);
+            d.OutputFinal(uniformBytes, 0, lenInBytes);
+
+            return uniformBytes;
+        }
+
+        // Each element is OS2IP of L448 bytes, reduced. Not private so that tests can reach arbitrary values.
+        internal static byte[] Reduce448(byte[] uniformBytes, int count)
+        {
+            byte[] fes = new byte[count * FieldBytes448];
+            uint[] z = F448.Create();
+
+            for (int i = 0; i < count; ++i)
+            {
+                Decode448(uniformBytes, i * L448, z);
+                F448.Normalize(z);
+                F448.Encode(z, fes, i * FieldBytes448);
+            }
+
+            return fes;
         }
     }
 }
