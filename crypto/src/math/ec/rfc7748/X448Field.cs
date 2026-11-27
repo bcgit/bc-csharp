@@ -1524,6 +1524,43 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             }
         }
 
+        /// <summary>
+        /// Calculate a square root of u/v if one exists, otherwise a square root of -u/v, in constant time.
+        /// </summary>
+        /// <remarks>
+        /// If v is zero the result is zero, and u/v is reported as a square only if u is also zero.
+        /// </remarks>
+        /// <param name="u">The numerator.</param>
+        /// <param name="v">The denominator.</param>
+        /// <param name="z">The result.</param>
+        /// <returns>Non-zero (all bits set) if u/v is a square, zero otherwise.</returns>
+        public static int SqrtRatio(uint[] u, uint[] v, uint[] z)
+        {
+            uint[] uv = Create();
+            uint[] uv3 = Create();
+
+            Mul(u, v, uv);
+            Sqr(v, uv3);
+            Mul(uv3, uv, uv3);
+
+            uint[] x = Create();
+            PowPm3d4(uv3, x);
+            Mul(x, uv, x);
+
+            // v.x^2 is either u or -u
+            uint[] t = Create();
+            Sqr(x, t);
+            Mul(t, v, t);
+
+            Sub(u, t, t);
+            Normalize(t);
+            int isSquare = IsZero(t);
+
+            Copy(x, 0, z, 0);
+
+            return isSquare;
+        }
+
         /// <summary>Calculate the square root of u/v, if it exists, in variable time.</summary>
         /// <param name="u">The numerator.</param>
         /// <param name="v">The denominator.</param>
