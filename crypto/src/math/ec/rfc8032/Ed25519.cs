@@ -51,6 +51,11 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         /// <summary>
         /// A public key held as a decoded point, which allows repeated verification without decoding the key again.
         /// </summary>
+        /// <remarks>
+        /// More generally this is an opaque point, which need not be a public key. The "Public" in the name contrasts
+        /// it with the point representations that are internal to this class. It does not mean that the point is not
+        /// secret, nor that operations taking one are variable time (as verification happens to be).
+        /// </remarks>
         public sealed class PublicPoint
         {
             internal readonly int[] m_data;
