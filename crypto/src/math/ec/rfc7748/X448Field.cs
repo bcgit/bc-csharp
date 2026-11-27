@@ -170,9 +170,9 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
         }
 
         /// <summary>
-        /// Conditionally copy a value: copy x to z if the condition is non-zero, otherwise leave z unchanged.
+        /// Conditionally copy a value: copy x to z if the condition is -1 (all bits set), leave z unchanged if 0.
         /// </summary>
-        /// <param name="cond">Zero to leave z unchanged, otherwise to copy.</param>
+        /// <param name="cond">-1 (all bits set) to copy, or 0 to leave z unchanged. No other value is valid.</param>
         /// <param name="x">The source.</param>
         /// <param name="xOff">The offset into the source.</param>
         /// <param name="z">The destination.</param>
@@ -193,9 +193,9 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>
-        /// Conditionally copy a value: copy x to z if the condition is non-zero, otherwise leave z unchanged.
+        /// Conditionally copy a value: copy x to z if the condition is -1 (all bits set), leave z unchanged if 0.
         /// </summary>
-        /// <param name="cond">Zero to leave z unchanged, otherwise to copy.</param>
+        /// <param name="cond">-1 (all bits set) to copy, or 0 to leave z unchanged. No other value is valid.</param>
         /// <param name="x">The source.</param>
         /// <param name="z">The destination.</param>
         public static void CMov(int cond, ReadOnlySpan<uint> x, Span<uint> z)
@@ -214,7 +214,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
 #endif
 
         /// <summary>Conditionally negate a value, in place.</summary>
-        /// <param name="negate">Zero to leave the value unchanged, otherwise to negate it.</param>
+        /// <param name="negate">1 to negate the value, or 0 to leave it unchanged. No other value is valid.</param>
         /// <param name="z">The value, which is updated.</param>
         public static void CNegate(int negate, uint[] z)
         {
@@ -269,7 +269,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
         }
 
         /// <summary>Conditionally swap two values.</summary>
-        /// <param name="swap">Zero to leave the values unchanged, otherwise to swap them.</param>
+        /// <param name="swap">1 to swap the values, or 0 to leave them unchanged. No other value is valid.</param>
         /// <param name="a">The first value.</param>
         /// <param name="b">The second value.</param>
         public static void CSwap(int swap, uint[] a, uint[] b)
