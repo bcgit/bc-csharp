@@ -396,12 +396,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
         internal static uint Decode32(ReadOnlySpan<byte> bs) => BinaryPrimitives.ReadUInt32LittleEndian(bs);
 #endif
 
-        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
+        /// <summary>Decode a field element from its encoding.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="z">The field element.</param>
         public static void Decode448(byte[] x, uint[] z) => Decode448(x, 0, z, 0);
 
-        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
+        /// <summary>Decode a field element from its encoding.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="xOff">The offset into <paramref name="x"/> at which the value starts.</param>
         /// <param name="z">The field element.</param>
@@ -418,12 +418,12 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             Decode56(x, xOff + 49, z, zOff + 14);
         }
 
-        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
+        /// <summary>Decode a field element from its encoding.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="z">The field element.</param>
         public static void Decode448(uint[] x, uint[] z) => Decode448(x, 0, z, 0);
 
-        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
+        /// <summary>Decode a field element from its encoding.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="xOff">The offset into <paramref name="x"/> at which the value starts.</param>
         /// <param name="z">The field element.</param>
@@ -435,7 +435,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
+        /// <summary>Decode a field element from its encoding.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="z">The field element.</param>
         public static void Decode448(ReadOnlySpan<byte> x, Span<uint> z)
@@ -450,7 +450,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             Decode56(x[49..], z[14..]);
         }
 
-        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
+        /// <summary>Decode a field element from its encoding.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="z">The field element.</param>
         public static void Decode448(ReadOnlySpan<uint> x, Span<uint> z)

@@ -1,4 +1,6 @@
-﻿using NUnit.Framework;
+﻿using System;
+
+using NUnit.Framework;
 
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
@@ -57,6 +59,69 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748.Tests
                     F.Mul(x, y, x);
                     Assert.IsTrue(Arrays.AreEqual(z, x), text);
                 }
+            }
+        }
+
+        [Test]
+        public void TestNormalize()
+        {
+            int[] p = ToLimbs(P);
+
+            // The values from P to 2^255 - 1, whose limbs are all in range without being reduced
+            for (int d = 0; d < 19; ++d)
+            {
+                CheckNormalize(ToLimbs(P.Add(BigInteger.ValueOf(d))));
+            }
+
+            // Values at either end of the range, held as limbs that are far from reduced
+            for (int k = 0; k < 2000; ++k)
+            {
+                BigInteger v = BigInteger.ValueOf(Random.Next(64));
+                if ((k & 1) != 0)
+                {
+                    v = P.Subtract(BigInteger.One).Subtract(v);
+                }
+
+                // Add a small multiple of P, then move part of each limb into the next one
+                int[] x = ToLimbs(v);
+                int m = Random.Next(7) - 3;
+                for (int i = 0; i < F.Size; ++i)
+                {
+                    x[i] += m * p[i];
+                }
+                for (int i = 0; i < F.Size - 1; ++i)
+                {
+                    int c = Random.Next(16) - 8;
+                    x[i] += c << LimbBits[i];
+                    x[i + 1] -= c;
+                }
+
+                CheckNormalize(x);
+            }
+
+            // Any limbs at all, favouring the extremes
+            int[] extremes = { int.MinValue, int.MinValue + 1, -1, 0, 1, int.MaxValue - 1, int.MaxValue };
+
+            foreach (int extreme in extremes)
+            {
+                int[] x = F.Create();
+                for (int i = 0; i < F.Size; ++i)
+                {
+                    x[i] = extreme;
+                }
+
+                CheckNormalize(x);
+            }
+
+            for (int k = 0; k < 2000; ++k)
+            {
+                int[] x = F.Create();
+                for (int i = 0; i < F.Size; ++i)
+                {
+                    x[i] = Random.Next(2) == 0 ? Random.NextInt() : extremes[Random.Next(extremes.Length)];
+                }
+
+                CheckNormalize(x);
             }
         }
 
@@ -172,20 +237,43 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748.Tests
 
             // 0/v is a square, with root zero (also if v is zero)
             Assert.AreEqual(-1, F.SqrtRatio(zero, one, z));
+            F.Normalize(z);
             Assert.IsTrue(F.IsZeroVar(z));
             Assert.AreEqual(-1, F.SqrtRatio(zero, u, z));
+            F.Normalize(z);
             Assert.IsTrue(F.IsZeroVar(z));
             F.One(z);
             Assert.AreEqual(-1, F.SqrtRatio(zero, zero, z));
+            F.Normalize(z);
             Assert.IsTrue(F.IsZeroVar(z));
 
             // u/0 is reported as not a square, with result zero
             F.One(z);
             Assert.AreEqual(0, F.SqrtRatio(one, zero, z));
+            F.Normalize(z);
             Assert.IsTrue(F.IsZeroVar(z));
             F.One(z);
             Assert.AreEqual(0, F.SqrtRatio(u, zero, z));
+            F.Normalize(z);
             Assert.IsTrue(F.IsZeroVar(z));
+        }
+
+        private static void CheckNormalize(int[] x)
+        {
+            // The result must be the one fully reduced representation, limb for limb
+            string text = "x = " + string.Join(",", x);
+            int[] expected = ToLimbs(ToBigInteger(x).Mod(P));
+
+            int[] z = F.Create();
+            F.Copy(x, 0, z, 0);
+            F.Normalize(z);
+            Assert.IsTrue(Arrays.AreEqual(expected, z), text);
+
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            F.Copy(x, 0, z, 0);
+            F.Normalize(z.AsSpan());
+            Assert.IsTrue(Arrays.AreEqual(expected, z), text);
+#endif
         }
 
         private static string Encode(int[] x)
@@ -240,6 +328,17 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748.Tests
                 v = v.Add(BigInteger.ValueOf(x[i]).ShiftLeft(LimbOffsets[i]));
             }
             return v;
+        }
+
+        private static int[] ToLimbs(BigInteger v)
+        {
+            // The limbs, all in range, for a value in [0, 2^255); they are the fully reduced ones if it is below P
+            int[] x = F.Create();
+            for (int i = 0; i < F.Size; ++i)
+            {
+                x[i] = v.ShiftRight(LimbOffsets[i]).IntValue & ((1 << LimbBits[i]) - 1);
+            }
+            return x;
         }
     }
 }

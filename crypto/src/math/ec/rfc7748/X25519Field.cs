@@ -392,20 +392,20 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
             }
         }
 
-        /// <summary>Decode a field element from its encoding.</summary>
+        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="z">The field element.</param>
         [Obsolete("Use 'Decode255' instead")]
         public static void Decode(byte[] x, int[] z) => Decode255(x, 0, z, 0);
 
-        /// <summary>Decode a field element from its encoding.</summary>
+        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="xOff">The offset into <paramref name="x"/> at which the value starts.</param>
         /// <param name="z">The field element.</param>
         [Obsolete("Use 'Decode255' instead")]
         public static void Decode(byte[] x, int xOff, int[] z) => Decode255(x, xOff, z, 0);
 
-        /// <summary>Decode a field element from its encoding.</summary>
+        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="xOff">The offset into <paramref name="x"/> at which the value starts.</param>
         /// <param name="z">The field element.</param>
@@ -413,7 +413,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
         [Obsolete("Use 'Decode255' instead")]
         public static void Decode(byte[] x, int xOff, int[] z, int zOff) => Decode255(x, xOff, z, zOff);
 
-        /// <summary>Decode a field element from its encoding.</summary>
+        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="xOff">The offset into <paramref name="x"/> at which the value starts.</param>
         /// <param name="z">The field element.</param>
@@ -422,13 +422,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748
         public static void Decode(uint[] x, int xOff, int[] z) => Decode255(x, xOff, z, 0);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        /// <summary>Decode a field element from its encoding.</summary>
+        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="z">The field element.</param>
         [Obsolete("Use 'Decode255' instead")]
         public static void Decode(ReadOnlySpan<byte> x, Span<int> z) => Decode255(x, z);
 
-        /// <summary>Decode a field element from its encoding.</summary>
+        /// <summary>Decode a field element from its encoding, ignoring the top bit.</summary>
         /// <param name="x">The encoding.</param>
         /// <param name="z">The field element.</param>
         [CLSCompliant(false)]

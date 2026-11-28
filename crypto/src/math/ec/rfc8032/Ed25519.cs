@@ -395,6 +395,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             int x_0 = (p[PointBytes - 1] & 0x80) >> 7;
 
             F.Decode255(p, r.y);
+            F.Normalize(r.y); // Defensive for current usage, kept for clarity
 
             int[] u = F.Create();
             int[] v = F.Create();
