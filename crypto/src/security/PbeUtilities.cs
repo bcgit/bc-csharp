@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.BC;
@@ -10,24 +11,21 @@ using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.TeleTrust;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Operators.Utilities;
 using Org.BouncyCastle.Pkcs;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Collections;
 
 namespace Org.BouncyCastle.Security
 {
-    /// <summary>
-    ///
-    /// </summary>
     public static class PbeUtilities
     {
-        const string Pkcs5S1 = "Pkcs5S1";
-        const string Pkcs5S2 = "Pkcs5S2";
-        const string Pkcs12 = "Pkcs12";
-        const string OpenSsl = "OpenSsl";
+        private const string Pkcs5S1 = "Pkcs5S1";
+        private const string Pkcs5S2 = "Pkcs5S2";
+        private const string Pkcs12 = "Pkcs12";
+        private const string OpenSsl = "OpenSsl";
 
         private static readonly IDictionary<string, string> Algorithms =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -211,34 +209,30 @@ namespace Org.BouncyCastle.Security
             Oids["Pkcs5scheme2"] = PkcsObjectIdentifiers.IdPbeS2;
         }
 
-        static PbeParametersGenerator MakePbeGenerator(
-            string type,
-            IDigest digest,
-            byte[] key,
-            byte[] salt,
+        internal static PbeParametersGenerator MakePbeGenerator(string type, IDigest digest, byte[] key, byte[] salt,
             int iterationCount)
         {
             PbeParametersGenerator generator;
 
-            if (type.Equals(Pkcs5S1))
+            if (Pkcs5S1.Equals(type))
             {
                 generator = new Pkcs5S1ParametersGenerator(digest);
             }
-            else if (type.Equals(Pkcs5S2))
+            else if (Pkcs5S2.Equals(type))
             {
                 generator = new Pkcs5S2ParametersGenerator(digest);
             }
-            else if (type.Equals(Pkcs12))
+            else if (Pkcs12.Equals(type))
             {
                 generator = new Pkcs12ParametersGenerator(digest);
             }
-            else if (type.Equals(OpenSsl))
+            else if (OpenSsl.Equals(type))
             {
                 generator = new OpenSslPbeParametersGenerator();
             }
             else
             {
-                throw new ArgumentException("Unknown PBE type: " + type, "type");
+                throw new ArgumentException($"Unknown PBE type: {type}", nameof(type));
             }
 
             generator.Init(key, salt, iterationCount);
@@ -252,87 +246,49 @@ namespace Org.BouncyCastle.Security
         /// <returns>A DerObjectIdentifier, null if the Oid is not available.</returns>
         public static DerObjectIdentifier GetObjectIdentifier(string mechanism)
         {
-            if (!Algorithms.TryGetValue(mechanism, out var algorithm))
-                return null;
+            if (Algorithms.TryGetValue(mechanism, out var algorithm) &&
+                Oids.TryGetValue(algorithm, out var oid))
+            {
+                return oid;
+            }
 
-            return CollectionUtilities.GetValueOrNull(Oids, algorithm);
+            return null;
         }
 
-        //public static ICollection Algorithms
-        //{
-        //    get { return oids.Keys; }
-        //}
+        //public static ICollection<string> Algorithms => CollectionUtilities.ReadOnly(Oids.Keys);
 
         /// <summary>Return whether the algorithm is a PKCS#12 password-based encryption scheme.</summary>
         /// <param name="algorithm">The algorithm name or object identifier.</param>
-        public static bool IsPkcs12(string algorithm)
-        {
-            if (!Algorithms.TryGetValue(algorithm, out var mechanism))
-                return false;
-            if (!AlgorithmType.TryGetValue(mechanism, out var algorithmType))
-                return false;
-
-            return Pkcs12.Equals(algorithmType);
-        }
+        public static bool IsPkcs12(string algorithm) => HasAlgorithmType(algorithm, Pkcs12);
 
         /// <summary>Return whether the algorithm is a PKCS#5 scheme 1 password-based encryption scheme.</summary>
         /// <param name="algorithm">The algorithm name or object identifier.</param>
-        public static bool IsPkcs5Scheme1(string algorithm)
-        {
-            if (!Algorithms.TryGetValue(algorithm, out var mechanism))
-                return false;
-            if (!AlgorithmType.TryGetValue(mechanism, out var algorithmType))
-                return false;
-
-            return Pkcs5S1.Equals(algorithmType);
-        }
+        public static bool IsPkcs5Scheme1(string algorithm) => HasAlgorithmType(algorithm, Pkcs5S1);
 
         /// <summary>
         /// Return whether the algorithm is a PKCS#5 scheme 2 (PBES2) password-based encryption scheme.
         /// </summary>
         /// <param name="algorithm">The algorithm name or object identifier.</param>
-        public static bool IsPkcs5Scheme2(string algorithm)
-        {
-            if (!Algorithms.TryGetValue(algorithm, out var mechanism))
-                return false;
-            if (!AlgorithmType.TryGetValue(mechanism, out var algorithmType))
-                return false;
-
-            return Pkcs5S2.Equals(algorithmType);
-        }
+        public static bool IsPkcs5Scheme2(string algorithm) => HasAlgorithmType(algorithm, Pkcs5S2);
 
         /// <summary>Return whether the algorithm is an OpenSSL style password-based encryption scheme.</summary>
         /// <param name="algorithm">The algorithm name or object identifier.</param>
-        public static bool IsOpenSsl(string algorithm)
-        {
-            if (!Algorithms.TryGetValue(algorithm, out var mechanism))
-                return false;
-            if (!AlgorithmType.TryGetValue(mechanism, out var algorithmType))
-                return false;
-
-            return OpenSsl.Equals(algorithmType);
-        }
+        public static bool IsOpenSsl(string algorithm) => HasAlgorithmType(algorithm, OpenSsl);
 
         /// <summary>Return whether the algorithm is a recognised password-based encryption algorithm.</summary>
         /// <param name="algorithm">The algorithm name or object identifier.</param>
-        public static bool IsPbeAlgorithm(string algorithm)
-        {
-            if (!Algorithms.TryGetValue(algorithm, out var mechanism))
-                return false;
-
-            return AlgorithmType.ContainsKey(mechanism);
-        }
+        public static bool IsPbeAlgorithm(string algorithm) =>
+            Algorithms.TryGetValue(algorithm, out var mechanism) &&
+            AlgorithmType.ContainsKey(mechanism);
 
         /// <summary>Create the algorithm parameters structure for a password-based encryption algorithm.</summary>
         /// <param name="algorithmOid">The algorithm's object identifier.</param>
         /// <param name="salt">The salt.</param>
         /// <param name="iterationCount">The iteration count.</param>
-        public static Asn1Encodable GenerateAlgorithmParameters(
-            DerObjectIdentifier algorithmOid,
-            byte[]              salt,
-            int                 iterationCount)
+        public static Asn1Encodable GenerateAlgorithmParameters(DerObjectIdentifier algorithmOid, byte[] salt,
+            int iterationCount)
         {
-            return GenerateAlgorithmParameters(algorithmOid.Id, salt, iterationCount);
+            return GenerateAlgorithmParameters(algorithmOid.GetID(), salt, iterationCount);
         }
 
         /// <summary>Create the algorithm parameters structure for a password-based encryption algorithm.</summary>
@@ -341,18 +297,17 @@ namespace Org.BouncyCastle.Security
         /// <param name="iterationCount">The iteration count.</param>
         public static Asn1Encodable GenerateAlgorithmParameters(string algorithm, byte[] salt, int iterationCount)
         {
-            if (IsPkcs12(algorithm))
+            if (Algorithms.TryGetValue(algorithm, out var mechanism) &&
+                AlgorithmType.TryGetValue(mechanism, out var algorithmType))
             {
-                return new Pkcs12PbeParams(salt, Pkcs12Utilities.ValidateIterations(iterationCount));
+                if (Pkcs12.Equals(algorithmType))
+                    return new Pkcs12PbeParams(salt, Pkcs12Utilities.ValidateIterations(iterationCount));
+
+                if (Pkcs5S2.Equals(algorithm))
+                    return new Pbkdf2Params(salt, iterationCount);
             }
-            else if (IsPkcs5Scheme2(algorithm))
-            {
-                return new Pbkdf2Params(salt, iterationCount);
-            }
-            else
-            {
-                return new PbeParameter(salt, iterationCount);
-            }
+
+            return new PbeParameter(salt, iterationCount);
         }
 
         /// <summary>Create the PBES2 parameters structure for the given cipher and pseudo-random function.</summary>
@@ -362,33 +317,31 @@ namespace Org.BouncyCastle.Security
         /// <param name="iterationCount">The iteration count.</param>
         /// <param name="secureRandom">The source of randomness for the initialisation vector.</param>
         /// <exception cref="ArgumentException">The cipher is not supported.</exception>
-        public static Asn1Encodable GenerateAlgorithmParameters(
-            DerObjectIdentifier cipherAlgorithm,
-            DerObjectIdentifier hashAlgorithm,
-            byte[] salt,
-            int iterationCount,
-            SecureRandom secureRandom)
+        // TODO[api] Rename 'hashAlgorithm' to 'prfAlgorithm'
+        public static Asn1Encodable GenerateAlgorithmParameters(DerObjectIdentifier cipherAlgorithm,
+            DerObjectIdentifier hashAlgorithm, byte[] salt, int iterationCount, SecureRandom secureRandom)
         {
-            EncryptionScheme encScheme;
-            if (NistObjectIdentifiers.IdAes128Cbc.Equals(cipherAlgorithm)
-                || NistObjectIdentifiers.IdAes192Cbc.Equals(cipherAlgorithm)
-                || NistObjectIdentifiers.IdAes256Cbc.Equals(cipherAlgorithm)
-                || NistObjectIdentifiers.IdAes128Cfb.Equals(cipherAlgorithm)
-                || NistObjectIdentifiers.IdAes192Cfb.Equals(cipherAlgorithm)
-                || NistObjectIdentifiers.IdAes256Cfb.Equals(cipherAlgorithm))
+            EncryptionScheme encryptionScheme;
+            if (NistObjectIdentifiers.IdAes128Cbc.Equals(cipherAlgorithm) ||
+                NistObjectIdentifiers.IdAes192Cbc.Equals(cipherAlgorithm) ||
+                NistObjectIdentifiers.IdAes256Cbc.Equals(cipherAlgorithm) ||
+                NistObjectIdentifiers.IdAes128Cfb.Equals(cipherAlgorithm) ||
+                NistObjectIdentifiers.IdAes192Cfb.Equals(cipherAlgorithm) ||
+                NistObjectIdentifiers.IdAes256Cfb.Equals(cipherAlgorithm))
             {
-                byte[] iv = new byte[16];
-                secureRandom.NextBytes(iv);
-                encScheme = new EncryptionScheme(cipherAlgorithm, new DerOctetString(iv));
+                byte[] iv = SecureRandom.GetNextBytes(secureRandom, 16);
+                encryptionScheme = new EncryptionScheme(cipherAlgorithm, DerOctetString.WithContents(iv));
             }
             else
             {
                 throw new ArgumentException("unknown cipher: " + cipherAlgorithm);
             }
 
-            KeyDerivationFunc func = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2, new Pbkdf2Params(salt, iterationCount, new AlgorithmIdentifier(hashAlgorithm, DerNull.Instance)));
+            var prf = DefaultMacAlgorithmFinder.Instance.Find(hashAlgorithm);
+            var pbkdf2Params = new Pbkdf2Params(salt, iterationCount, prf);
+            var keyDerivationFunc = new KeyDerivationFunc(PkcsObjectIdentifiers.IdPbkdf2, pbkdf2Params);
 
-            return new PbeS2Parameters(func, encScheme);
+            return new PbeS2Parameters(keyDerivationFunc, encryptionScheme);
         }
 
         /// <summary>Derive the cipher parameters for a password-based encryption algorithm.</summary>
@@ -396,12 +349,10 @@ namespace Org.BouncyCastle.Security
         /// <param name="password">The password.</param>
         /// <param name="pbeParameters">The algorithm parameters, including salt and iteration count.</param>
         /// <exception cref="SecurityUtilityException">The algorithm is not recognised.</exception>
-        public static ICipherParameters GenerateCipherParameters(
-            DerObjectIdentifier algorithmOid,
-            char[]              password,
-            Asn1Encodable       pbeParameters)
+        public static ICipherParameters GenerateCipherParameters(DerObjectIdentifier algorithmOid, char[] password,
+            Asn1Encodable pbeParameters)
         {
-            return GenerateCipherParameters(algorithmOid.Id, password, false, pbeParameters);
+            return GenerateCipherParameters(algorithmOid.GetID(), password, false, pbeParameters);
         }
 
         /// <summary>Derive the cipher parameters for a password-based encryption algorithm.</summary>
@@ -412,25 +363,18 @@ namespace Org.BouncyCastle.Security
         /// </param>
         /// <param name="pbeParameters">The algorithm parameters, including salt and iteration count.</param>
         /// <exception cref="SecurityUtilityException">The algorithm is not recognised.</exception>
-        public static ICipherParameters GenerateCipherParameters(
-            DerObjectIdentifier algorithmOid,
-            char[]              password,
-            bool wrongPkcs12Zero,
-            Asn1Encodable       pbeParameters)
+        public static ICipherParameters GenerateCipherParameters(DerObjectIdentifier algorithmOid, char[] password,
+            bool wrongPkcs12Zero, Asn1Encodable pbeParameters)
         {
-            return GenerateCipherParameters(algorithmOid.Id, password, wrongPkcs12Zero, pbeParameters);
+            return GenerateCipherParameters(algorithmOid.GetID(), password, wrongPkcs12Zero, pbeParameters);
         }
 
         /// <summary>Derive the cipher parameters for a password-based encryption algorithm.</summary>
         /// <param name="algID">The algorithm identifier, including its parameters.</param>
         /// <param name="password">The password.</param>
         /// <exception cref="SecurityUtilityException">The algorithm is not recognised.</exception>
-        public static ICipherParameters GenerateCipherParameters(
-            AlgorithmIdentifier algID,
-            char[]              password)
-        {
-            return GenerateCipherParameters(algID.Algorithm.Id, password, false, algID.Parameters);
-        }
+        public static ICipherParameters GenerateCipherParameters(AlgorithmIdentifier algID, char[] password) =>
+            GenerateCipherParameters(algID.Algorithm.GetID(), password, false, algID.Parameters);
 
         /// <summary>Derive the cipher parameters for a password-based encryption algorithm.</summary>
         /// <param name="algID">The algorithm identifier, including its parameters.</param>
@@ -439,12 +383,10 @@ namespace Org.BouncyCastle.Security
         /// true to use the non-standard PKCS#12 zero-length password encoding some implementations produce.
         /// </param>
         /// <exception cref="SecurityUtilityException">The algorithm is not recognised.</exception>
-        public static ICipherParameters GenerateCipherParameters(
-            AlgorithmIdentifier algID,
-            char[]              password,
+        public static ICipherParameters GenerateCipherParameters(AlgorithmIdentifier algID, char[] password,
             bool wrongPkcs12Zero)
         {
-            return GenerateCipherParameters(algID.Algorithm.Id, password, wrongPkcs12Zero, algID.Parameters);
+            return GenerateCipherParameters(algID.Algorithm.GetID(), password, wrongPkcs12Zero, algID.Parameters);
         }
 
         /// <summary>Derive the cipher parameters for a password-based encryption algorithm.</summary>
@@ -452,10 +394,8 @@ namespace Org.BouncyCastle.Security
         /// <param name="password">The password.</param>
         /// <param name="pbeParameters">The algorithm parameters, including salt and iteration count.</param>
         /// <exception cref="SecurityUtilityException">The algorithm is not recognised.</exception>
-        public static ICipherParameters GenerateCipherParameters(
-            string          algorithm,
-            char[]          password,
-            Asn1Encodable   pbeParameters)
+        public static ICipherParameters GenerateCipherParameters(string algorithm, char[] password,
+            Asn1Encodable pbeParameters)
         {
             return GenerateCipherParameters(algorithm, password, false, pbeParameters);
         }
@@ -469,21 +409,14 @@ namespace Org.BouncyCastle.Security
         /// <param name="pbeParameters">The algorithm parameters, including salt and iteration count.</param>
         /// <exception cref="ArgumentNullException"><paramref name="algorithm"/> is null.</exception>
         /// <exception cref="SecurityUtilityException">The algorithm is not recognised.</exception>
-        public static ICipherParameters GenerateCipherParameters(
-            string          algorithm,
-            char[]          password,
-            bool wrongPkcs12Zero,
-            Asn1Encodable   pbeParameters)
+        public static ICipherParameters GenerateCipherParameters(string algorithm, char[] password,
+            bool wrongPkcs12Zero, Asn1Encodable pbeParameters)
         {
             if (algorithm == null)
-            {
                 throw new ArgumentNullException(nameof(algorithm));
-            }
-            string mechanism = CollectionUtilities.GetValueOrNull(Algorithms, algorithm);
-            if (mechanism == null)
-            {
-                throw new SecurityUtilityException("Algorithm " + algorithm + " not recognised.");
-            }
+
+            if (!Algorithms.TryGetValue(algorithm, out var mechanism))
+                throw new SecurityUtilityException($"Algorithm {algorithm} not recognised.");
 
             byte[] keyBytes = null;
             byte[] salt = null;
@@ -547,7 +480,7 @@ namespace Org.BouncyCastle.Security
                 PbeParametersGenerator gen = MakePbeGenerator(
                     AlgorithmType[mechanism], digest, keyBytes, salt, iterationCount);
 
-                parameters = gen.GenerateDerivedParameters(encOid.Id, keyLength);
+                parameters = gen.GenerateDerivedParameters(encOid.GetID(), keyLength);
 
                 if (iv != null)
                 {
@@ -564,8 +497,9 @@ namespace Org.BouncyCastle.Security
             }
             else if (Platform.StartsWith(mechanism, "PBEwithSHA-1"))
             {
-                PbeParametersGenerator generator = MakePbeGenerator(
-                    AlgorithmType[mechanism], new Sha1Digest(), keyBytes, salt, iterationCount);
+                IDigest sha1 = DigestUtilities.GetDigest(OiwObjectIdentifiers.IdSha1);
+                PbeParametersGenerator generator = MakePbeGenerator(AlgorithmType[mechanism], sha1, keyBytes, salt,
+                    iterationCount);
 
                 if (mechanism.Equals("PBEwithSHA-1and128bitAES-CBC-BC"))
                 {
@@ -614,8 +548,9 @@ namespace Org.BouncyCastle.Security
             }
             else if (Platform.StartsWith(mechanism, "PBEwithSHA-256"))
             {
-                PbeParametersGenerator generator = MakePbeGenerator(
-                    AlgorithmType[mechanism], new Sha256Digest(), keyBytes, salt, iterationCount);
+                IDigest sha256 = DigestUtilities.GetDigest(NistObjectIdentifiers.IdSha256);
+                PbeParametersGenerator generator = MakePbeGenerator(AlgorithmType[mechanism], sha256, keyBytes, salt,
+                    iterationCount);
 
                 if (mechanism.Equals("PBEwithSHA-256and128bitAES-CBC-BC"))
                 {
@@ -632,8 +567,9 @@ namespace Org.BouncyCastle.Security
             }
             else if (Platform.StartsWith(mechanism, "PBEwithMD5"))
             {
-                PbeParametersGenerator generator = MakePbeGenerator(
-                    AlgorithmType[mechanism], new MD5Digest(), keyBytes, salt, iterationCount);
+                IDigest md5 = DigestUtilities.GetDigest(PkcsObjectIdentifiers.MD5);
+                PbeParametersGenerator generator = MakePbeGenerator(AlgorithmType[mechanism], md5, keyBytes, salt,
+                    iterationCount);
 
                 if (mechanism.Equals("PBEwithMD5andDES-CBC"))
                 {
@@ -658,8 +594,9 @@ namespace Org.BouncyCastle.Security
             }
             else if (Platform.StartsWith(mechanism, "PBEwithMD2"))
             {
-                PbeParametersGenerator generator = MakePbeGenerator(
-                    AlgorithmType[mechanism], new MD2Digest(), keyBytes, salt, iterationCount);
+                IDigest md2 = DigestUtilities.GetDigest(PkcsObjectIdentifiers.MD2);
+                PbeParametersGenerator generator = MakePbeGenerator(AlgorithmType[mechanism], md2, keyBytes, salt,
+                    iterationCount);
                 if (mechanism.Equals("PBEwithMD2andDES-CBC"))
                 {
                     parameters = generator.GenerateDerivedParameters("DES", 64, 64);
@@ -674,38 +611,32 @@ namespace Org.BouncyCastle.Security
                 string digestName = mechanism.Substring("PBEwithHmac".Length);
                 IDigest digest = DigestUtilities.GetDigest(digestName);
 
-                PbeParametersGenerator generator = MakePbeGenerator(
-                    AlgorithmType[mechanism], digest, keyBytes, salt, iterationCount);
+                PbeParametersGenerator generator = MakePbeGenerator(AlgorithmType[mechanism], digest, keyBytes, salt,
+                    iterationCount);
 
                 int bitLen = digest.GetDigestSize() * 8;
                 parameters = generator.GenerateDerivedMacParameters(bitLen);
             }
 
-            Array.Clear(keyBytes, 0, keyBytes.Length);
+            Arrays.ZeroMemory(keyBytes);
 
             return FixDesParity(mechanism, parameters);
         }
 
         /// <summary>Create the cipher or MAC engine used by a password-based encryption algorithm.</summary>
         /// <param name="algorithmOid">The algorithm's object identifier.</param>
-        public static object CreateEngine(
-            DerObjectIdentifier algorithmOid)
-        {
-            return CreateEngine(algorithmOid.Id);
-        }
+        public static object CreateEngine(DerObjectIdentifier algorithmOid) => CreateEngine(algorithmOid.GetID());
 
         /// <summary>Create the cipher or MAC engine used by a password-based encryption algorithm.</summary>
         /// <param name="algID">The algorithm identifier, including its parameters.</param>
-        public static object CreateEngine(
-            AlgorithmIdentifier algID)
+        public static object CreateEngine(AlgorithmIdentifier algID)
         {
-            string algorithm = algID.Algorithm.Id;
+            string algorithm = algID.Algorithm.GetID();
 
             if (IsPkcs5Scheme2(algorithm))
             {
-                PbeS2Parameters s2p = PbeS2Parameters.GetInstance(algID.Parameters.ToAsn1Object());
-                AlgorithmIdentifier encScheme = s2p.EncryptionScheme;
-                return CipherUtilities.GetCipher(encScheme.Algorithm);
+                var pbeS2Parameters = PbeS2Parameters.GetInstance(algID.Parameters);
+                return CipherUtilities.GetCipher(pbeS2Parameters.EncryptionScheme.Algorithm);
             }
 
             return CreateEngine(algorithm);
@@ -715,7 +646,8 @@ namespace Org.BouncyCastle.Security
         /// <param name="algorithm">The algorithm name or object identifier.</param>
         public static object CreateEngine(string algorithm)
         {
-            string mechanism = CollectionUtilities.GetValueOrNull(Algorithms, algorithm);
+            if (!Algorithms.TryGetValue(algorithm, out var mechanism))
+                return null;
 
             if (Platform.StartsWith(mechanism, "PBEwithHmac"))
             {
@@ -724,35 +656,25 @@ namespace Org.BouncyCastle.Security
                 return MacUtilities.GetMac("HMAC/" + digestName);
             }
 
-            if (Platform.StartsWith(mechanism, "PBEwithMD2")
-                || Platform.StartsWith(mechanism, "PBEwithMD5")
-                || Platform.StartsWith(mechanism, "PBEwithSHA-1")
-                || Platform.StartsWith(mechanism, "PBEwithSHA-256"))
+            if (Platform.StartsWith(mechanism, "PBEwithMD2") ||
+                Platform.StartsWith(mechanism, "PBEwithMD5") ||
+                Platform.StartsWith(mechanism, "PBEwithSHA-1") ||
+                Platform.StartsWith(mechanism, "PBEwithSHA-256"))
             {
                 if (Platform.EndsWith(mechanism, "AES-CBC-BC") || Platform.EndsWith(mechanism, "AES-CBC-OPENSSL"))
-                {
                     return CipherUtilities.GetCipher("AES/CBC");
-                }
 
                 if (Platform.EndsWith(mechanism, "DES-CBC"))
-                {
                     return CipherUtilities.GetCipher("DES/CBC");
-                }
 
                 if (Platform.EndsWith(mechanism, "DESEDE-CBC"))
-                {
                     return CipherUtilities.GetCipher("DESEDE/CBC");
-                }
 
                 if (Platform.EndsWith(mechanism, "RC2-CBC"))
-                {
                     return CipherUtilities.GetCipher("RC2/CBC");
-                }
 
                 if (Platform.EndsWith(mechanism, "RC4"))
-                {
                     return CipherUtilities.GetCipher("RC4");
-                }
             }
 
             return null;
@@ -762,10 +684,8 @@ namespace Org.BouncyCastle.Security
         /// </summary>
         /// <param name="oid">The algorithm's object identifier.</param>
         /// <returns>The name, or null if the identifier is not recognised.</returns>
-        public static string GetEncodingName(DerObjectIdentifier oid)
-        {
-            return CollectionUtilities.GetValueOrNull(Algorithms, oid.Id);
-        }
+        public static string GetEncodingName(DerObjectIdentifier oid) =>
+            CollectionUtilities.GetValueOrNull(Algorithms, oid.GetID());
 
         internal static int CheckPbeIterationCount(DerInteger iterationCountObject)
         {
@@ -774,7 +694,7 @@ namespace Org.BouncyCastle.Security
 
             int maxIterations = Properties.GetInt32(Properties.PbeMaxIterationCount, 5_000_000);
             if (iterationCount > maxIterations)
-                throw new ArgumentException("PBE iteration count (" + iterationCount + ") greater than " + maxIterations);
+                throw new ArgumentException($"PBE iteration count ({iterationCount}) greater than {maxIterations}");
 
             return iterationCount;
         }
@@ -807,12 +727,14 @@ namespace Org.BouncyCastle.Security
             if (!keyLengthObject.TryGetIntValueExact(out int keyLength))
                 throw new ArgumentException("PBKDF2 key length out of range for " + encOid);
 
+            Debug.Assert(keyLength > 0);
+
             // Variable-length ciphers accept any key length in their legal range (RFC 8018 B.2.3 describes this for
             // RC2). Any other scheme is held to its default key size, which for most of them is the only one. That
             // holds even where the engine would take other sizes (AES-256-CBC with a 16-octet key, 2-key DES-EDE3):
             // the OID names the algorithm, and a key length must not silently change it.
             bool valid;
-            switch (GeneratorUtilities.GetCanonicalKeyGeneratorAlgorithm(encOid.Id))
+            switch (GeneratorUtilities.GetCanonicalKeyGeneratorAlgorithm(encOid.GetID()))
             {
             case "BLOWFISH":
                 valid = keyLength >= 4 && keyLength <= 56;
@@ -866,20 +788,34 @@ namespace Org.BouncyCastle.Security
         private static ICipherParameters FixDesParity(string mechanism, ICipherParameters parameters)
         {
             if (!Platform.EndsWith(mechanism, "DES-CBC") && !Platform.EndsWith(mechanism, "DESEDE-CBC"))
-            {
                 return parameters;
-            }
 
-            if (parameters is ParametersWithIV)
-            {
-                ParametersWithIV ivParams = (ParametersWithIV)parameters;
-                return new ParametersWithIV(FixDesParity(mechanism, ivParams.Parameters), ivParams.GetIV());
-            }
+            if (parameters is ParametersWithIV withIV)
+                return new ParametersWithIV(FixDesParity(withIV.Parameters), withIV.GetIV());
 
+            return FixDesParity(parameters);
+        }
+
+        private static ICipherParameters FixDesParity(ICipherParameters parameters)
+        {
             KeyParameter kParam = (KeyParameter)parameters;
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            return KeyParameter.Create(kParam.KeyLength, kParam, (bytes, existingKey) =>
+            {
+                existingKey.InternalKey.CopyTo(bytes);
+                DesParameters.SetOddParity(bytes);
+            });
+#else
             byte[] keyBytes = kParam.GetKey();
             DesParameters.SetOddParity(keyBytes);
             return new KeyParameter(keyBytes);
+#endif
         }
+
+        private static bool HasAlgorithmType(string algorithm, string expectedType) =>
+            Algorithms.TryGetValue(algorithm, out var mechanism) &&
+            AlgorithmType.TryGetValue(mechanism, out var algorithmType) &&
+            expectedType.Equals(algorithmType);
     }
 }

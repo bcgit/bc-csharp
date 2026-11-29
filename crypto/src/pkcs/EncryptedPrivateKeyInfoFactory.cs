@@ -10,6 +10,7 @@ namespace Org.BouncyCastle.Pkcs
 {
     /// <summary>Factory for the PKCS#8 EncryptedPrivateKeyInfo structure, protecting a private key with a password.
     /// </summary>
+    // TODO[api] Make static
     public sealed class EncryptedPrivateKeyInfoFactory
     {
         private EncryptedPrivateKeyInfoFactory()
@@ -24,15 +25,10 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="key">The private key to encrypt.</param>
         /// <returns>The EncryptedPrivateKeyInfo.</returns>
         /// <exception cref="Exception">The encryption algorithm is unknown.</exception>
-        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(
-            DerObjectIdentifier algorithm,
-            char[] passPhrase,
-            byte[] salt,
-            int iterationCount,
-            AsymmetricKeyParameter key)
+        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(DerObjectIdentifier algorithm,
+            char[] passPhrase, byte[] salt, int iterationCount, AsymmetricKeyParameter key)
         {
-            return CreateEncryptedPrivateKeyInfo(
-                algorithm.Id, passPhrase, salt, iterationCount,
+            return CreateEncryptedPrivateKeyInfo(algorithm.GetID(), passPhrase, salt, iterationCount,
                 PrivateKeyInfoFactory.CreatePrivateKeyInfo(key));
         }
 
@@ -44,15 +40,10 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="key">The private key to encrypt.</param>
         /// <returns>The EncryptedPrivateKeyInfo.</returns>
         /// <exception cref="Exception">The encryption algorithm is unknown.</exception>
-        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(
-            string algorithm,
-            char[] passPhrase,
-            byte[] salt,
-            int iterationCount,
-            AsymmetricKeyParameter key)
+        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(string algorithm, char[] passPhrase,
+            byte[] salt, int iterationCount, AsymmetricKeyParameter key)
         {
-            return CreateEncryptedPrivateKeyInfo(
-                algorithm, passPhrase, salt, iterationCount,
+            return CreateEncryptedPrivateKeyInfo(algorithm, passPhrase, salt, iterationCount,
                 PrivateKeyInfoFactory.CreatePrivateKeyInfo(key));
         }
 
@@ -64,20 +55,15 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="keyInfo">The private key info to encrypt.</param>
         /// <returns>The EncryptedPrivateKeyInfo.</returns>
         /// <exception cref="Exception">The encryption algorithm is unknown.</exception>
-        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(
-            string algorithm,
-            char[] passPhrase,
-            byte[] salt,
-            int iterationCount,
-            PrivateKeyInfo keyInfo)
+        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(string algorithm, char[] passPhrase,
+            byte[] salt, int iterationCount, PrivateKeyInfo keyInfo)
         {
             if (!(PbeUtilities.CreateEngine(algorithm) is IBufferedCipher cipher))
                 throw new Exception("Unknown encryption algorithm: " + algorithm);
 
-            Asn1Encodable pbeParameters = PbeUtilities.GenerateAlgorithmParameters(
-                algorithm, salt, iterationCount);
-            ICipherParameters cipherParameters = PbeUtilities.GenerateCipherParameters(
-                algorithm, passPhrase, pbeParameters);
+            Asn1Encodable pbeParameters = PbeUtilities.GenerateAlgorithmParameters(algorithm, salt, iterationCount);
+            ICipherParameters cipherParameters = PbeUtilities.GenerateCipherParameters(algorithm, passPhrase,
+                pbeParameters);
             cipher.Init(true, cipherParameters);
             byte[] encoding = cipher.DoFinal(keyInfo.GetEncoded());
 
@@ -97,18 +83,12 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="key">The private key to encrypt.</param>
         /// <returns>The EncryptedPrivateKeyInfo.</returns>
         /// <exception cref="Exception">The cipher algorithm is unknown.</exception>
-        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(
-            DerObjectIdentifier cipherAlgorithm,
-            DerObjectIdentifier prfAlgorithm,
-            char[] passPhrase,
-            byte[] salt,
-            int iterationCount,
-            SecureRandom random,
+        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(DerObjectIdentifier cipherAlgorithm,
+            DerObjectIdentifier prfAlgorithm, char[] passPhrase, byte[] salt, int iterationCount, SecureRandom random,
             AsymmetricKeyParameter key)
         {
-            return CreateEncryptedPrivateKeyInfo(
-                cipherAlgorithm, prfAlgorithm, passPhrase, salt, iterationCount, random,
-                PrivateKeyInfoFactory.CreatePrivateKeyInfo(key));
+            return CreateEncryptedPrivateKeyInfo(cipherAlgorithm, prfAlgorithm, passPhrase, salt, iterationCount,
+                random, PrivateKeyInfoFactory.CreatePrivateKeyInfo(key));
         }
 
         /// <summary>Encrypt a PrivateKeyInfo using PBES2 with the given cipher and pseudo-random function.</summary>
@@ -121,22 +101,17 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="keyInfo">The private key info to encrypt.</param>
         /// <returns>The EncryptedPrivateKeyInfo.</returns>
         /// <exception cref="Exception">The cipher algorithm is unknown.</exception>
-        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(
-            DerObjectIdentifier cipherAlgorithm,
-            DerObjectIdentifier prfAlgorithm,
-            char[] passPhrase,
-            byte[] salt,
-            int iterationCount,
-            SecureRandom random,
+        public static EncryptedPrivateKeyInfo CreateEncryptedPrivateKeyInfo(DerObjectIdentifier cipherAlgorithm,
+            DerObjectIdentifier prfAlgorithm, char[] passPhrase, byte[] salt, int iterationCount, SecureRandom random,
             PrivateKeyInfo keyInfo)
         {
             if (!(CipherUtilities.GetCipher(cipherAlgorithm) is IBufferedCipher cipher))
                 throw new Exception("Unknown encryption algorithm: " + cipherAlgorithm);
 
-            Asn1Encodable pbeParameters = PbeUtilities.GenerateAlgorithmParameters(
-                cipherAlgorithm, prfAlgorithm, salt, iterationCount, random);
-            ICipherParameters cipherParameters = PbeUtilities.GenerateCipherParameters(
-                PkcsObjectIdentifiers.IdPbeS2, passPhrase, pbeParameters);
+            Asn1Encodable pbeParameters = PbeUtilities.GenerateAlgorithmParameters(cipherAlgorithm, prfAlgorithm, salt,
+                iterationCount, random);
+            ICipherParameters cipherParameters = PbeUtilities.GenerateCipherParameters(PkcsObjectIdentifiers.IdPbeS2,
+                passPhrase, pbeParameters);
             cipher.Init(true, cipherParameters);
             byte[] encoding = cipher.DoFinal(keyInfo.GetEncoded());
 

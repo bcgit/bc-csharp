@@ -42,10 +42,10 @@ namespace Org.BouncyCastle.OpenSsl
         //public static readonly AlgorithmIdentifier PrfHmacSha256 = new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha256, DerNull.Instance);
         //public static readonly AlgorithmIdentifier PrfHmacSha384 = new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha384, DerNull.Instance);
         //public static readonly AlgorithmIdentifier PrfHmacSha512 = new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha512, DerNull.Instance);
-        //public static readonly AlgorithmIdentifier PrfHmacSha3_224 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_224, DerNull.Instance);
-        //public static readonly AlgorithmIdentifier PrfHmacSha3_256 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_256, DerNull.Instance);
-        //public static readonly AlgorithmIdentifier PrfHmacSha3_384 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_384, DerNull.Instance);
-        //public static readonly AlgorithmIdentifier PrfHmacSha3_512 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_512, DerNull.Instance);
+        //public static readonly AlgorithmIdentifier PrfHmacSha3_224 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_224);
+        //public static readonly AlgorithmIdentifier PrfHmacSha3_256 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_256);
+        //public static readonly AlgorithmIdentifier PrfHmacSha3_384 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_384);
+        //public static readonly AlgorithmIdentifier PrfHmacSha3_512 = new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_512);
         //public static readonly AlgorithmIdentifier PrfHmacGost3411 = new AlgorithmIdentifier(CryptoProObjectIdentifiers.GostR3411Hmac, DerNull.Instance);
 
         /// <summary>The PKCS#12 PBE algorithm with SHA-1 and 128 bit RC4.</summary>

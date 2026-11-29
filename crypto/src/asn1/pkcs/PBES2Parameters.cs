@@ -36,8 +36,8 @@ namespace Org.BouncyCastle.Asn1.Pkcs
         public static PbeS2Parameters GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new PbeS2Parameters(Asn1Sequence.GetTagged(taggedObject, declaredExplicit));
 
-        private readonly KeyDerivationFunc m_func;
-        private readonly EncryptionScheme m_scheme;
+        private readonly KeyDerivationFunc m_keyDerivationFunc;
+        private readonly EncryptionScheme m_encryptionScheme;
 
         private PbeS2Parameters(Asn1Sequence seq)
         {
@@ -45,10 +45,10 @@ namespace Org.BouncyCastle.Asn1.Pkcs
             if (count != 2)
                 throw new ArgumentException("Bad sequence size: " + count, nameof(seq));
 
-            AlgorithmIdentifier func = Asn1Utilities.Read(seq, ref pos, AlgorithmIdentifier.GetInstance);
-            m_func = new KeyDerivationFunc(func.Algorithm, func.Parameters);
+            AlgorithmIdentifier keyDerivationFunc = Asn1Utilities.Read(seq, ref pos, AlgorithmIdentifier.GetInstance);
+            m_keyDerivationFunc = new KeyDerivationFunc(keyDerivationFunc.Algorithm, keyDerivationFunc.Parameters);
 
-            m_scheme = Asn1Utilities.Read(seq, ref pos, EncryptionScheme.GetInstance);
+            m_encryptionScheme = Asn1Utilities.Read(seq, ref pos, EncryptionScheme.GetInstance);
 
             if (pos != count)
                 throw new ArgumentException("Unexpected elements in sequence", nameof(seq));
@@ -57,19 +57,20 @@ namespace Org.BouncyCastle.Asn1.Pkcs
         /// <summary>Create a new <see cref="PbeS2Parameters"/>.</summary>
         /// <param name="keyDevFunc">The key dev func.</param>
         /// <param name="encScheme">The enc scheme.</param>
+        // TODO[api] Rename parameters
         public PbeS2Parameters(KeyDerivationFunc keyDevFunc, EncryptionScheme encScheme)
         {
-            m_func = keyDevFunc ?? throw new ArgumentNullException(nameof(keyDevFunc));
-            m_scheme = encScheme ?? throw new ArgumentNullException(nameof(encScheme));
+            m_keyDerivationFunc = keyDevFunc ?? throw new ArgumentNullException(nameof(keyDevFunc));
+            m_encryptionScheme = encScheme ?? throw new ArgumentNullException(nameof(encScheme));
         }
 
         /// <summary>Gets the key derivation func.</summary>
-        public KeyDerivationFunc KeyDerivationFunc => m_func;
+        public KeyDerivationFunc KeyDerivationFunc => m_keyDerivationFunc;
 
         /// <summary>Gets the encryption scheme.</summary>
-        public EncryptionScheme EncryptionScheme => m_scheme;
+        public EncryptionScheme EncryptionScheme => m_encryptionScheme;
 
         /// <inheritdoc/>
-        public override Asn1Object ToAsn1Object() => new DerSequence(m_func, m_scheme);
+        public override Asn1Object ToAsn1Object() => new DerSequence(m_keyDerivationFunc, m_encryptionScheme);
     }
 }

@@ -3,10 +3,8 @@ using System.Collections.Generic;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Nist;
-using Org.BouncyCastle.Asn1.Oiw;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.X509;
-using Org.BouncyCastle.Utilities.Collections;
 
 namespace Org.BouncyCastle.Operators.Utilities
 {
@@ -16,29 +14,57 @@ namespace Org.BouncyCastle.Operators.Utilities
     {
         public static readonly DefaultMacAlgorithmFinder Instance = new DefaultMacAlgorithmFinder();
 
-        private static readonly Dictionary<string, AlgorithmIdentifier> MacNameToAlgIDs =
+        private static readonly Dictionary<string, AlgorithmIdentifier> MacAlgsByName =
             new Dictionary<string, AlgorithmIdentifier>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<DerObjectIdentifier, AlgorithmIdentifier> MacAlgsByOid =
+            new Dictionary<DerObjectIdentifier, AlgorithmIdentifier>();
 
         static DefaultMacAlgorithmFinder()
         {
-            MacNameToAlgIDs.Add("HMACSHA1", new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1));
-            MacNameToAlgIDs.Add("HMACSHA224", new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha224, DerNull.Instance));
-            MacNameToAlgIDs.Add("HMACSHA256", new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha256, DerNull.Instance));
-            MacNameToAlgIDs.Add("HMACSHA384", new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha384, DerNull.Instance));
-            MacNameToAlgIDs.Add("HMACSHA512", new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha512, DerNull.Instance));
-            MacNameToAlgIDs.Add("HMACSHA512-224", new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha512_224, DerNull.Instance));
-            MacNameToAlgIDs.Add("HMACSHA512-256", new AlgorithmIdentifier(PkcsObjectIdentifiers.IdHmacWithSha512_256, DerNull.Instance));
-            MacNameToAlgIDs.Add("HMACSHA3-224", new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_224));
-            MacNameToAlgIDs.Add("HMACSHA3-256", new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_256));
-            MacNameToAlgIDs.Add("HMACSHA3-384", new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_384));
-            MacNameToAlgIDs.Add("HMACSHA3-512", new AlgorithmIdentifier(NistObjectIdentifiers.IdHMacWithSha3_512));
+            AddMacAlgorithm("HMACSHA1", PkcsObjectIdentifiers.IdHmacWithSha1, true);
+            AddMacAlgorithm("HMACSHA224", PkcsObjectIdentifiers.IdHmacWithSha224, true);
+            AddMacAlgorithm("HMACSHA256", PkcsObjectIdentifiers.IdHmacWithSha256, true);
+            AddMacAlgorithm("HMACSHA384", PkcsObjectIdentifiers.IdHmacWithSha384, true);
+            AddMacAlgorithm("HMACSHA512", PkcsObjectIdentifiers.IdHmacWithSha512, true);
+            AddMacAlgorithm("HMACSHA512-224", PkcsObjectIdentifiers.IdHmacWithSha512_224, true);
+            AddMacAlgorithm("HMACSHA512-256", PkcsObjectIdentifiers.IdHmacWithSha512_256, true);
+            AddMacAlgorithm("HMACSHA3-224", NistObjectIdentifiers.IdHMacWithSha3_224, false);
+            AddMacAlgorithm("HMACSHA3-256", NistObjectIdentifiers.IdHMacWithSha3_256, false);
+            AddMacAlgorithm("HMACSHA3-384", NistObjectIdentifiers.IdHMacWithSha3_384, false);
+            AddMacAlgorithm("HMACSHA3-512", NistObjectIdentifiers.IdHMacWithSha3_512, false);
+        }
+
+        private static void AddMacAlgorithm(string name, DerObjectIdentifier oid, bool withNullParams)
+        {
+            var algID = new AlgorithmIdentifier(oid, withNullParams ? DerNull.Instance : null);
+            MacAlgsByName.Add(name, algID);
+            MacAlgsByOid.Add(oid, algID);
         }
 
         protected DefaultMacAlgorithmFinder()
         {
         }
 
-        public virtual AlgorithmIdentifier Find(string macName) =>
-            CollectionUtilities.GetValueOrNull(MacNameToAlgIDs, macName);
+        public virtual AlgorithmIdentifier Find(DerObjectIdentifier macOid)
+        {
+            if (macOid == null)
+                throw new ArgumentNullException(nameof(macOid));
+
+            if (MacAlgsByOid.TryGetValue(macOid, out var macAlgID))
+                return macAlgID;
+
+            return new AlgorithmIdentifier(macOid);
+        }
+
+        public virtual AlgorithmIdentifier Find(string macName)
+        {
+            if (macName == null)
+                throw new ArgumentNullException(nameof(macName));
+
+            if (MacAlgsByName.TryGetValue(macName, out var macAlgID))
+                return macAlgID;
+
+            return null;
+        }
     }
 }
