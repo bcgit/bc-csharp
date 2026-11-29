@@ -81,11 +81,7 @@ namespace Org.BouncyCastle.Crypto.Digests
         public int GetDigestSize() => TAG_INBYTES;
 
         /// <inheritdoc/>
-        public int GetByteLength()
-        {
-            // TODO
-            throw new NotImplementedException();
-        }
+        public int GetByteLength() => RATE_INBYTES;
 
         /// <inheritdoc/>
         public void Update(byte input)
