@@ -1,4 +1,4 @@
-# The Bouncy Castle Cryptographic C#® API
+# Contributors
 
 The following organisations and people have contributed to the C# Bouncy Castle Cryptography Package.
 
