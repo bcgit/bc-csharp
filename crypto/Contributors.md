@@ -55,7 +55,7 @@ The following people and organizations donated financially to help with the rele
 - Nicolas Dorier (https://github.com/NicolasDorier) - patch to fix culture-dependent lookups in MacUtilities.
 - Artem Storozhuk <storojs72@gmail.com> - initial implementation of DSTU7564 (digest) and DSTU7624 (cipher) and their associated modes.
 - bkalakrishnan (https://github.com/bkalakrishnan) - reported issue with SecureRandom.NextDouble and advised how to fix.
-- fabiogermann (https://github.com/fabiogermann) - Mixed definiton support for OAEPwithSHA256andMGF1withSHA1.
+- fabiogermann (https://github.com/fabiogermann) - Mixed definition support for OAEPwithSHA256andMGF1withSHA1.
 - Alexander Irrgang (https://github.com/alexander-irrgang) - ISignatureFactory usage improvements in X.509 Attribute Certificate generation.
 - Claire Novotny (https://github.com/clairernovotny) - developed and maintained a fork supporting Portable Class Library, worked closely with us to integrate the changes back into the main project.
 - doomkin (https://github.com/doomkin) - contribution to netocreapp2.0 project files, PrivateKeyFactory cast fixes, contributions on GOST R 3410-2012.
@@ -71,7 +71,7 @@ The following people and organizations donated financially to help with the rele
 - Filippo Biondi (https://github.com/fedelippo) - RsaPrivateCrtKeyParameters additions, improvements to CmsSignedDataGenerator, documentation updates.
 - AlexPaskhin (https://github.com/AkexPaskhin) - Netcore migration work - early 1.9.0 Netcore NuGet artifact.
 - Christoph Hannebauer (https://github.com/bb-froggy) - static refactoring of some Utilities classes, addition of Microsoft Kerberos KeyPurposeID, improved code comments, Pkcs12 improvements and tests, caught and fixed RsaKeyParameters.GetHashCode regression.
-- Kristian Rastrup (https://github.com/rastrup) - PkixCertPath otherCert list fix, encryotionAlg table fix in CmsSignedHelper, excludedCerts fix in PkixBuilderParameters, PssSigner constructor fix, type check fix in DHValidationParms, Arrays.ToString() start fix, improvements to ECPointTest.
+- Kristian Rastrup (https://github.com/rastrup) - PkixCertPath otherCert list fix, encryptionAlg table fix in CmsSignedHelper, excludedCerts fix in PkixBuilderParameters, PssSigner constructor fix, type check fix in DHValidationParms, Arrays.ToString() start fix, improvements to ECPointTest.
 - deniszykov (https://github.com/deniszykov) - TlsProtocol class improvements.
 - fm-DmitryShyryayev (https://github.com/fm-DmitryShyryayev) - initial DTLS cancellation work.
 - Liam Power (https://github.com/LiamPowerMatrikon) - initial pass at ChaCha20Poly1305.
@@ -84,7 +84,7 @@ The following people and organizations donated financially to help with the rele
 - Kangyuan Niu (https://github.com/niuk) - GCM reset in DTLS, initial work on ignoring corrupt records in DTLS.
 - glebka-kozlov (https://github.com/glebka-kozlov) - further algorithm handling for GOST 2012.
 - Jakub Jatczak (https://github.com/JakubJatczak) - file name casing with class name unification fixes.
-- Yari Melzani (https://github.com/iupsilon) - added OtherRevocationInfoFormat into CmsSigneData classes.
+- Yari Melzani (https://github.com/iupsilon) - added OtherRevocationInfoFormat into CmsSignedData classes.
 - ylabade (https://github.com/ylabade) - DerOctetString null reference fix.
 - Matthew Sitton (https://github.com/mdsitton) - Addition of missing ALPN Protocol names.
 - Jozef Gajdoš (https://github.com/harrison314) - Time constructor optimization, RevokedStatus fix, improved thread-safe singleton code (e.g. X509Certificate/X509Crl cached encoding), SubjectPublicKeyInfo support in OpenSsl.PemWriter, fixed PSS raw signing over spans.
@@ -106,5 +106,5 @@ The following people and organizations donated financially to help with the rele
 - heggi (https://github.com/heggi) - Fixed ECGOST3410 keys format.
 - Paulo Morgado (https://github.com/paulomorgado) - Improve performance of Arrays.Clone methods.
 - KonradSop (https://github.com/KonradSop) - Extensive XML documentation updates across the low-level crypto API (engines, digests, modes, signers and parameters), post-quantum algorithms (ML-KEM, ML-DSA, SLH-DSA, NTRU, HQC, Classic McEliece and others), math (BigInteger, EC, RFC 7748/8032), ASN.1, X.509 and security utilities, PKIX, PKCS and OpenSSL, CMS, CMP and CRMF, TSP, OCSP, OpenPGP and BCPG, TLS/DTLS, and util (I/O, encoders, zlib, bzip2); .NET X509Certificate2 interop.
-- danielbarsh (https://github.com/danielbarsh) - Fixed GOST 2012 SubjectPublicKeyInfo algorithm OID for legacy CryptoPro parameter sets .
+- danielbarsh (https://github.com/danielbarsh) - Fixed GOST 2012 SubjectPublicKeyInfo algorithm OID for legacy CryptoPro parameter sets.
 - Alexandre Laroche (https://github.com/AlexLaroche) - ChaCha7539Engine: allow block counter 0xFFFFFFFF and refuse every block after it.
