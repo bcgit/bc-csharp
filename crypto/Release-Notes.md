@@ -1,168 +1,10 @@
-## The Bouncy Castle C# Cryptographic API
+# Release Notes
 
-### Contents:
+Release notes for Bouncy Castle C# Cryptographic API releases.
 
-1. [The Bouncy Castle Cryptographic C#® API](#the-bouncy-castle-c-cryptographic-api)
-   1. [Contents:](#contents)
-   2. [License & Contributors:](#license--contributors)
-   3. [Features:](#features)
-   4. [How To Build.](#how-to-build)
-   5. [The Source:](#the-source)
-   6. [Documentation:](#documentation)
-   7. [For first time users.](#for-first-time-users)
-   8. [Notes:](#notes)
-      1. [Release 2.8.0](#release-280-tbd)
-      2. [Release 2.7.0](#release-270-thursday-july-30-2026)
-      3. [Release 2.6.2](#release-262-thursday-july-31-2025)
-      4. [Release 2.6.1](#release-261-thursday-may-22-2025)
-      5. [Release 2.6.0](#release-260-thursday-may-15-2025)
-      6. [Release 2.5.1](#release-251-friday-feb-7-2025)
-      7. [Release 2.5.0](#release-250-sunday-december-1-2024)
-      8. [Release 2.4.0](#release-240-monday-may-27-2024)
-      9. [Release 2.3.1](#release-231-tuesday-may-7-2024)
-      10. [Release 2.3.0](#release-230-monday-february-5-2024)
-      11. [Release 2.2.1](#release-221-friday-april-21-2023)
-      12. [Release 2.2.0](#release-220-monday-april-17-2023)
-      13. [Release 2.1.1](#release-211-saturday-february-18-2023)
-      14. [Release 2.1.0](#release-210-saturday-february-18-2023)
-      15. [Release 2.0.0](#release-200-tuesday-november-15-2022)
-      16. [Release 1.9.0](#release-190-sunday-october-17-2021)
-      17. [Release 1.8.10](#release-1810-tuesday-february-16-2021)
-      18. [Release 1.8.9](#release-189-tuesday-december-8-2020)
-      19. [Release 1.8.8](#release-188-monday-september-21-2020)
-      20. [Release 1.8.7](#release-187-thursday-july-30-2020)
-      21. [Release 1.8.6](#release-186-friday-february-21-2020)
-      22. [Release 1.8.5](#release-185-thursday-january-31-2019)
-      23. [Release 1.8.4](#release-184-saturday-october-27-2018)
-      24. [Release 1.8.3](#release-183-saturday-august-11-2018)
-      25. [Release 1.8.2](#release-182-monday-april-9-2018)
-      26. [Release 1.8.1](#release-181-monday-december-28-2015)
-      27. [Release 1.8.0](#release-180-sunday-november-22-2015)
-      28. [Release 1.7](#release-17-thursday-april-7-2011)
-      29. [Release 1.6.1](#release-161-monday-february-8-2010)
-      30. [Release 1.6](#release-16-thursday-february-4-2010)
-      31. [Release 1.5](#release-15-tuesday-august-18-2009)
-      32. [Release 1.4](#release-14-thursday-august-8-2008)
-      33. [Release 1.3](#release-13-saturday-december-8-2007)
-      34. [Release 1.2](#release-12-thursday-july-5-2007)
-      35. [Release 1.1](#release-11-friday-may-4-2007)
-      36. [Release 1.0](#release-10-thursday-january-18-2007)
-      37. [Tuesday Febuary 1, 2005](#tuesday-febuary-1-2005)
-      38. [Sunday December 12, 2004](#sunday-december-12-2004)
-   9. [Trademarks.](#trademarks)
+### Release 2.8.0, TBD
 
----
-
-### License & Contributors:
-
-See [License](License.html) & [Contributors](Contributors.html) files.
-
----
-
-### Patents:
-
-Some of the algorithms in the Bouncy Castle APIs are patented in some places. It is up to the user of the library to be aware of their own legal situation, however we have been asked to specifically mention the patents below, in the following terms, at the request of the patent holder.
-
-The BC distribution contains implementations of EC MQV as described in RFC 5753, "Use of ECC Algorithms in CMS". In line with the conditions in:
-
-[http://www.ietf.org/ietf-ftp/IPR/certicom-ipr-rfc-5753.pdf](http://www.ietf.org/ietf-ftp/IPR/certicom-ipr-rfc-5753.pdf)
-
-We state, where EC MQV has not otherwise been disabled or removed: "The use of this product or service is subject to the reasonable, non-discriminatory terms in the Intellectual Property Rights (IPR) Disclosures of Certicom Corp. at the IETF for Use of Elliptic Curve Cryptography (ECC) Algorithms in Cryptographic Message Syntax (CMS) implemented in the product or service."
-
----
-
-### Features:
-
-- Generation and parsing of PKCS-12 files.
-- X.509: Generators and parsers for V1 and V3 certificates, V2 CRLs and attribute certificates.
-- PBE algorithms supported by PbeUtilities: PBEwithMD2andDES-CBC, PBEwithMD2andRC2-CBC, PBEwithMD5andDES-CBC, PBEwithMD5andRC2-CBC, PBEwithSHA1andDES-CBC, PBEwithSHA1andRC2-CBC, PBEwithSHA-1and128bitRC4, PBEwithSHA-1and40bitRC4, PBEwithSHA-1and3-keyDESEDE-CBC, PBEwithSHA-1and2-keyDESEDE-CBC, PBEwithSHA-1and128bitRC2-CBC, PBEwithSHA-1and40bitRC2-CBC, PBEwithHmacSHA-1, PBEwithHmacSHA-224, PBEwithHmacSHA-256, PBEwithHmacRIPEMD128, PBEwithHmacRIPEMD160, and PBEwithHmacRIPEMD256.
-- Signature algorithms supported by SignerUtilities: MD2withRSA, MD4withRSA, MD5withRSA, RIPEMD128withRSA, RIPEMD160withECDSA, RIPEMD160withRSA, RIPEMD256withRSA, SHA-1withRSA, SHA-224withRSA, SHA-256withRSAandMGF1, SHA-384withRSAandMGF1, SHA-512withRSAandMGF1, SHA-1withDSA, and SHA-1withECDSA.
-- Symmetric key algorithms: AES, Blowfish, Camellia, CAST5, CAST6, ChaCha, DES, DESede, GOST28147, HC-128, HC-256, IDEA, ISAAC, Noekeon, RC2, RC4, RC5-32, RC5-64, RC6, Rijndael, Salsa20, SEED, Serpent, Skipjack, SM4, TEA/XTEA, Threefish, Tnepres, Twofish, VMPC and XSalsa20.
-- Symmetric key modes: CBC, CFB, CTS, GOFB, OFB, OpenPGPCFB, and SIC (or CTR).
-- Symmetric key paddings: ISO10126d2, ISO7816d4, PKCS-5/7, TBC, X.923, and Zero Byte.
-- Asymmetric key algorithms: ElGamal, DSA, ECDSA, NaccacheStern and RSA (with blinding).
-- Asymmetric key paddings/encodings: ISO9796d1, OAEP, and PKCS-1.
-- AEAD block cipher modes: CCM, EAX, GCM and OCB.
-- Digests: GOST3411, Keccak, MD2, MD4, MD5, RIPEMD128, RIPEMD160, RIPEMD256, RIPEMD320, SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, SHA3, SM3, Tiger, and Whirlpool.
-- XOFs: SHAKE.
-- Signer mechanisms: DSA, ECDSA, ECGOST3410, ECNR, Ed25519, Ed448, GOST3410, ISO9796d2, PSS, RSA, X9.31-1998.
-- Key Agreement: Diffie-Hellman, EC-DH, EC-MQV, J-PAKE, SRP-6a, X25519, X448.
-- Macs: CBCBlockCipher, CFBBlockCipher, CMAC, GMAC, GOST28147, HMac, ISO9797 Alg. 3, Poly1305, SipHash, SkeinMac, VMPCMAC.
-- PBE generators: PKCS-12, and PKCS-5 - schemes 1 and 2.
-- OpenPGP (RFC 4880)
-- Cryptographic Message Syntax (CMS, RFC 3852), including streaming API.
-- Online Certificate Status Protocol (OCSP, RFC 2560).
-- Time Stamp Protocol (TSP, RFC 3161).
-- TLS/DTLS client/server up to version 1.2, with support for the most common ciphersuites and extensions, and many less common ones. Non-blocking API available.
-- Elliptic Curve Cryptography: support for generic F2m and Fp curves, high-performance custom implementations for many standardized curves.
-- Reading/writing of PEM files, including RSA and DSA keys, with a variety of encryptions.
-- PKIX certificate path validation
-
-**Porting notes from the old ASN.1 library** For the most part code using the old subset of ASN.1 classes should be easy to transfer, providing the following changes are made:
-
-- DERObject becomes Asn1Object
-- DEREncodable becomes Asn1Encodable
-- GetDERObject() becomes ToAsn1Object()
-- BERConstructedOctetString becomes BerOctetString
-- If you were using the older mutable DERConstructedSequence/Set and BERConstructedSequence, use an Asn1EncodableVector in conjunction with DerSequence/Set and BerSequence
-- BERInputStream and DERInputStream are replaced with Asn1InputStream
-- AsymmetricKeyParameter is now in the Org.Bouncycastle.Crypto namespace
-
----
-
-### How To Build.
-
-(NOTE: This build system is essentially obsolete and will be withdrawn after the 1.8 series. We have introduced MSBuild project files which will probably be a preferred option if you want to build yourself.)
-
-The BC C# API uses NAnt ([http://nant.sourceforge.net](http://nant.sourceforge.net/)) to provide a platform independent build environment (suggested version NAnt 0.90). There is also a solution file for Visual Studio, and for MonoDevelop. The API works with .NET Framework 1.1 and above. It has been successfully built and tested with Mono versions from 1.1.13 onwards. The source code can be built for .NET Compact Framework 1.0 by setting the compilation flag NETCF_1_0, or .NET Compact Framework 2.0 by setting NETCF_2_0, or Silverlight 2 by setting SILVERLIGHT.
-
-Using a command prompt (DOS window), cd into the 'crypto' folder of this distribution.
-
-**Use,**
-
-- '**nant**' without arguments to compile debug code, the tests and run the tests.
-- '**nant compile-release**' to compile release code.
-- '**nant compile-debug**' to compile debug code.
-- '**nant test**' to run the included unit tests (using NUnit; you may need to edit the build file to set the location where NUnit is installed).
-
-**Output:**
-
-- The compiled API can be found in the 'api/bin/release' & 'api/bin/debug' directories.
-- The compiled tests can be found in the 'test/bin' directory (by default a debug build is used for testing).
-
----
-
-### **The Source:**
-
-The main source code can be found in the 'src' directory.
-
----
-
-### Documentation:
-
-There is limited documentation available at the moment. Some of the source contains XML comments, but this is a work in progress. We welcome contributions of documentation, which often requires only formatting changes from the corresponding javadoc in the Java API.
-
----
-
-### For first time users.
-
-**Java® heritage,**
-
-The Bouncy Castle C# API is a port of the Bouncy Castle Java APIs. Approximately %80 of the functionality in the Java build has now been ported. For the most part, the naming conventions of the .NET platform have been adopted. The C# API is constantly kept uptodate with bug fixes and new test cases from the Java build (and vice versa sometimes), thus benefitting from the large user base and real-world use the Java version has seen.
-
-**Please consider.**
-
-The Bouncy Castle C# API is a library of transformations that when combined properly will enable developers to create standard conforming cryptographic systems. In order to use this API you must have some knowledge of how to build cryptographic systems, namely what transformations to use and the when, where and why of their use. Developing good cryptographic systems takes practice and understanding.
-
-There are many resources available online and in book shops; please use those to your advantage.
-
----
-
-### Notes:
-
-#### Release 2.8.0, TBD
-
-##### Defects Fixed
+#### Defects Fixed
 
 - OpenPgp: Reject a second ASCII-armor checksum line to avoid possible unbounded recursion.
 - Fix IPv6 prefix length parsing in GeneralName iPAddress. Affects prefix lengths that are not a multiple of 16.
@@ -175,18 +17,18 @@ There are many resources available online and in book shops; please use those to
 - HQC: Remove secret-dependent branches from decapsulation. Reed-Muller decoding (FindPeaks) used conditional expressions, and the FFT error-position step used Math.Abs, on values derived from the secret error vector; both now use masks.
 - OpenSsl: MiscPemGenerator (and so PemWriter.WriteObject) now throws ArgumentNullException when an encryption algorithm is given with a null password. Previously the .NET Framework and netstandard2.0 builds threw, while the net6.0 build silently encrypted with an empty password; code relying on that must now pass a password explicitly.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Empty issuer checks added in 2.7.0 can now be optionally disabled on the certificate parsing path, via Properties.X509AllowEmptyIssuerCert.
 - HQC: Update to the HQC specification of 2026-10-12 and its reference implementation. The Reed-Solomon field polynomial, the RM(1,7) bit order, the XOF seeding, the secret-key sampler and the weights of all three parameter sets have changed, so keys, ciphertexts and shared secrets are incompatible with earlier releases (public key and ciphertext sizes are unchanged). Private keys are now the 32-byte seedKEM for every parameter set: HqcPrivateKeyParameters rejects other lengths, derives (and caches) the expanded key on first use, and adds GetPublicKeyParameters().
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.7.0, Thursday July 30, 2026
+### Release 2.7.0, Thursday July 30, 2026
 
-##### Defects Fixed
+#### Defects Fixed
 
 - ASN.1: Fixed tagging of LinkedCertificate.certIssuer field (CHOICE type).
 - ASN.1: Grow definite-length contents incrementally; avoid allocating the full declared length up front, so a short crafted header over a raw stream cannot drive a heap-sized allocation before any data is read.
@@ -260,7 +102,7 @@ There are many resources available online and in book shops; please use those to
 - Bound the PKMAC/CMP password-based-MAC iteration count, to avoid CPU-exhaustion DoS.
 - Rfc3394WrapEngine and Rfc5649WrapEngine Init methods now throw on unrecognized parameters.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - ASN.1: Add Org.BouncyCastle.Asn1.MaxLimit property (Properties.Asn1MaxLimit) to use when specific Stream limit cannot be determined.
 - ASN.1: Add Org.BouncyCastle.Asn1.MaxDepth property (Properties.Asn1MaxDepth) to limit recursion depth of constructed tags (default 64).
@@ -306,28 +148,28 @@ There are many resources available online and in book shops; please use those to
 - Add Lib25519 utility class (in Org.BouncyCastle.Crypto.Utilities), for interop with [lib25519](https://lib25519.cr.yp.to).
 - Add Properties utility (Org.BouncyCastle.Utilities) to allow thread-local settings influencing library behaviour (will also read through to environment variables).
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.6.2, Thursday July 31, 2025
+### Release 2.6.2, Thursday July 31, 2025
 
-##### Defects Fixed
+#### Defects Fixed
 
 - ASN.1: Fixed tagging of LinkedCertificate.certIssuer field (CHOICE type).
 - JKS: Handle `keytool` ASN.1 format change for key entries as of `v20`.
 - OpenPGP: Fix the issue that bodyLen may exceed int.MaxValue.
 - Restore old raw RSA behaviour (RSA, NONEwithRSA, etc.) in SignerUtilities (regression in 2.6.0).
 
-#### Release 2.6.1, Thursday May 22, 2025
+### Release 2.6.1, Thursday May 22, 2025
 
-##### Defects Fixed
+#### Defects Fixed
 
 - CMS: Fix generation of certs-only signed-data (regression in 2.6.0).
 
-#### Release 2.6.0, Thursday May 15, 2025
+### Release 2.6.0, Thursday May 15, 2025
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Ascon XOFs: Fix failure when output 'split' on 8-byte boundary.
 - AsconCXof128: Fix initialization from context.
@@ -335,7 +177,7 @@ There are many resources available online and in book shops; please use those to
 - HQC: Fixed a bug in the ReedSolomon implementation.
 - X.509: Fix exception when comparing two empty X509Name instances.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Blake2: X86 intrinsics implementation.
 - CMS: Preserve digest alg. IDs when modifying existing signed-data.
@@ -350,30 +192,30 @@ There are many resources available online and in book shops; please use those to
 - PQC: Updated private key format(s) for ML-DSA, ML-KEM.
 - X.509: Support SubjectAlternativeNames filter in X509CertStoreSelector.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.5.1, Friday Feb 7, 2025
+### Release 2.5.1, Friday Feb 7, 2025
 
-##### Defects Fixed
+#### Defects Fixed
 
 - OpenPGP: Fixed RemoveCert loops in PgpPublicKey so that removals don't affect remaining iteration.
 - Fix infinite recursion in SubjectAltPublicKeyInfo.Algorithm.
 - ML-DSA: fix PrivateKeyInfoFactory NPE when no seed present.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.5.0, Sunday December 1, 2024
+### Release 2.5.0, Sunday December 1, 2024
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Fixed tag for unprotectedAttrs field of Asn1.Cms.EncryptedData (regression in 2.4.0).
 - X509Name: Fixed whitespace escaping on output, and NameAtBirth lookup.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Added support for modified UTF-8 in JKS.
 - (D)TLS: Removed redundant verification of self-generated RSA signatures.
@@ -383,47 +225,47 @@ There are many resources available online and in book shops; please use those to
 - TLS: Added draft ML-KEM support (draft-connolly-tls-mlkem-key-agreement-03).
 - Ascon: Implemented latest algorithms: AsconHash256, AsconXof128, AsconCXof128, AsconAead128; deprecated prototypes: AsconDigest, AsconXof, AsconEngine.
 
-##### Additional Notes
+#### Additional Notes
 
 - To avoid potential intellectual property issues, Kyber (precursor of ML-KEM) was completely removed. Since that already created a backward compatibility break, we took the opportunity to also remove SIKE.
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.4.0, Monday May 27, 2024
+### Release 2.4.0, Monday May 27, 2024
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Fixed the input length check for the CCM cipher mode.
 - CMS: Fix recipient selection based on certificate SubjectKeyIdentifier.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Embed Picnic and Sike data in source to make it trim-friendly.
 - Auto-adjust DateTime precision for GeneralizedTime in X.509 (and OCSP).
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.3.1, Tuesday May 7, 2024
+### Release 2.3.1, Tuesday May 7, 2024
 
-##### Defects Fixed
+#### Defects Fixed
 
 - TLS: Fixed timing side-channel for RSA key exchange (CVE-2024-30171 - "The Marvin Attack").
 - PSS: Fixed regression in 2.3.0 when updating signer from a span.
 - EdDSA: Fixed verification infinite loop (regression in 2.1.0) - see [corresponding bc-java issue](https://github.com/bcgit/bc-java/issues/1599) (CVE-2024-30172).
 - EC: Restricted m value in F2m curves (CVE-2024-29857).
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - ASN.1: Limited OID contents to 4096 bytes.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.3.0, Monday February 5, 2024
+### Release 2.3.0, Monday February 5, 2024
 
-##### Defects Fixed
+#### Defects Fixed
 
 - AsconEngine: Fixed a buffering bug when decrypting across multiple ProcessBytes calls (ascon128a unaffected).
 - DTLS: Fixed an exception during server handshake when 1.2 is negotiated and the ClientHello contained no extensions.
@@ -432,37 +274,37 @@ There are many resources available online and in book shops; please use those to
 - DTLS: Fixed retransmission in response to re-receipt of an aggregated ChangeCipherSpec.
 - SM2Signer: Fixed to support reuse (i.e. auto-reset after GenerateSignature or VerifySignature).
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - DTLS: Significantly improved performance of DtlsVerifier.
 - Added Rfc5649WrapEngine.
 - ASN.1: Added support for "DL" encoding (Asn1Encodable.DL), which is like BER except that encodings always use the definite-length form.
 - Added support for PBE SHA-384 and SHA-512 HMAC algorithms, e.g. in Pkcs12Store.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.2.1, Friday April 21, 2023
+### Release 2.2.1, Friday April 21, 2023
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Due to a defect in the build process, the 2.2.0 release assembly was not optimized. This has been rectified.
 - Fixed a regression in GcmBlockCipher that reduced the output limit to ~2^31 blocks instead of ~2^32 (net60 unaffected).
 - Fixed incomplete DTLS 1.2 Connection ID support for the case of a block cipher being negotiated with the encrypt_then_mac extension (net60 unaffected).
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.2.0, Monday April 17, 2023
+### Release 2.2.0, Monday April 17, 2023
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Fixed non-8-aligned IPv4 netmask parsing.
 - Fixed the ParallelHash copy constructor.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Fixed rethrow syntax across the project, which should give more informative stack traces where relevant.
 - Added support for generating/validating alternative signatures for certificates and CRLs.
@@ -471,17 +313,17 @@ There are many resources available online and in book shops; please use those to
 - Added utilities to support generation and parsing of OpenSSH public and private key formats.
 - The assemblies within the NuGet package are now also codesigned.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.1.1, Saturday February 18, 2023
+### Release 2.1.1, Saturday February 18, 2023
 
 This is a hotfix release to fix the missing symbols for the 2.1.0 release. We have now added an snupkg with symbols, enabled SourceLink, and made the build deterministic. There was no change to functionality.
 
-#### Release 2.1.0, Saturday February 18, 2023
+### Release 2.1.0, Saturday February 18, 2023
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Fixed a rounding issue with FF1 Format Preserving Encryption algorithm for certain radices.
 - Fixed RFC3394WrapEngine handling of 64 bit keys.
@@ -489,7 +331,7 @@ This is a hotfix release to fix the missing symbols for the 2.1.0 release. We ha
 - PkixCertPathValidator: correctly remove ExtendedKeyUsage from critical extensions (https://github.com/bcgit/bc-csharp/issues/395).
 - PkixNameConstraintValidator: fixed special handling of 'serialNumber' in RDNs.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The BIKE implementation has been updated according to the NIST PQC Round 4 modifications.
 - The HQC implementation has been updated according to the NIST PQC Round 4 modifications.
@@ -502,31 +344,31 @@ This is a hotfix release to fix the missing symbols for the 2.1.0 release. We ha
 - Debug symbols have been extracted to a separate snupkg package.
 - Major performance improvements for GCM bulk processing when Pclmulqdq, Ssse3 intrinsics available.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 2.0.0, Tuesday November 15, 2022
+### Release 2.0.0, Tuesday November 15, 2022
 
 With this release we have finally moved to building for modern .NET versions (directly targeted frameworks: net461, netstandard2.0, net6.0), and distributing using NuGet (package name BouncyCastle.Cryptography). We have also adopted [Semantic Versioning 2.0.0](https://semver.org/) for package versioning.
 
 There are backward compatibility breaks with this release, but they are minor and the overall process of migrating from either Release 1.9.0 (or [Portable.BouncyCastle](https://www.nuget.org/packages/Portable.BouncyCastle)) should be smooth for most users. The legacy TLS implementation (Org.BouncyCastle.Crypto.Tls) has been removed and users should migrate to the new implementation (Org.BouncyCastle.Tls).
 
-##### Dedication
+#### Dedication
 
 This release is dedicated to [Claire Novotny](https://github.com/clairernovotny), who has been keeping the project alive for the past several years in the form of the [Portable.BouncyCastle](https://www.nuget.org/packages/Portable.BouncyCastle) NuGet package.
 
-##### IMPORTANT
+#### IMPORTANT
 
 - This release uses a new strong name from earlier versions (and other NuGet packages derived from them).
 - This release is now signed by "Legion of the Bouncy Castle Inc.".
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Fixed TLS 1.3 Export Keying Material (https://github.com/bcgit/bc-java/issues/1133).
 - BasicOcspResponseGenerator now allows nullable 'nextUpdate' (https://github.com/bcgit/bc-csharp/issues/371).
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - When using the net6.0 version, several algorithms have been accelerated using intrinsics, most notably AES, Chacha, Haraka, and GCM. So far this is limited to X86; Arm code will follow in future versions. The current usages are opportunistic i.e. constrained by the existing public API in what they can achieve. Use Org.BouncyCastle.Crypto.AesUtilities.CreateEngine() (instead of new AesEngine) to get an accelerated AES engine if available.
 - Added implementations of the following NIST Post-Quantum Cryptography Standardization algorithms: CRYSTALS-Dilithium, CRYSTALS-Kyber, Falcon, SPHINCS+, Classic McEliece, FrodoKEM, NTRU, NTRU Prime, Picnic, Saber, BIKE, and SIKE. These should all be considered EXPERIMENTAL and subject to change or removal. SIKE in particular is already slated for removal and should be used for research purposes only.
@@ -542,13 +384,13 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Added support for the Blake2xs and Blake3 digests.
 - OpenPGP: added support for XDH, EdDSA (https://github.com/bcgit/bc-csharp/issues/345).
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.9.0, Sunday October 17, 2021
+### Release 1.9.0, Sunday October 17, 2021
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Key sizes are now checked strictly in TwofishEngine.
 - Fixed bzip2 compression of empty contents.
@@ -556,114 +398,114 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Skip marker packets when reading various PGP data.
 - Ignore PGP signatures with invalid version.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - A new TLS API (Org.BouncyCastle.Tls) now replaces the old one (Org.BouncyCastle.Crypto.Tls), which should be considered obsolete. The new API includes support for TLS 1.3.
 - Added support for Format Preserving Encryption.
 - Added support for ParallelHash and TupleHash.
 - Added support for the ARIA cipher.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.10, Tuesday February 16, 2021
+### Release 1.8.10, Tuesday February 16, 2021
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Fixed CMS signature verification for RSASSA-PSS when signed attributes are not present.
 - The output size for SHAKE128 (SHAKE256) when used as a fixed-length digest is now 256 (512) bits (also applies to cSHAKE).
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.9, Tuesday December 8, 2020
+### Release 1.8.9, Tuesday December 8, 2020
 
-##### Defects Fixed
+#### Defects Fixed
 
 - The TimeStampToken generator is now using PkcsObjectIdentifiers.IdAASigningCertificateV2 for the generating SigningCertificateV2.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Added cSHAKE digest and KMAC.
 - Added support for PKCS#5 Scheme 2 to Pkcs12Store.
 - Improved performance for GCM.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.8, Monday September 21, 2020
+### Release 1.8.8, Monday September 21, 2020
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Updated TimeStampTokenGenerator from bc-java.
 - Improved performance for constant-time modular inversion ("safegcd").
 - Improved performance for binary EC fields.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.7, Thursday July 30, 2020
+### Release 1.8.7, Thursday July 30, 2020
 
-##### Defects Fixed
+#### Defects Fixed
 
 - ChaCha20Poly1305 could fail for large (>~2GB) files. This has been fixed.
 - EdDSA verifiers now reset correctly after rejecting overly long signatures.
 - DTLS: Fixed infinite loop on IO exceptions.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - DTLS: Retransmission timers now properly apply to flights monolithically.
 - DTLS: Added support for an overall handshake timeout.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.6, Friday February 21, 2020
+### Release 1.8.6, Friday February 21, 2020
 
-##### Defects Fixed
+#### Defects Fixed
 
 - EdDSA verifiers now reject overly long signatures.
 - Fixed field reduction for custom secp128r1 curve.
 - ASN.1: Enforce no leading zeroes in OID branches (longer than 1 character).
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - TLS: BasicTlsPskIdentity now reusable (returns cloned array from GetPsk).
 - Improved performance for multiple ECDSA verifications using same public key.
 - Support has been added for ChaCha20-Poly1305 AEAD mode from RFC 7539.
 - PKCS12: Improved support for certificate-only key stores without password.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.5, Thursday January 31, 2019
+### Release 1.8.5, Thursday January 31, 2019
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support added for encoding and decoding of GOST3410-2012 keys
 - Basic support added for CMP (RFC 4210) and CRMF (RFC 4211), including the PKI archive control.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.4, Saturday October 27, 2018
+### Release 1.8.4, Saturday October 27, 2018
 
-##### IMPORTANT
+#### IMPORTANT
 
 - This is the final feature release with support for legacy .NET platforms. From 1.9.0 we will be targeting more modern .NET frameworks (see https://github.com/bcgit/bc-csharp/pull/68) and updating our build and packaging systems. The 1.8.x series will continue to receive bug fixes, but limited new functionality.
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Rfc3211WrapEngine would not properly handle messages longer than 127 bytes. This has been fixed.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Restrictions on the output sizes of the Blake2b/s digests have been removed.
 - RFC 7748: Higher-level support for X25519 and X448 has been added.
@@ -671,42 +513,42 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Implementation of the SM4 block cipher has been added.
 - Added support for Plain ECDSA (a.k.a CVC-ECDSA).
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.3, Saturday August 11, 2018
+### Release 1.8.3, Saturday August 11, 2018
 
-##### IMPORTANT
+#### IMPORTANT
 
 - In this release, the TLS library has moved to a whitelisting approach for client-side validation of server-presented Diffie-Hellman (DH) parameters. In the default configuration, if a ciphersuite using ephemeral DH is selected by the server, the client will abort the handshake if the proposed DH group is not one of those specified in RFC 3526 or RFC 7919, or if the DH prime is < 2048 bits. The client therefore no longer offers DH ciphersuites by default. See also the paper ["Prime and Prejudice: Primality Testing Under Adversarial Conditions"](https://eprint.iacr.org/2018/749).
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Further work has been done on improving SHA-3 performance.
 - EC key generation and signing now use cache-timing resistant table lookups.
 - RFC 7748: Added low-level implementations of X25519 and X448.
 - RFC 8032: Added low-level implementations of Ed25519 and Ed448.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.2, Monday April 9, 2018
+### Release 1.8.2, Monday April 9, 2018
 
-##### Security Advisory
+#### Security Advisory
 
 - Carry propagation bugs in the implementation of squaring for several raw math classes have been fixed (`Org.BouncyCastle.Math.Raw.Nat???`). These classes are used by our custom elliptic curve implementations (`Org.BouncyCastle.Math.Ec.Custom.**`), so there was the possibility of rare (in general usage) spurious calculations for elliptic curve scalar multiplications. Such errors would have been detected with high probability by the output validation for our scalar multipliers. We consider these bugs to be exploitable for static ECDH with long-term keys, per ["Practical realisation and elimination of an ECC-related software bug attack", Brumley et.al.](https://eprint.iacr.org/2011/633)
 
-##### IMPORTANT
+#### IMPORTANT
 
 - This release brings our Poly1305 implementation into line wih RFC 7539, which breaks backward compatibility. The essential difference from 1.8.1 is that the two halves of the 32-byte Poly1305 key have swapped places. If you have persisted Poly1305 keys, or are interoperating with other Poly1305 implementations, you may need to account for this change when migrating to 1.8.2.
 
-##### Defects Fixed
+#### Defects Fixed
 
 - DTLS now supports records containing multiple handshake messages.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - TLS: support for ClientHello Padding Extension (RFC 7685).
 - TLS: support for ECDH_anon key exchange.
@@ -716,33 +558,33 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - DSTU-7564 message digest implementation added.
 - SM2 signatures, key exchange, and public key encryption implementations added.
 
-##### Additional Notes
+#### Additional Notes
 
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.1, Monday December 28, 2015
+### Release 1.8.1, Monday December 28, 2015
 
-##### Security Advisory
+#### Security Advisory
 
 - (D)TLS 1.2: Motivated by [CVE-2015-7575](https://www.google.com/search?q=CVE-2015-7575), we have added validation that the signature algorithm received in DigitallySigned structures is actually one of those offered (in signature_algorithms extension or CertificateRequest). With our default TLS configuration, we do not believe there is an exploitable vulnerability in any earlier releases. Users that are customizing the signature_algorithms extension, or running a server supporting client authentication, are advised to double-check that they are not offering any signature algorithms involving MD5.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Added support for ASN.1 GraphicString and VideotexString types.
 - Problems with DTLS record-layer version handling were resolved via [BJA-584](http://www.bouncycastle.org/jira/browse/BJA-584), making version negotiation work properly.
 
-##### Additional Notes
+#### Additional Notes
 
 - See list of resolved issues at [Bouncy Castle JIRA C# 1.8.1](http://www.bouncycastle.org/jira/secure/ReleaseNote.jspa?projectId=10001&version=10510).
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.8.0, Sunday November 22, 2015
+### Release 1.8.0, Sunday November 22, 2015
 
-##### IMPORTANT
+#### IMPORTANT
 
 - The Serpent cipher as of 1.8.0 is incompatible with the behaviour of Serpent in earlier releases; it has been modified to conform to the standard byte-order interpretation for blocks (and keys). The previous behaviour is available from 1.8.0 as the "Tnepres" cipher. See [BMA-52](http://www.bouncycastle.org/jira/browse/BMA-52) for more information if this may affect you.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - IV only re-initialisation is supported by using null as the key parameter when creating a ParametersWithIV object.
 - CMS Enveloped and AuthenticatedData now support OriginatorInfo.
@@ -784,14 +626,14 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - SecureRandom instances now seeded by RNGCryptoServiceProvider (where available).
 - An initial port of the Java "operators" mechanism has been introduced to support overriding of cryptographic primitives in high-level APIs e.g. for signing using an external provider.
 
-##### Additional Notes
+#### Additional Notes
 
 - See list of resolved issues at [Bouncy Castle JIRA C# 1.8.0](http://www.bouncycastle.org/jira/secure/ReleaseNote.jspa?projectId=10001&version=10170).
 - See the (cumulative) list of GitHub pull requests that we have accepted at [bcgit/bc-csharp](https://github.com/bcgit/bc-csharp/pulls?q=is%3Apr+is%3Aclosed).
 
-#### Release 1.7, Thursday April 7, 2011
+### Release 1.7, Thursday April 7, 2011
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - TLS now supports client authentication.
 - TLS now supports compression.
@@ -802,26 +644,26 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - BufferedBlockCipher will now always reset after a DoFinal().
 - An IV can now be passed to an Iso9797Alg3Mac
 
-##### Additional Notes
+#### Additional Notes
 
 - See list of resolved issues at [Bouncy Castle JIRA C# 1.7](http://www.bouncycastle.org/jira/secure/IssueNavigator.jspa?reset=true&&pid=10001&fixfor=10110&sorter/field=issuekey&sorter/order=DESC)
 
-#### Release 1.6.1, Monday February 8, 2010
+### Release 1.6.1, Monday February 8, 2010
 
 - A point release to rectify some problems with the released assembly of 1.6 version.
 
-#### Release 1.6, Thursday February 4, 2010
+### Release 1.6, Thursday February 4, 2010
 
-##### Defects Fixed
+#### Defects Fixed
 
 - X509DefaultEntryConverter was not recognising telephone number as a PrintableString field. This has been fixed.
 - OpenPGP now supports UTF-8 in file names for literal data.
 
-##### Security Advisory
+#### Security Advisory
 
 - This version has been specifically reviewed to eliminate possible timing attacks on algorithms such as GCM and CCM mode.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support for PSS signatures has been added to CMS.
 - SubjectKeyIdentifier now supports both methods specified in RFC 3280, section 4.2.1.2 for generating the identifier.
@@ -830,13 +672,13 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Support for raw signatures has been extended to RSA, RSA-PSS and ECDSA. RSA support can be used in CmsSignedDataStreamGenerator to support signatures without signed attributes.
 - Support for EC MQV has been added to the light weight API and the CMS library.
 
-##### Additional Notes
+#### Additional Notes
 
 - See list of resolved issues at [Bouncy Castle JIRA C# 1.6](http://www.bouncycastle.org/jira/secure/IssueNavigator.jspa?reset=true&&pid=10001&fixfor=10100&sorter/field=issuekey&sorter/order=DESC)
 
-#### Release 1.5, Tuesday August 18, 2009
+### Release 1.5, Tuesday August 18, 2009
 
-##### Defects Fixed
+#### Defects Fixed
 
 - Correct the ASN.1 class for AuthorityInformationAccess.
 - In the Bcpg libs, armored output now inserts the correct version string.
@@ -850,11 +692,11 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Multiple countersignature attributes are now correctly collected.
 - Two bugs in HC-128 and HC-256 related to sign extension and byte swapping have been fixed. The implementations now pass the latest ecrypt vector tests.
 
-##### Security Advisory
+#### Security Advisory
 
 - The effect of the sign extension bug was to decrease the key space the HC-128 and HC-256 ciphers were operating in and the byte swapping inverted every 32 bits of the generated stream. If you are using either HC-128 or HC-256 you must upgrade to this release.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - PKIX certificate path validation
 - Accept duplicate PKCS#9 FriendlyName attributes in PKCS#12 keystore.
@@ -869,13 +711,13 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Asn1Dump now supports a verbose mode for displaying the contents of octet and bit strings.
 - Support for the SRP-6a protocol has been added.
 
-##### Additional Notes
+#### Additional Notes
 
 - See also the list of resolved issues at [Bouncy Castle JIRA C# 1.5](http://www.bouncycastle.org/jira/secure/IssueNavigator.jspa?reset=true&&pid=10001&fixfor=10080&sorter/field=issuekey&sorter/order=DESC)
 
-#### Release 1.4, Thursday August 8, 2008
+### Release 1.4, Thursday August 8, 2008
 
-##### Defects Fixed
+#### Defects Fixed
 
 - The GeneralName string constructor now supports IPv4 and IPv6 address parsing.
 - EAX mode was not handling non-zero offsetted data correctly and failing. This has been fixed.
@@ -894,7 +736,7 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - BigInteger.ModInverse was failing for negative values. This has been fixed.
 - CMS API now supports RSASSA-PSS signatures with explicit salt length.
 
-##### Additional Features and Functionality
+#### Additional Features and Functionality
 
 - ASN.1 libs now support high tag numbers.
 - Galois/Counter Mode (GCM) has been added.
@@ -909,12 +751,12 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - PGP example programs now handle blank names in literal data objects.
 - The ProofOfPossession class now better supports the underlying ASN.1 structure.
 
-##### Additional Notes
+#### Additional Notes
 
 - Due to problems for some users caused by the presence of the IDEA algorithm, an implementation is no longer included in the default assembly. Only the assembly named BouncyCastle.CryptoExt now includes IDEA.
 - See also the list of resolved issues at [Bouncy Castle JIRA C# 1.4](http://www.bouncycastle.org/jira/secure/IssueNavigator.jspa?reset=true&&pid=10001&fixfor=10050&sorter/field=issuekey&sorter/order=DESC)
 
-#### Release 1.3, Saturday December 8, 2007
+### Release 1.3, Saturday December 8, 2007
 
 - ASN.1 stream parsing now handles definite length encodings efficiently.
 - Buffering in the streaming CMS has been reworked. Throughput is now usually higher and the behaviour is more predictable.
@@ -932,7 +774,7 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Fixed NAnt build under Mono [#BMA-10].
 - Fixed BigInteger.ModPow for negative exponents [#BMA-7].
 
-#### Release 1.2, Thursday July 5, 2007
+### Release 1.2, Thursday July 5, 2007
 
 - Source now builds on .NET Compact Framework 1.0 (compilation flag NETCF_1_0).
 - Release assembly now signed with a strong name.
@@ -952,7 +794,7 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Fixed duplicate attribute problem in Pkcs12Store.Save.
 - Fixed a problem writing public keys in OpenPGP [#BMA-5].
 
-#### Release 1.1, Friday May 4, 2007
+### Release 1.1, Friday May 4, 2007
 
 - Added support for writing DSA private keys, and more encodings, in OpenSsl (PemReader/PemWriter).
 - Removed SharpZipLib dependency.
@@ -963,7 +805,7 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Performance optimisations for F2m elliptic curves.
 - Fixed OpenPGP bug decrypting files with multiple types of encryption on the session key.
 
-#### Release 1.0, Thursday January 18, 2007
+### Release 1.0, Thursday January 18, 2007
 
 - Implementations of CMS, OCSP, OpenPGP, and TSP.
 - Elliptic Curves (F2m and Fp).
@@ -978,25 +820,17 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Signer mechanisms: ECDSA, ECGOST3410, and GOST3410.
 - ...and many more features, bug fixes, and performance improvements.
 
-#### Tuesday Febuary 1, 2005
+### Tuesday Febuary 1, 2005
 
 This is the second beta release of the Bouncy Castle API C# implementation.
 Reliability improvement to ASN1InputStream.
 The OID entries in SignerUtilities for RSA signature algorithms for SHA-256,
 SHA-384, and SHA-512 were pointing creating the wrong signature objects.
 
-#### Sunday December 12, 2004
+### Sunday December 12, 2004
 
 This is the first beta release of the Bouncy Castle Cryptographic API C# implementation.
 The Legion of the Bouncy Castle would like to extend their thanks to all those who contributed to this API during the alpha stages of its development.
 Keep up the good work folks.
 Please send any questions or bug reports to [dev-crypto-csharp@bouncycastle.org](mailto:dev-crypto-csharp@bouncycastle.org)
 
----
-
-### Trademarks.
-
-C#, .NET, and MSDN are Registered Trademarks of Microsoft. [Microsoft.com](http://www.microsoft.com)
-Java is a Registered Trademark of Sun Microsystems. [Sun Microsystems](http://www.sun.com)
-
-© 2007 Legion of the Bouncy Castle
