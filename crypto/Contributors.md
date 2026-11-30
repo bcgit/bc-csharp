@@ -1,37 +1,25 @@
 # The Bouncy Castle Cryptographic C#® API
 
-Holders of [Crypto Workshop Support Contracts](https://www.keyfactor.com/platform/bouncy-castle-support/). Without the consulting time left over from support contracts being contributed back to working on the Bouncy Castle APIs, progress would be impossible. You know who you are!
-
-### Donors
-
-The following people and organisations donated financially to help with the release of 1.8.9:
-
-loligans and Encryptomatic LLC
-
-The following people and organisations donated financially to help with the release of 1.8.8:
-
-jey4554, Manual Corona, and Encryptomatic LLC
-
-The following people and organisations donated financially to help with the release of 1.8.5:
-
-Pharylon
-
-The following people and organisations donated financially to help with the release of 1.8:
-
-Andrew Grosser, Antonio Royo, dmitry.ribakov@gmail.com, PhreePhly, and encryptomatic.com.
-
-### Code Contributors:
-
 The following organisations and people have contributed to the C# Bouncy Castle Cryptography Package.
 
 Thanks, may your castles never deflate!
 
-Contributors - Organisations.
+### Donors
+
+The following people and organizations donated financially to help with the release of Bouncy Castle:
+
+- Holders of [Crypto Workshop Support Contracts](https://www.keyfactor.com/platform/bouncy-castle-support/). Without the consulting time left over from support contracts being contributed back to working on the Bouncy Castle APIs, progress would be impossible. You know who you are!
+- loligans and Encryptomatic LLC (release 1.8.9)
+- jey4554, Manual Corona, and Encryptomatic LLC (release 1.8.8)
+- Pharylon (release 1.8.5)
+- Andrew Grosser, Antonio Royo, dmitry.ribakov@gmail.com, PhreePhly, and encryptomatic.com. (release 1.8)
+
+### Code Contributors - Organizations
 
 - Monash University, Cyber Security Lab, under the supervision of A. Prof. Ron Steinfeld, Dr. Amin Sakzad, and Dr. Raymond K. Zhao for contributions to the NIST post-quantum algorithm set. Initial NTRU Prime implementation: Yuki Kume. Initial Falcon implementation: Zi Li Tan. Initial NTRU implementation: Akbar Fadiansyah and Yuki Kume. Initial CRYSTALS-Kyber implementation: Salang Kang. Initial CRYSTALS-Dilithium implementation: Salang Kang.
 - University of Wollongong, Institute of Cybersecurity and Cryptology, under the supervision of Dr Dung Duong <hduong@uow.edu.au> for contributions to the NIST post-quantum algorithm set. Initial BIKE implementation: Tuong Ngoc Nguyen <tuong.nguyenng@gmail.com>, Xuan Thanh Khuc <khucxuanthanh@gmail.com>, and Khanh Nguyen <tungkhanhmta@gmail.com>. Initial HQC implementation: Tuong Ngoc Nguyen <tuong.nguyenng@gmail.com>, Xuan Thanh Khuc <khucxuanthanh@gmail.com>, and Khanh Nguyen <tungkhanhmta@gmail.com>.
 
-Contributors - People
+### Code Contributors - People
 
 - Kaiser Yang <kaiseryang@yahoo.com> - initial port of the lightweight API and ASN.1 library. Finding BigInteger loop problem.
 - Asier Murciego <a.murciego@captiva-sys.es> - Further patching to BigInteger library.
