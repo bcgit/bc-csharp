@@ -5,12 +5,14 @@ using Org.BouncyCastle.Math;
 namespace Org.BouncyCastle.Asn1.X9
 {
     /**
-     * ASN.1 def for Elliptic-Curve Field ID structure. See
-     * X9.62, for further details.
+     * ASN.1 def for Elliptic-Curve Field ID structure. See X9.62 for further details.
      */
     public class X9FieldID
         : Asn1Encodable
     {
+        /// <summary>Return an <see cref="X9FieldID"/> from the given object.</summary>
+        /// <param name="obj">An <see cref="X9FieldID"/>, an object from which one can be constructed, or null.</param>
+        /// <returns>The <see cref="X9FieldID"/>, or null if <paramref name="obj"/> is null.</returns>
         public static X9FieldID GetInstance(object obj)
         {
             if (obj == null)
@@ -20,23 +22,53 @@ namespace Org.BouncyCastle.Asn1.X9
             return new X9FieldID(Asn1Sequence.GetInstance(obj));
         }
 
+        /// <summary>Return an <see cref="X9FieldID"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="X9FieldID"/>.</returns>
         public static X9FieldID GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new X9FieldID(Asn1Sequence.GetInstance(taggedObject, declaredExplicit));
 
+        /// <summary>Return an <see cref="X9FieldID"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>The <see cref="X9FieldID"/>, or null if <paramref name="element"/> is of another type.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
+        public static X9FieldID GetOptional(Asn1Encodable element)
+        {
+            if (element == null)
+                throw new ArgumentNullException(nameof(element));
+
+            if (element is X9FieldID x9FieldID)
+                return x9FieldID;
+
+            Asn1Sequence asn1Sequence = Asn1Sequence.GetOptional(element);
+            if (asn1Sequence != null)
+                return new X9FieldID(asn1Sequence);
+
+            return null;
+        }
+
+        /// <summary>Return an <see cref="X9FieldID"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="X9FieldID"/>.</returns>
         public static X9FieldID GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new X9FieldID(Asn1Sequence.GetTagged(taggedObject, declaredExplicit));
 
-        private readonly DerObjectIdentifier m_id;
+        private readonly DerObjectIdentifier m_fieldType;
         private readonly Asn1Object m_parameters;
 
         private X9FieldID(Asn1Sequence seq)
         {
-            int count = seq.Count;
+            int count = seq.Count, pos = 0;
             if (count != 2)
                 throw new ArgumentException("Bad sequence size: " + count, nameof(seq));
 
-            m_id = DerObjectIdentifier.GetInstance(seq[0]);
-            m_parameters = seq[1].ToAsn1Object();
+            m_fieldType = Asn1Utilities.Read(seq, ref pos, DerObjectIdentifier.GetInstance);
+            m_parameters = Asn1Utilities.Read(seq, ref pos, element => element.ToAsn1Object());
+
+            if (pos != count)
+                throw new ArgumentException("Unexpected elements in sequence", nameof(seq));
         }
 
         /**
@@ -46,7 +78,7 @@ namespace Org.BouncyCastle.Asn1.X9
          */
         public X9FieldID(BigInteger primeP)
         {
-            m_id = X9ObjectIdentifiers.PrimeField;
+            m_fieldType = X9ObjectIdentifiers.PrimeField;
             m_parameters = new DerInteger(primeP);
         }
 
@@ -81,10 +113,10 @@ namespace Org.BouncyCastle.Asn1.X9
          */
         public X9FieldID(int m, int k1, int k2, int k3)
         {
-            m_id = X9ObjectIdentifiers.CharacteristicTwoField;
+            m_fieldType = X9ObjectIdentifiers.CharacteristicTwoField;
 
             Asn1EncodableVector fieldIdParams = new Asn1EncodableVector(3);
-            fieldIdParams.Add(new DerInteger(m));
+            fieldIdParams.Add(DerInteger.ValueOf(m));
 
             if (k2 == 0)
             {
@@ -93,7 +125,7 @@ namespace Org.BouncyCastle.Asn1.X9
 
                 fieldIdParams.Add(
                     X9ObjectIdentifiers.TPBasis,
-                    new DerInteger(k1));
+                    DerInteger.ValueOf(k1));
             }
             else
             {
@@ -103,17 +135,22 @@ namespace Org.BouncyCastle.Asn1.X9
                 fieldIdParams.Add(
                     X9ObjectIdentifiers.PPBasis,
                     new DerSequence(
-                        new DerInteger(k1),
-                        new DerInteger(k2),
-                        new DerInteger(k3)));
+                        DerInteger.ValueOf(k1),
+                        DerInteger.ValueOf(k2),
+                        DerInteger.ValueOf(k3)));
             }
 
             m_parameters = new DerSequence(fieldIdParams);
         }
 
-        // TODO[api] Rename to 'FieldType'
-        public DerObjectIdentifier Identifier => m_id;
+        /// <summary>Gets the field type.</summary>
+        public DerObjectIdentifier FieldType => m_fieldType;
 
+        /// <summary>Gets the identifier.</summary>
+        [Obsolete("Use 'FieldType' instead")]
+        public DerObjectIdentifier Identifier => m_fieldType;
+
+        /// <summary>Gets the parameters.</summary>
         // TODO[api] Return 'Asn1Encodable'
         public Asn1Object Parameters => m_parameters;
 
@@ -126,6 +163,6 @@ namespace Org.BouncyCastle.Asn1.X9
          *  }
          * </pre>
          */
-        public override Asn1Object ToAsn1Object() => new DerSequence(m_id, m_parameters);
+        public override Asn1Object ToAsn1Object() => new DerSequence(m_fieldType, m_parameters);
     }
 }

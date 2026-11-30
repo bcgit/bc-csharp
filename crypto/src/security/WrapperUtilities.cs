@@ -79,11 +79,20 @@ namespace Org.BouncyCastle.Security
             Algorithms[KisaObjectIdentifiers.IdNpkiAppCmsSeedWrap.Id] = "SEEDWRAP";
         }
 
+        /// <summary>Create the key wrapper for the algorithm with the given object identifier.</summary>
+        /// <param name="oid">The algorithm's object identifier.</param>
+        /// <exception cref="SecurityUtilityException">The wrapper is not recognised.</exception>
         public static IWrapper GetWrapper(DerObjectIdentifier oid)
         {
             return GetWrapper(oid.Id);
         }
 
+        /// <summary>Create the key wrapper for the given algorithm name.</summary>
+        /// <remarks>
+        /// If the name is not a dedicated wrapping algorithm, a cipher of that name is used for wrapping.
+        /// </remarks>
+        /// <param name="algorithm">The algorithm name, for example "AESWRAP".</param>
+        /// <exception cref="SecurityUtilityException">The wrapper is not recognised.</exception>
         public static IWrapper GetWrapper(string algorithm)
         {
             string mechanism = CollectionUtilities.GetValueOrKey(Algorithms, algorithm).ToUpperInvariant();
@@ -132,6 +141,9 @@ namespace Org.BouncyCastle.Security
             throw new SecurityUtilityException("Wrapper " + algorithm + " not recognised.");
         }
 
+        /// <summary>Return the canonical name for the wrapping algorithm with the given object identifier.</summary>
+        /// <param name="oid">The algorithm's object identifier.</param>
+        /// <returns>The name, or null if the identifier is not recognised.</returns>
         public static string GetAlgorithmName(DerObjectIdentifier oid)
         {
             return CollectionUtilities.GetValueOrNull(Algorithms, oid.Id);
@@ -143,30 +155,21 @@ namespace Org.BouncyCastle.Security
             private readonly IBufferedCipher cipher;
             private bool forWrapping;
 
-            public BufferedCipherWrapper(
-                IBufferedCipher cipher)
+            public BufferedCipherWrapper(IBufferedCipher cipher)
             {
                 this.cipher = cipher;
             }
 
-            public string AlgorithmName
-            {
-                get { return cipher.AlgorithmName; }
-            }
+            public string AlgorithmName => cipher.AlgorithmName;
 
-            public void Init(
-                bool				forWrapping,
-                ICipherParameters	parameters)
+            public void Init(bool forWrapping, ICipherParameters parameters)
             {
                 this.forWrapping = forWrapping;
 
                 cipher.Init(forWrapping, parameters);
             }
 
-            public byte[] Wrap(
-                byte[]	input,
-                int		inOff,
-                int		length)
+            public byte[] Wrap(byte[] input, int inOff, int length)
             {
                 if (!forWrapping)
                     throw new InvalidOperationException("Not initialised for wrapping");
@@ -174,10 +177,7 @@ namespace Org.BouncyCastle.Security
                 return cipher.DoFinal(input, inOff, length);
             }
 
-            public byte[] Unwrap(
-                byte[]	input,
-                int		inOff,
-                int		length)
+            public byte[] Unwrap(byte[] input, int inOff, int length)
             {
                 if (forWrapping)
                     throw new InvalidOperationException("Not initialised for unwrapping");

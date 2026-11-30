@@ -3,34 +3,36 @@ using System.Collections.Generic;
 
 using NUnit.Framework;
 
-using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Tls.Crypto;
-using Org.BouncyCastle.Tls.Crypto.Impl.BC;
-using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Tls.Tests
 {
     internal class MockRawKeysTlsClient
         : DefaultTlsClient
     {
-        private short m_serverCertType;
-        private short m_clientCertType;
-        private short[] m_offerServerCertTypes;
-        private short[] m_offerClientCertTypes;
-        private ProtocolVersion m_tlsVersion;
-        private Ed25519PrivateKeyParameters m_privateKey;
+        private readonly short m_serverCertType;
+        private readonly short m_clientCertType;
+        private readonly short[] m_offerServerCertTypes;
+        private readonly short[] m_offerClientCertTypes;
+        private readonly ProtocolVersion m_tlsVersion;
 
-        internal MockRawKeysTlsClient(short serverCertType, short clientCertType, short[] offerServerCertTypes,
-            short[] offerClientCertTypes, Ed25519PrivateKeyParameters privateKey, ProtocolVersion tlsVersion)
-            : base(new BcTlsCrypto())
+        internal MockRawKeysTlsClient(TlsCrypto crypto, short serverCertType, short clientCertType,
+            short[] offerServerCertTypes, short[] offerClientCertTypes, ProtocolVersion tlsVersion)
+            : base(crypto)
         {
             m_serverCertType = serverCertType;
             m_clientCertType = clientCertType;
             m_offerServerCertTypes = offerServerCertTypes;
             m_offerClientCertTypes = offerClientCertTypes;
-            m_privateKey = privateKey;
             m_tlsVersion = tlsVersion;
+
+            // The DTLS tests run their handshakes over a lossy transport, so resend quickly
+            HandshakeResendTimeMillis = tlsVersion.IsDtls ? 100 : 1000;
         }
+
+        internal int HandshakeResendTimeMillis { get; set; }
+
+        public override int GetHandshakeResendTimeMillis() => HandshakeResendTimeMillis;
 
         protected override ProtocolVersion[] GetSupportedVersions()
         {
@@ -84,8 +86,6 @@ namespace Org.BouncyCastle.Tls.Tests
             {
                 var clientCertType = m_outer.m_clientCertType;
                 var context = m_outer.m_context;
-                var crypto = (BcTlsCrypto)m_outer.Crypto;
-                var privateKey = m_outer.m_privateKey;
 
                 if (clientCertType < 0)
                 {
@@ -105,13 +105,7 @@ namespace Org.BouncyCastle.Tls.Tests
                             "x509-client-ed25519.pem", "x509-client-key-ed25519.pem");
                         break;
                     case CertificateType.RawPublicKey:
-                        TlsCertificate rawKeyCert = new BcTlsRawKeyCertificate(crypto,
-                            SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(privateKey.GeneratePublicKey()));
-                        Certificate cert = new Certificate(CertificateType.RawPublicKey,
-                            TlsUtilities.IsTlsV13(context) ? TlsUtilities.EmptyBytes : null,
-                            new CertificateEntry[]{ new CertificateEntry(rawKeyCert, null) });
-                        m_credentials = new BcDefaultTlsCredentialedSigner(new TlsCryptoParameters(context),
-                            crypto, privateKey, cert, SignatureAndHashAlgorithm.ed25519);
+                        m_credentials = TlsTestUtilities.CreateRawKeyEd25519Credentials(context);
                         break;
                     default:
                         throw new ArgumentException("Only supports X509 and raw keys");

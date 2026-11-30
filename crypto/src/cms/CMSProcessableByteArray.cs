@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 
 using Org.BouncyCastle.Asn1;
@@ -6,42 +7,44 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Cms
 {
-	/**
-	* a holding class for a byte array of data to be processed.
-	*/
-	public class CmsProcessableByteArray
-		: CmsProcessable, CmsReadable
-	{
-	    private readonly DerObjectIdentifier type;
-		private readonly byte[] bytes;
+    /// <summary>A holding class for a byte array of data to be processed.</summary>
+    public class CmsProcessableByteArray
+        : CmsTypedData, CmsReadable
+    {
+        private readonly DerObjectIdentifier m_type;
+        private readonly byte[] m_bytes;
 
+        /// <summary>Create content of type <c>data</c> from a byte array.</summary>
+        /// <param name="bytes">The content.</param>
         public CmsProcessableByteArray(byte[] bytes)
+            : this(CmsObjectIdentifiers.Data, bytes)
         {
-            type = CmsObjectIdentifiers.Data;
-			this.bytes = bytes;
-		}
+        }
 
-	    public CmsProcessableByteArray(DerObjectIdentifier type, byte[] bytes)
-	    {
-	        this.bytes = bytes;
-	        this.type = type;
-	    }
+        /// <summary>Create typed content from a byte array.</summary>
+        /// <param name="type">The content type.</param>
+        /// <param name="bytes">The content.</param>
+        public CmsProcessableByteArray(DerObjectIdentifier type, byte[] bytes)
+        {
+            m_type = type;
+            m_bytes = bytes;
+        }
 
-		public byte[] GetByteArray() => Arrays.Clone(bytes);
+        /// <summary>Return a copy of the content.</summary>
+        public byte[] GetByteArray() => Arrays.Clone(m_bytes);
 
-	    public DerObjectIdentifier Type
-	    {
-	        get { return type; }
-	    }
+        /// <summary>Gets the content type.</summary>
+        [Obsolete("Use 'ContentType' instead")]
+        public DerObjectIdentifier Type => m_type;
 
-        public virtual Stream GetInputStream()
-		{
-			return new MemoryStream(bytes, false);
-		}
+        /// <summary>Return a read-only stream over the content.</summary>
+        public virtual Stream GetInputStream() => new MemoryStream(m_bytes, writable: false);
 
-        public virtual void Write(Stream zOut)
-		{
-			zOut.Write(bytes, 0, bytes.Length);
-		}
-	}
+        /// <summary>Write the content to the stream.</summary>
+        /// <param name="zOut">The stream to write to.</param>
+        public virtual void Write(Stream zOut) => zOut.Write(m_bytes, 0, m_bytes.Length);
+
+        /// <summary>Gets the content type.</summary>
+        public DerObjectIdentifier ContentType => m_type;
+    }
 }

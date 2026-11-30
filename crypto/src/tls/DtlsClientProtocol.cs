@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
@@ -7,9 +8,11 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>The DTLS client protocol: runs a DTLS handshake as the client.</summary>
     public class DtlsClientProtocol
         : DtlsProtocol
     {
+        /// <summary>Create a new <see cref="DtlsClientProtocol"/>.</summary>
         public DtlsClientProtocol()
             : base()
         {
@@ -25,10 +28,6 @@ namespace Org.BouncyCastle.Tls
 
             TlsClientContextImpl clientContext = new TlsClientContextImpl(client.Crypto);
 
-            ClientHandshakeState state = new ClientHandshakeState();
-            state.client = client;
-            state.clientContext = clientContext;
-
             client.Init(clientContext);
             clientContext.HandshakeBeginning(client);
 
@@ -38,23 +37,34 @@ namespace Org.BouncyCastle.Tls
             DtlsRecordLayer recordLayer = new DtlsRecordLayer(clientContext, client, transport);
             client.NotifyCloseHandle(recordLayer);
 
+            ClientHandshakeState state = new ClientHandshakeState();
+            state.client = client;
+            state.clientContext = clientContext;
+            state.recordLayer = recordLayer;
+
             try
             {
-                return ClientHandshake(state, recordLayer);
+                return ClientHandshake(state);
+            }
+            catch (TlsFatalAlertReceived)
+            {
+                Debug.Assert(recordLayer.IsFailed);
+                InvalidateSession(state);
+                throw;
             }
             catch (TlsFatalAlert fatalAlert)
             {
-                AbortClientHandshake(state, recordLayer, fatalAlert.AlertDescription);
+                AbortClientHandshake(state, fatalAlert.AlertDescription);
                 throw;
             }
             catch (IOException)
             {
-                AbortClientHandshake(state, recordLayer, AlertDescription.internal_error);
+                AbortClientHandshake(state, AlertDescription.internal_error);
                 throw;
             }
             catch (Exception e)
             {
-                AbortClientHandshake(state, recordLayer, AlertDescription.internal_error);
+                AbortClientHandshake(state, AlertDescription.internal_error);
                 throw new TlsFatalAlert(AlertDescription.internal_error, e);
             }
             finally
@@ -63,22 +73,23 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
-        internal virtual void AbortClientHandshake(ClientHandshakeState state, DtlsRecordLayer recordLayer,
-            short alertDescription)
+        internal virtual void AbortClientHandshake(ClientHandshakeState state, short alertDescription)
         {
-            recordLayer.Fail(alertDescription);
+            state.recordLayer.Fail(alertDescription);
             InvalidateSession(state);
         }
 
         /// <exception cref="IOException"/>
-        internal virtual DtlsTransport ClientHandshake(ClientHandshakeState state, DtlsRecordLayer recordLayer)
+        internal virtual DtlsTransport ClientHandshake(ClientHandshakeState state)
         {
             TlsClient client = state.client;
             TlsClientContextImpl clientContext = state.clientContext;
+            DtlsRecordLayer recordLayer = state.recordLayer;
             SecurityParameters securityParameters = clientContext.SecurityParameters;
 
             DtlsReliableHandshake handshake = new DtlsReliableHandshake(clientContext, recordLayer,
-                client.GetHandshakeTimeoutMillis(), TlsUtilities.GetHandshakeResendTimeMillis(client), null);
+                client.GetHandshakeTimeoutMillis(), TlsUtilities.GetHandshakeResendTimeMillis(client), null,
+                TlsUtilities.GetMaxHandshakeMessageSize(client));
 
             byte[] clientHelloBody = GenerateClientHello(state);
 
@@ -136,7 +147,8 @@ namespace Org.BouncyCastle.Tls
 
                 handshake.Finish();
 
-                if (securityParameters.IsExtendedMasterSecret)
+                if (securityParameters.IsExtendedMasterSecret &&
+                    ProtocolVersion.DTLSv12.IsEqualOrLaterVersionOf(securityParameters.NegotiatedVersion))
                 {
                     securityParameters.m_tlsUnique = securityParameters.PeerVerifyData;
                 }
@@ -150,7 +162,7 @@ namespace Org.BouncyCastle.Tls
 
                 recordLayer.InitHeartbeat(state.heartbeat, HeartbeatMode.peer_allowed_to_send == state.heartbeatPolicy);
 
-                return new DtlsTransport(recordLayer, client.IgnoreCorruptDtlsRecords);
+                return new DtlsTransport(recordLayer);
             }
 
             InvalidateSession(state);
@@ -247,12 +259,14 @@ namespace Org.BouncyCastle.Tls
                 {
                     clientAuthCertificate = clientAuthCredentials.Certificate;
 
-                    if (clientAuthCredentials is TlsCredentialedSigner)
+                    if (clientAuthCredentials is TlsCredentialedSigner credentialedSigner)
                     {
-                        clientAuthSigner = (TlsCredentialedSigner)clientAuthCredentials;
+                        clientAuthSigner = credentialedSigner;
                         clientAuthAlgorithm = TlsUtilities.GetSignatureAndHashAlgorithm(
                             securityParameters.NegotiatedVersion, clientAuthSigner);
                         clientAuthStreamSigner = clientAuthSigner.GetStreamSigner();
+
+                        TlsUtilities.Verify12SignatureAlgorithm(clientAuthAlgorithm, AlertDescription.internal_error);
 
                         if (ProtocolVersion.DTLSv12.Equals(securityParameters.NegotiatedVersion))
                         {
@@ -281,7 +295,7 @@ namespace Org.BouncyCastle.Tls
             }
             else
             {
-                state.keyExchange.ProcessClientCredentials(clientAuthCredentials);                    
+                state.keyExchange.ProcessClientCredentials(clientAuthCredentials);
             }
 
             var clientSupplementalData = client.GetClientSupplementalData();
@@ -302,6 +316,8 @@ namespace Org.BouncyCastle.Tls
             securityParameters.m_sessionHash = TlsUtilities.GetCurrentPrfHash(handshake.HandshakeHash);
 
             TlsProtocol.EstablishMasterSecret(clientContext, state.keyExchange);
+            state.keyExchange = null;
+
             recordLayer.InitPendingEpoch(TlsUtilities.InitCipher(clientContext));
 
             if (clientAuthSigner != null)
@@ -363,13 +379,16 @@ namespace Org.BouncyCastle.Tls
 
             state.tlsSession = TlsUtilities.ImportSession(securityParameters.SessionID, state.sessionParameters);
 
-            securityParameters.m_tlsUnique = securityParameters.LocalVerifyData;
+            if (ProtocolVersion.DTLSv12.IsEqualOrLaterVersionOf(securityParameters.NegotiatedVersion))
+            {
+                securityParameters.m_tlsUnique = securityParameters.LocalVerifyData;
+            }
 
             clientContext.HandshakeComplete(client, state.tlsSession);
 
             recordLayer.InitHeartbeat(state.heartbeat, HeartbeatMode.peer_allowed_to_send == state.heartbeatPolicy);
 
-            return new DtlsTransport(recordLayer, client.IgnoreCorruptDtlsRecords);
+            return new DtlsTransport(recordLayer);
         }
 
         /// <exception cref="IOException"/>
@@ -410,9 +429,10 @@ namespace Org.BouncyCastle.Tls
 
             TlsSession sessionToResume = offeringDtlsV12Minus ? client.GetSessionToResume() : null;
 
-            bool fallback = client.IsFallback();
-
+            // NOTE: Client is free to modify the cipher suites up until GetSessionToResume
             state.offeredCipherSuites = client.GetCipherSuites();
+
+            bool fallback = client.IsFallback();
 
             state.clientExtensions = TlsExtensionsUtilities.EnsureExtensionsInitialised(client.GetClientExtensions());
 
@@ -510,15 +530,19 @@ namespace Org.BouncyCastle.Tls
                 state.clientExtensions.Remove(ExtensionType.extended_master_secret);
             }
 
-            // Cipher Suites (and SCSV)
+            // NOT renegotiating
+            if (offeringDtlsV12Minus)
             {
                 /*
-                 * RFC 5746 3.4. The client MUST include either an empty "renegotiation_info" extension,
-                 * or the TLS_EMPTY_RENEGOTIATION_INFO_SCSV signaling cipher suite value in the
-                 * ClientHello. Including both is NOT RECOMMENDED.
+                 * RFC 5746 3.4. Client Behavior: Initial Handshake (both full and session-resumption)
                  */
-                bool noRenegExt = (null == TlsUtilities.GetExtensionData(state.clientExtensions,
-                    ExtensionType.renegotiation_info));
+
+                /*
+                 * The client MUST include either an empty "renegotiation_info" extension, or the
+                 * TLS_EMPTY_RENEGOTIATION_INFO_SCSV signaling cipher suite value in the ClientHello.
+                 * Including both is NOT RECOMMENDED.
+                 */
+                bool noRenegExt = !TlsUtilities.HasExtension(state.clientExtensions, ExtensionType.renegotiation_info);
                 bool noRenegScsv = !Arrays.Contains(state.offeredCipherSuites,
                     CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV);
 
@@ -578,6 +602,8 @@ namespace Org.BouncyCastle.Tls
             return buf.ToArray();
         }
 
+        /// <summary>Cancel the session of the handshake, so that it cannot be resumed.</summary>
+        /// <param name="state">The handshake state.</param>
         protected virtual void CancelSession(ClientHandshakeState state)
         {
             if (state.sessionMasterSecret != null)
@@ -595,6 +621,10 @@ namespace Org.BouncyCastle.Tls
             state.tlsSession = null;
         }
 
+        /// <summary>Establish the session of the handshake as resumable, if appropriate.</summary>
+        /// <param name="state">The handshake state.</param>
+        /// <param name="sessionToResume">The session that was resumed, if any.</param>
+        /// <returns>true if the session was established, false otherwise.</returns>
         protected virtual bool EstablishSession(ClientHandshakeState state, TlsSession sessionToResume)
         {
             state.tlsSession = null;
@@ -630,6 +660,8 @@ namespace Org.BouncyCastle.Tls
             return true;
         }
 
+        /// <summary>Invalidate the session of the handshake after an error.</summary>
+        /// <param name="state">The handshake state.</param>
         protected virtual void InvalidateSession(ClientHandshakeState state)
         {
             if (state.tlsSession != null)
@@ -713,7 +745,7 @@ namespace Org.BouncyCastle.Tls
         protected virtual void ProcessServerCertificate(ClientHandshakeState state, byte[] body)
         {
             state.authentication = TlsUtilities.ReceiveServerCertificate(state.clientContext, state.client,
-                new MemoryStream(body, false), state.serverExtensions);
+                new MemoryStream(body, false));
         }
 
         /// <exception cref="IOException"/>
@@ -815,7 +847,7 @@ namespace Org.BouncyCastle.Tls
             }
 
             /*
-             * 
+             *
              * RFC 3546 2.2 Note that the extended server hello message is only sent in response to an
              * extended client hello message. However, see RFC 5746 exception below. We always include
              * the SCSV, so an Extended Server Hello is always allowed.
@@ -842,8 +874,11 @@ namespace Org.BouncyCastle.Tls
                      * associated ClientHello, it MUST abort the handshake with an unsupported_extension
                      * fatal alert.
                      */
-                    if (null == TlsUtilities.GetExtensionData(state.clientExtensions, extType))
-                        throw new TlsFatalAlert(AlertDescription.unsupported_extension);
+                    if (!TlsUtilities.HasExtension(state.clientExtensions, extType))
+                    {
+                        throw new TlsFatalAlert(AlertDescription.unsupported_extension,
+                            "Unrequested extension in ServerHello: " + ExtensionType.GetText(extType));
+                    }
 
                     /*
                      * RFC 3546 2.3. If [...] the older session is resumed, then the server MUST ignore
@@ -1110,10 +1145,12 @@ namespace Org.BouncyCastle.Tls
             return patched;
         }
 
+        /// <summary>The state of a client-side DTLS handshake.</summary>
         protected internal class ClientHandshakeState
         {
             internal TlsClient client = null;
             internal TlsClientContextImpl clientContext = null;
+            internal DtlsRecordLayer recordLayer = null;
             internal TlsSession tlsSession = null;
             internal SessionParameters sessionParameters = null;
             internal TlsSecret sessionMasterSecret = null;

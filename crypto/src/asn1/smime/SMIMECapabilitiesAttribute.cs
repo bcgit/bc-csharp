@@ -1,15 +1,16 @@
-using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.X509;
 
 namespace Org.BouncyCastle.Asn1.Smime
 {
+    /// <summary>The SMIMECapabilities attribute of RFC 8551.</summary>
     public class SmimeCapabilitiesAttribute
         : AttributeX509
     {
-        public SmimeCapabilitiesAttribute(
-            SmimeCapabilityVector capabilities)
+        /// <summary>Create a new <see cref="SmimeCapabilitiesAttribute"/>.</summary>
+        /// <param name="capabilities">The capabilities.</param>
+        public SmimeCapabilitiesAttribute(SmimeCapabilityVector capabilities)
             : base(SmimeAttributes.SmimeCapabilities,
-                    new DerSet(new DerSequence(capabilities.ToAsn1EncodableVector())))
+                DerSet.FromElement(DerSequence.FromVector(capabilities.ToAsn1EncodableVector())))
         {
         }
     }

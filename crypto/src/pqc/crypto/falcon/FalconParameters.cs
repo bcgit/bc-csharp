@@ -1,30 +1,37 @@
-using System;
-
 using Org.BouncyCastle.Crypto;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Falcon
 {
-    public sealed class FalconParameters 
+    /// <summary>The parameter sets of Falcon.</summary>
+    public sealed class FalconParameters
         : ICipherParameters
     {
+        /// <summary>The Falcon parameter set with degree 512.</summary>
         public static readonly FalconParameters falcon_512 = new FalconParameters("falcon512", 9, 40);
+        /// <summary>The Falcon parameter set with degree 1024.</summary>
         public static readonly FalconParameters falcon_1024 = new FalconParameters("falcon1024", 10, 40);
 
-        private readonly string name;
-        private readonly uint logn;
-        private readonly uint nonce_length;
+        private readonly string m_name;
+        private readonly int m_logN;
+        private readonly int m_nonceLength;
 
-        private FalconParameters(string name, uint logn, uint nonce_length)
+        private FalconParameters(string name, int logn, int nonceLength)
         {
-            this.name = name;
-            this.logn = logn;
-            this.nonce_length = nonce_length;
+            m_name = name;
+            m_logN = logn;
+            m_nonceLength = nonceLength;
         }
 
-        public int LogN => Convert.ToInt32(logn);
+        /// <summary>Gets the log n.</summary>
+        public int LogN => m_logN;
 
-        public int NonceLength => Convert.ToInt32(nonce_length);
+        /// <summary>Gets the nonce length.</summary>
+        public int NonceLength => m_nonceLength;
 
-        public string Name => name;
+        /// <summary>Gets the name.</summary>
+        public string Name => m_name;
+
+        /// <inheritdoc/>
+        public override string ToString() => Name;
     }
 }

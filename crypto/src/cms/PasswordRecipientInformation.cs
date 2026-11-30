@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
@@ -10,75 +9,62 @@ using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Cms
 {
-	/**
-	 * the RecipientInfo class for a recipient who has been sent a message
-	 * encrypted using a password.
-	 */
-	public class PasswordRecipientInformation
-		: RecipientInformation
-	{
-		private readonly PasswordRecipientInfo	info;
+    /// <summary>CMS recipient information for a recipient that recovers content using a password-derived key.</summary>
+    public class PasswordRecipientInformation
+        : RecipientInformation
+    {
+        private readonly PasswordRecipientInfo m_info;
 
-		internal PasswordRecipientInformation(
-			PasswordRecipientInfo	info,
-			CmsSecureReadable		secureReadable)
-			: base(info.KeyEncryptionAlgorithm, secureReadable)
-		{
-			this.info = info;
-			this.rid = new RecipientID();
-		}
+        internal PasswordRecipientInformation(PasswordRecipientInfo info, CmsSecureReadable secureReadable)
+            : base(info.KeyEncryptionAlgorithm, secureReadable)
+        {
+            m_info = info ?? throw new ArgumentNullException(nameof(info));
+            this.rid = new RecipientID();
+        }
 
-		/**
-		 * return the object identifier for the key derivation algorithm, or null
-		 * if there is none present.
-		 *
-		 * @return OID for key derivation algorithm, if present.
-		 */
-		public virtual AlgorithmIdentifier KeyDerivationAlgorithm
-		{
-			get { return info.KeyDerivationAlgorithm; }
-		}
+        /// <summary>Gets the key-derivation algorithm, or <c>null</c> when the message does not include one.</summary>
+        public virtual AlgorithmIdentifier KeyDerivationAlgorithm => m_info.KeyDerivationAlgorithm;
 
-		/**
-		 * decrypt the content and return an input stream.
-		 */
-		public override CmsTypedStream GetContentStream(
-			ICipherParameters key)
-		{
-			try
-			{
-				AlgorithmIdentifier kekAlg = AlgorithmIdentifier.GetInstance(info.KeyEncryptionAlgorithm);
-				Asn1Sequence        kekAlgParams = (Asn1Sequence)kekAlg.Parameters;
-				byte[]              encryptedKey = info.EncryptedKey.GetOctets();
-				string              kekAlgName = DerObjectIdentifier.GetInstance(kekAlgParams[0]).Id;
-				string				cName = CmsEnvelopedHelper.GetRfc3211WrapperName(kekAlgName);
-				IWrapper			keyWrapper = WrapperUtilities.GetWrapper(cName);
+        /// <summary>Decrypts the content using a password-based recipient key.</summary>
+        /// <param name="key">The password-based recipient key.</param>
+        /// <returns>A typed stream over the decrypted content.</returns>
+        /// <exception cref="CmsException">Thrown if the content-encryption key cannot be recovered.</exception>
+        public override CmsTypedStream GetContentStream(ICipherParameters key)
+        {
+            try
+            {
+                AlgorithmIdentifier kekAlg = AlgorithmIdentifier.GetInstance(m_info.KeyEncryptionAlgorithm);
+                Asn1Sequence kekAlgParams = (Asn1Sequence)kekAlg.Parameters;
+                byte[] encryptedKey = m_info.EncryptedKey.GetOctets();
+                var kekAlgOid = DerObjectIdentifier.GetInstance(kekAlgParams[0]);
+                string cName = CmsEnvelopedHelper.GetRfc3211WrapperName(kekAlgOid.GetID());
+                IWrapper keyWrapper = WrapperUtilities.GetWrapper(cName);
 
                 var iv = Asn1OctetString.GetInstance(kekAlgParams[1]);
 
-                ICipherParameters parameters = ((CmsPbeKey)key).GetEncoded(kekAlgName);
+                ICipherParameters parameters = ((CmsPbeKey)key).GetEncoded(kekAlgOid);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
                 parameters = new ParametersWithIV(parameters, iv.GetOctetsSpan());
 #else
-				parameters = new ParametersWithIV(parameters, iv.GetOctets());
+                parameters = new ParametersWithIV(parameters, iv.GetOctets());
 #endif
 
                 keyWrapper.Init(false, parameters);
 
-				KeyParameter sKey = ParameterUtilities.CreateKeyParameter(
-					GetContentAlgorithmName(), keyWrapper.Unwrap(encryptedKey, 0, encryptedKey.Length));
+                KeyParameter sKey = ParameterUtilities.CreateKeyParameter(
+                    GetContentAlgorithmName(), keyWrapper.Unwrap(encryptedKey, 0, encryptedKey.Length));
 
-				return GetContentFromSessionKey(sKey);
-			}
-			catch (SecurityUtilityException e)
-			{
-				throw new CmsException("couldn't create cipher.", e);
-			}
-			catch (InvalidKeyException e)
-			{
-				throw new CmsException("key invalid in message.", e);
-			}
-		}
-	}
+                return GetContentFromSessionKey(sKey);
+            }
+            catch (SecurityUtilityException e)
+            {
+                throw new CmsException("couldn't create cipher.", e);
+            }
+            catch (InvalidKeyException e)
+            {
+                throw new CmsException("key invalid in message.", e);
+            }
+        }
+    }
 }

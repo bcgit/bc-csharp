@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
@@ -6,6 +6,7 @@ using Org.BouncyCastle.Tls.Crypto;
 namespace Org.BouncyCastle.Tls
 {
     /// <summary>(D)TLS ECDH key exchange (see RFC 4492).</summary>
+    // TODO[api] Make sealed
     public class TlsECDHKeyExchange
         : AbstractTlsKeyExchange
     {
@@ -17,34 +18,38 @@ namespace Org.BouncyCastle.Tls
             case KeyExchangeAlgorithm.ECDH_RSA:
                 return keyExchange;
             default:
-                throw new ArgumentException("unsupported key exchange algorithm", "keyExchange");
+                throw new ArgumentException("unsupported key exchange algorithm", nameof(keyExchange));
             }
         }
 
+        /// <summary>The agreement credentials.</summary>
         protected TlsCredentialedAgreement m_agreementCredentials;
+        /// <summary>The ecdh peer certificate.</summary>
         protected TlsCertificate m_ecdhPeerCertificate;
 
+        /// <summary>Create a new <see cref="TlsECDHKeyExchange"/>.</summary>
+        /// <param name="keyExchange">The key exchange.</param>
         public TlsECDHKeyExchange(int keyExchange)
             : base(CheckKeyExchange(keyExchange))
         {
         }
 
-        public override void SkipServerCredentials()
-        {
-            throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
+        /// <inheritdoc/>
+        public override void SkipServerCredentials() => throw new TlsFatalAlert(AlertDescription.internal_error);
 
+        /// <inheritdoc/>
         public override void ProcessServerCredentials(TlsCredentials serverCredentials)
         {
-            this.m_agreementCredentials = TlsUtilities.RequireAgreementCredentials(serverCredentials);
+            m_agreementCredentials = TlsUtilities.RequireAgreementCredentials(serverCredentials);
         }
 
+        /// <inheritdoc/>
         public override void ProcessServerCertificate(Certificate serverCertificate)
         {
-            this.m_ecdhPeerCertificate = serverCertificate.GetCertificateAt(0).CheckUsageInRole(
-                TlsCertificateRole.ECDH);
+            m_ecdhPeerCertificate = serverCertificate.GetCertificateAt(0).CheckUsageInRole(TlsCertificateRole.ECDH);
         }
 
+        /// <inheritdoc/>
         public override short[] GetClientCertificateTypes()
         {
             /*
@@ -56,40 +61,38 @@ namespace Org.BouncyCastle.Tls
             return new short[]{ ClientCertificateType.ecdsa_fixed_ecdh, ClientCertificateType.rsa_fixed_ecdh };
         }
 
-        public override void SkipClientCredentials()
-        {
-            throw new TlsFatalAlert(AlertDescription.unexpected_message);
-        }
+        /// <inheritdoc/>
+        public override void SkipClientCredentials() => throw new TlsFatalAlert(AlertDescription.unexpected_message);
 
+        /// <inheritdoc/>
         public override void ProcessClientCredentials(TlsCredentials clientCredentials)
         {
-            this.m_agreementCredentials = TlsUtilities.RequireAgreementCredentials(clientCredentials);
+            m_agreementCredentials = TlsUtilities.RequireAgreementCredentials(clientCredentials);
         }
 
+        /// <inheritdoc/>
         public override void GenerateClientKeyExchange(Stream output)
         {
             // In this case, the Client Key Exchange message will be sent, but will be empty.
         }
 
+        /// <inheritdoc/>
         public override void ProcessClientCertificate(Certificate clientCertificate)
         {
-            this.m_ecdhPeerCertificate = clientCertificate.GetCertificateAt(0).CheckUsageInRole(
-                TlsCertificateRole.ECDH);
+            m_ecdhPeerCertificate = clientCertificate.GetCertificateAt(0).CheckUsageInRole(TlsCertificateRole.ECDH);
         }
 
+        /// <inheritdoc/>
         public override void ProcessClientKeyExchange(Stream input)
         {
             // For ecdsa_fixed_ecdh and rsa_fixed_ecdh, the key arrived in the client certificate
         }
 
-        public override bool RequiresCertificateVerify
-        {
-            get { return false; }
-        }
+        /// <inheritdoc/>
+        public override bool RequiresCertificateVerify => false;
 
-        public override TlsSecret GeneratePreMasterSecret()
-        {
-            return m_agreementCredentials.GenerateAgreement(m_ecdhPeerCertificate);
-        }
+        /// <inheritdoc/>
+        public override TlsSecret GeneratePreMasterSecret() =>
+            m_agreementCredentials.GenerateAgreement(m_ecdhPeerCertificate);
     }
 }

@@ -7,40 +7,45 @@ using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Pkix
 {
-    /**
-	 * The <i>Service Provider Interface</i> (<b>SPI</b>)
-	 * for the {@link CertPathValidator CertPathValidator} class. All
-	 * <code>CertPathValidator</code> implementations must include a class (the
-	 * SPI class) that extends this class (<code>CertPathValidatorSpi</code>)
-	 * and implements all of its methods. In general, instances of this class
-	 * should only be accessed through the <code>CertPathValidator</code> class.
-	 * For details, see the Java Cryptography Architecture.<br />
-	 * <br />
-	 * <b>Concurrent Access</b><br />
-	 * <br />
-	 * Instances of this class need not be protected against concurrent
-	 * access from multiple threads. Threads that need to access a single
-	 * <code>CertPathValidatorSpi</code> instance concurrently should synchronize
-	 * amongst themselves and provide the necessary locking before calling the
-	 * wrapping <code>CertPathValidator</code> object.<br />
-	 * <br />
-	 * However, implementations of <code>CertPathValidatorSpi</code> may still
-	 * encounter concurrency issues, since multiple threads each
-	 * manipulating a different <code>CertPathValidatorSpi</code> instance need not
-	 * synchronize.
-	 */
-    /// <summary>
-    /// CertPathValidatorSpi implementation for X.509 Certificate validation a la RFC
-    /// 3280.
+    /// <summary>Validates X.509 certification paths according to the algorithm in RFC 5280 (formerly RFC 3280).
     /// </summary>
+    /// <remarks>
+    /// Instances need not be protected against concurrent access from multiple threads. Threads that need to share
+    /// an instance should synchronize amongst themselves.
+    /// </remarks>
     public class PkixCertPathValidator
     {
+        private readonly bool m_isForCrlCheck;
+
+        /// <summary>Create a validator.</summary>
+        public PkixCertPathValidator()
+            : this(isForCrlCheck: false)
+        {
+        }
+
+        internal PkixCertPathValidator(bool isForCrlCheck)
+        {
+            m_isForCrlCheck = isForCrlCheck;
+        }
+
+        /// <summary>Validate the given certification path.</summary>
+        /// <param name="certPath">The certification path to validate.</param>
+        /// <param name="paramsPkix">The parameters (trust anchors, stores, revocation settings) to use.</param>
+        /// <returns>The result of a successful validation.</returns>
+        /// <exception cref="ArgumentException">The parameters contain no trust anchors.</exception>
+        /// <exception cref="PkixCertPathValidatorException">
+        /// The path is empty or fails validation; <see cref="PkixCertPathValidatorException.Index"/> identifies the
+        /// offending certificate where known.
+        /// </exception>
+        // TODO[api] Rename 'paramsPkix' to 'pkixParams'
         public virtual PkixCertPathValidatorResult Validate(PkixCertPath certPath, PkixParameters paramsPkix)
         {
-			if (paramsPkix.GetTrustAnchors() == null)
+            var pkixParams = paramsPkix;
+
+            if (pkixParams.GetTrustAnchors() == null)
             {
                 throw new ArgumentException(
-					"trustAnchors is null, this is not allowed for certification path validation.",
+                    "trustAnchors is null, this is not allowed for certification path validation.",
                     nameof(paramsPkix));
             }
 
@@ -57,31 +62,79 @@ namespace Org.BouncyCastle.Pkix
             if (n == 0)
                 throw new PkixCertPathValidatorException("Certification path is empty.", null, 0);
 
-			//
+            //
             // (b)
             //
-            // DateTime validDate = PkixCertPathValidatorUtilities.GetValidDate(paramsPkix);
+            DateTime currentDate = DateTime.UtcNow;
+            DateTime validityDate = PkixCertPathValidatorUtilities.GetValidityDate(pkixParams, currentDate);
 
             //
             // (c)
             //
-            var userInitialPolicySet = paramsPkix.GetInitialPolicies();
+            var userInitialPolicySet = pkixParams.GetInitialPolicies();
 
             //
             // (d)
             //
+            var trustAnchors = pkixParams.GetTrustAnchors();
+            int trustAnchorCount = trustAnchors.Count;
+
             TrustAnchor trust;
             try
             {
-                trust = PkixCertPathValidatorUtilities.FindTrustAnchor(certs[certs.Count - 1],
-                    paramsPkix.GetTrustAnchors());
+                trust = PkixCertPathValidatorUtilities.FindTrustAnchor(certs[certs.Count - 1], trustAnchors,
+                    out var verificationException);
 
                 if (trust == null)
-                    throw new PkixCertPathValidatorException("Trust anchor for certification path not found.", null, -1);
+                {
+                    if (verificationException != null)
+                    {
+                        throw new PkixCertPathValidatorException(
+                            "TrustAnchor found but certificate validation failed.", verificationException,
+                            certs.Count - 1, PkixCertPathValidatorReason.InvalidSignature);
+                    }
+
+                    var message = "Trust anchor for certification path not found.";
+                    throw new PkixCertPathValidatorException(message, null, -1,
+                        PkixCertPathValidatorReason.NoTrustAnchor);
+                }
+
+                // Belt and braces: the trust anchor below is what CRL checking is then restricted to, so ensure it
+                // really is one of the supplied ones and not something reached out-of-band.
+                if (!trustAnchors.Contains(trust))
+                {
+                    var message = "Trust anchor for certification path is not one of the supplied trust anchors.";
+                    throw new PkixCertPathValidatorException(message, null, -1,
+                        PkixCertPathValidatorReason.NoTrustAnchor);
+                }
+
+                // A TrustAnchor may be supplied by name + public key only, in which case no certificate to check
+                if (trust.TrustedCert != null)
+                {
+                    CheckCertificate(trust.TrustedCert);
+                }
             }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PkixCertPathValidatorException))
             {
                 throw new PkixCertPathValidatorException(e.Message, e.InnerException, certs.Count - 1);
+            }
+
+            // RFC 5280 - CRLs must originate from the same trust anchor as the target certificate.
+            if (trustAnchorCount > 1)
+            {
+                pkixParams = (PkixParameters)pkixParams.Clone();
+                pkixParams.SetTrustAnchor(trust);
+            }
+
+            /*
+             * TODO[pkix] Move revocation checking into a PkixCertPathChecker
+             * - validate here that no more than one revocation checker is installed.
+             * - add default revocation checker only when none already added.
+             */
+            var certPathCheckers = pkixParams.GetCertPathCheckers();
+            foreach (var certPathChecker in certPathCheckers)
+            {
+                certPathChecker.Init(false);
             }
 
             //
@@ -123,7 +176,7 @@ namespace Org.BouncyCastle.Pkix
             int explicitPolicy;
             var acceptablePolicies = new HashSet<string>();
 
-            if (paramsPkix.IsExplicitPolicyRequired)
+            if (pkixParams.IsExplicitPolicyRequired)
             {
                 explicitPolicy = 0;
             }
@@ -137,7 +190,7 @@ namespace Org.BouncyCastle.Pkix
             //
             int inhibitAnyPolicy;
 
-            if (paramsPkix.IsAnyPolicyInhibited)
+            if (pkixParams.IsAnyPolicyInhibited)
             {
                 inhibitAnyPolicy = 0;
             }
@@ -151,7 +204,7 @@ namespace Org.BouncyCastle.Pkix
             //
             int policyMapping;
 
-            if (paramsPkix.IsPolicyMappingInhibited)
+            if (pkixParams.IsPolicyMappingInhibited)
             {
                 policyMapping = 0;
             }
@@ -176,7 +229,7 @@ namespace Org.BouncyCastle.Pkix
                 }
                 else
                 {
-                    workingIssuerName = new X509Name(trust.CAName);
+                    workingIssuerName = trust.CA;
                     workingPublicKey = trust.CAPublicKey;
                 }
             }
@@ -193,7 +246,7 @@ namespace Org.BouncyCastle.Pkix
             catch (PkixCertPathValidatorException e)
             {
                 throw new PkixCertPathValidatorException(
-                        "Algorithm identifier of public key of trust anchor could not be read.", e, -1);
+                    "Algorithm identifier of public key of trust anchor could not be read.", e, -1, e.Reason);
             }
 
             //DerObjectIdentifier workingPublicKeyAlgorithm = workingAlgID.Algorithm;
@@ -208,20 +261,11 @@ namespace Org.BouncyCastle.Pkix
             // 6.1.3
             //
 
-			var targetConstraints = paramsPkix.GetTargetConstraintsCert();
+            var targetConstraints = pkixParams.GetTargetConstraintsCert();
             if (targetConstraints != null && !targetConstraints.Match(certs[0]))
             {
                 throw new PkixCertPathValidatorException(
-					"Target certificate in certification path does not match targetConstraints.", null, 0);
-            }
-
-            //
-            // initialize CertPathChecker's
-            //
-            var certPathCheckers = paramsPkix.GetCertPathCheckers();
-            foreach (var certPathChecker in certPathCheckers)
-            {
-                certPathChecker.Init(false);
+                    "Target certificate in certification path does not match targetConstraints.", null, 0);
             }
 
             X509Certificate cert = null;
@@ -242,18 +286,21 @@ namespace Org.BouncyCastle.Pkix
                 // first time from the TrustAnchor
                 //
                 cert = certs[index];
+                bool verificationAlreadyPerformed = (index == certs.Count - 1);
+
+                CheckCertificate(cert);
 
                 //
                 // 6.1.3
                 //
 
-                Rfc3280CertPathUtilities.ProcessCertA(certPath, paramsPkix, index, workingPublicKey,
-					workingIssuerName, sign);
+                Rfc3280CertPathUtilities.ProcessCertA(certPath, pkixParams, currentDate, validityDate, index,
+                    workingPublicKey, verificationAlreadyPerformed, workingIssuerName, sign);
 
-                Rfc3280CertPathUtilities.ProcessCertBC(certPath, index, nameConstraintValidator);
+                Rfc3280CertPathUtilities.ProcessCertBC(certPath, index, nameConstraintValidator, m_isForCrlCheck);
 
-                validPolicyTree = Rfc3280CertPathUtilities.ProcessCertD(certPath, index,
-					acceptablePolicies, validPolicyTree, policyNodes, inhibitAnyPolicy);
+                validPolicyTree = Rfc3280CertPathUtilities.ProcessCertD(certPath, index, acceptablePolicies,
+                    validPolicyTree, policyNodes, inhibitAnyPolicy, m_isForCrlCheck);
 
                 validPolicyTree = Rfc3280CertPathUtilities.ProcessCertE(certPath, index, validPolicyTree);
 
@@ -272,13 +319,14 @@ namespace Org.BouncyCastle.Pkix
                             continue;
 
                         throw new PkixCertPathValidatorException(
-							"Version 1 certificates can't be used as CA ones.", null, index);
+                            "Version 1 certificates can't be used as CA ones.", null, index,
+                            PkixCertPathValidatorReason.NotCACertificate);
                     }
 
                     Rfc3280CertPathUtilities.PrepareNextCertA(certPath, index);
 
                     validPolicyTree = Rfc3280CertPathUtilities.PrepareCertB(certPath, index, policyNodes,
-						validPolicyTree, policyMapping);
+                        validPolicyTree, policyMapping);
 
                     Rfc3280CertPathUtilities.PrepareNextCertG(certPath, index, nameConstraintValidator);
 
@@ -297,44 +345,45 @@ namespace Org.BouncyCastle.Pkix
                     inhibitAnyPolicy = Rfc3280CertPathUtilities.PrepareNextCertJ(certPath, index, inhibitAnyPolicy);
 
                     // (k)
-                    Rfc3280CertPathUtilities.PrepareNextCertK(certPath, index);
+                    BasicConstraints caBasicConstraints = Rfc3280CertPathUtilities.PrepareNextCertK(certPath, index);
 
                     // (l)
                     maxPathLength = Rfc3280CertPathUtilities.PrepareNextCertL(certPath, index, maxPathLength);
 
                     // (m)
-                    maxPathLength = Rfc3280CertPathUtilities.PrepareNextCertM(certPath, index, maxPathLength);
+                    maxPathLength = Rfc3280CertPathUtilities.PrepareNextCertM(certPath, index, maxPathLength,
+                        caBasicConstraints);
 
                     // (n)
                     Rfc3280CertPathUtilities.PrepareNextCertN(certPath, index);
 
-					var criticalExtensions1 = cert.GetCriticalExtensionOids();
+                    var criticalExtensions1 = cert.GetCriticalExtensionOids();
 
-					if (criticalExtensions1 != null)
-					{
-						criticalExtensions1 = new HashSet<string>(criticalExtensions1);
+                    if (criticalExtensions1 != null)
+                    {
+                        criticalExtensions1 = new HashSet<string>(criticalExtensions1);
 
-						// these extensions are handled by the algorithm
-						criticalExtensions1.Remove(X509Extensions.KeyUsage.Id);
-						criticalExtensions1.Remove(X509Extensions.CertificatePolicies.Id);
-						criticalExtensions1.Remove(X509Extensions.PolicyMappings.Id);
-						criticalExtensions1.Remove(X509Extensions.InhibitAnyPolicy.Id);
-						criticalExtensions1.Remove(X509Extensions.IssuingDistributionPoint.Id);
-						criticalExtensions1.Remove(X509Extensions.DeltaCrlIndicator.Id);
-						criticalExtensions1.Remove(X509Extensions.PolicyConstraints.Id);
-						criticalExtensions1.Remove(X509Extensions.BasicConstraints.Id);
-						criticalExtensions1.Remove(X509Extensions.SubjectAlternativeName.Id);
-						criticalExtensions1.Remove(X509Extensions.NameConstraints.Id);
-					}
-					else
-					{
-						criticalExtensions1 = new HashSet<string>();
-					}
+                        // these extensions are handled by the algorithm
+                        criticalExtensions1.Remove(X509Extensions.KeyUsage.Id);
+                        criticalExtensions1.Remove(X509Extensions.CertificatePolicies.Id);
+                        criticalExtensions1.Remove(X509Extensions.PolicyMappings.Id);
+                        criticalExtensions1.Remove(X509Extensions.InhibitAnyPolicy.Id);
+                        criticalExtensions1.Remove(X509Extensions.IssuingDistributionPoint.Id);
+                        criticalExtensions1.Remove(X509Extensions.DeltaCrlIndicator.Id);
+                        criticalExtensions1.Remove(X509Extensions.PolicyConstraints.Id);
+                        criticalExtensions1.Remove(X509Extensions.BasicConstraints.Id);
+                        criticalExtensions1.Remove(X509Extensions.SubjectAlternativeName.Id);
+                        criticalExtensions1.Remove(X509Extensions.NameConstraints.Id);
+                    }
+                    else
+                    {
+                        criticalExtensions1 = new HashSet<string>();
+                    }
 
-					// (o)
-					Rfc3280CertPathUtilities.PrepareNextCertO(certPath, index, criticalExtensions1, certPathCheckers);
+                    // (o)
+                    Rfc3280CertPathUtilities.PrepareNextCertO(certPath, index, criticalExtensions1, certPathCheckers);
 
-					// set signing certificate for next round
+                    // set signing certificate for next round
                     sign = cert;
 
                     // (c)
@@ -347,14 +396,12 @@ namespace Org.BouncyCastle.Pkix
                     }
                     catch (PkixCertPathValidatorException e)
                     {
-                        throw new PkixCertPathValidatorException("Next working key could not be retrieved.", e, index);
+                        throw new PkixCertPathValidatorException("Next working key could not be retrieved.", e, index,
+                            e.Reason);
                     }
 
+                    // (e), (f)
                     workingAlgID = PkixCertPathValidatorUtilities.GetAlgorithmIdentifier(workingPublicKey);
-                    // (f)
-                    //workingPublicKeyAlgorithm = workingAlgID.Algorithm;
-                    // (e)
-                    //workingPublicKeyParameters = workingAlgID.Parameters;
                 }
             }
 
@@ -401,15 +448,24 @@ namespace Org.BouncyCastle.Pkix
 
             Rfc3280CertPathUtilities.WrapupCertF(certPath, index + 1, certPathCheckers, criticalExtensions);
 
-            PkixPolicyNode intersection = Rfc3280CertPathUtilities.WrapupCertG(certPath, paramsPkix,
+            PkixPolicyNode intersection = Rfc3280CertPathUtilities.WrapupCertG(certPath, pkixParams,
                 userInitialPolicySet, index + 1, policyNodes, validPolicyTree, acceptablePolicies);
 
             if ((explicitPolicy > 0) || (intersection != null))
-            {
-				return new PkixCertPathValidatorResult(trust, intersection, cert.GetPublicKey());
-			}
+                return new PkixCertPathValidatorResult(trust, intersection, cert.GetPublicKey());
 
-			throw new PkixCertPathValidatorException("Path processing failed on policy.", null, index);
+            throw new PkixCertPathValidatorException("Path processing failed on policy.", null, index,
+                PkixCertPathValidatorReason.InvalidPolicy);
+        }
+
+        private static void CheckCertificate(X509Certificate cert)
+        {
+            /*
+             * NOTE: Unlike bc-java, only our own Org.BouncyCastle.X509.X509Certificate implementation is
+             * supported, so no decode/import checks are needed.
+             *
+             * If this ever becomes active, it should throw PkixCertPathValidatorException (including index).
+             */
         }
     }
 }

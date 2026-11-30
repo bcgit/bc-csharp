@@ -1,7 +1,14 @@
 ﻿using System;
 using System.Diagnostics;
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+#endif
 
 using Org.BouncyCastle.Crypto.Utilities;
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+using Org.BouncyCastle.Math.Raw;
+#endif
 using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Digests
@@ -25,22 +32,32 @@ namespace Org.BouncyCastle.Crypto.Digests
         };
 
         private readonly ulong[] state = new ulong[25];
+        /// <summary>The data queue holding input not yet absorbed.</summary>
         protected byte[] dataQueue = new byte[192];
+        /// <summary>The rate of the sponge, in bits.</summary>
         protected int rate;
+        /// <summary>The number of bits in the data queue.</summary>
         protected int bitsInQueue;
+        /// <summary>The length of the fixed output, in bits.</summary>
         protected internal int fixedOutputLength;
+        /// <summary>Whether the sponge is in the squeezing phase.</summary>
         protected bool squeezing;
 
+        /// <summary>Create a new <see cref="KeccakDigest"/>.</summary>
         public KeccakDigest()
             : this(288)
         {
         }
 
+        /// <summary>Create a new <see cref="KeccakDigest"/>.</summary>
+        /// <param name="bitLength">The bit length.</param>
         public KeccakDigest(int bitLength)
         {
             Init(bitLength);
         }
 
+        /// <summary>Create a copy of the given <see cref="KeccakDigest"/>.</summary>
+        /// <param name="source">The instance to copy.</param>
         public KeccakDigest(KeccakDigest source)
         {
             CopyIn(source);
@@ -56,33 +73,39 @@ namespace Org.BouncyCastle.Crypto.Digests
             this.squeezing = source.squeezing;
         }
 
+        /// <inheritdoc/>
         public virtual string AlgorithmName
         {
             get { return "Keccak-" + fixedOutputLength; }
         }
 
+        /// <inheritdoc/>
         public virtual int GetDigestSize()
         {
             return fixedOutputLength >> 3;
         }
 
+        /// <inheritdoc/>
         public virtual void Update(byte input)
         {
             Absorb(input);
         }
 
+        /// <inheritdoc/>
         public virtual void BlockUpdate(byte[] input, int inOff, int len)
         {
             Absorb(input, inOff, len);
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual void BlockUpdate(ReadOnlySpan<byte> input)
         {
             Absorb(input);
         }
 #endif
 
+        /// <inheritdoc/>
         public virtual int DoFinal(byte[] output, int outOff)
         {
             Squeeze(output, outOff, fixedOutputLength);
@@ -93,6 +116,7 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual int DoFinal(Span<byte> output)
         {
             int digestSize = GetDigestSize();
@@ -125,6 +149,7 @@ namespace Org.BouncyCastle.Crypto.Digests
             return GetDigestSize();
         }
 
+        /// <inheritdoc/>
         public virtual void Reset()
         {
             Init(fixedOutputLength);
@@ -170,6 +195,8 @@ namespace Org.BouncyCastle.Crypto.Digests
             this.fixedOutputLength = (1600 - rate) >> 1;
         }
 
+        /// <summary>Absorb input into the sponge.</summary>
+        /// <param name="data">The input.</param>
         protected void Absorb(byte data)
         {
             if ((bitsInQueue & 7) != 0)
@@ -189,6 +216,10 @@ namespace Org.BouncyCastle.Crypto.Digests
             }
         }
 
+        /// <summary>Absorb input into the sponge.</summary>
+        /// <param name="data">The input.</param>
+        /// <param name="off">The offset into <paramref name="data"/> at which the input starts.</param>
+        /// <param name="len">The number of bytes of input.</param>
         protected void Absorb(byte[] data, int off, int len)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -231,6 +262,8 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Absorb input into the sponge.</summary>
+        /// <param name="data">The input.</param>
         protected void Absorb(ReadOnlySpan<byte> data)
         {
             if ((bitsInQueue & 7) != 0)
@@ -270,6 +303,9 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 #endif
 
+        /// <summary>Absorb a number of bits of input into the sponge.</summary>
+        /// <param name="data">The input bits, in the low bits of the value.</param>
+        /// <param name="bits">The number of bits.</param>
         protected void AbsorbBits(int data, int bits)
         {
             if (bits < 1 || bits > 7)
@@ -322,6 +358,10 @@ namespace Org.BouncyCastle.Crypto.Digests
             squeezing = true;
         }
 
+        /// <summary>Squeeze output from the sponge.</summary>
+        /// <param name="output">The buffer to receive the output.</param>
+        /// <param name="offset">The offset into <paramref name="output"/> at which to start writing.</param>
+        /// <param name="outputLength">The number of bits to squeeze.</param>
         // TODO[api] Not needed under NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         protected void Squeeze(byte[] output, int offset, long outputLength)
         {
@@ -339,12 +379,12 @@ namespace Org.BouncyCastle.Crypto.Digests
 
                 if (outputLength <= availableBits)
                 {
-                    Array.Copy(dataQueue, dataQueuePos, output, offset, (int)outputLength >> 3);
+                    SqueezePartialState(dataQueuePos, (int)outputLength >> 3, output, offset);
                     bitsInQueue -= (int)outputLength;
                     return;
                 }
 
-                Array.Copy(dataQueue, dataQueuePos, output, offset, availableBits >> 3);
+                SqueezePartialState(dataQueuePos, availableBits >> 3, output, offset);
                 offset += availableBits >> 3;
                 outputLength -= availableBits;
                 bitsInQueue = 0;
@@ -353,7 +393,7 @@ namespace Org.BouncyCastle.Crypto.Digests
             while (outputLength >= rate)
             {
                 KeccakPermutation(state);
-                Pack.UInt64_To_LE(state, 0, rate >> 6, output, offset);
+                SqueezeFullState(output, offset);
                 offset += rate >> 3;
                 outputLength -= rate;
             }
@@ -361,13 +401,14 @@ namespace Org.BouncyCastle.Crypto.Digests
             if (outputLength > 0)
             {
                 KeccakPermutation(state);
-                Pack.UInt64_To_LE(state, 0, rate >> 6, dataQueue, 0);
-                Array.Copy(dataQueue, 0, output, offset, (int)outputLength >> 3);
+                SqueezePartialState(0, (int)outputLength >> 3, output, offset);
                 bitsInQueue = rate - (int)outputLength;
             }
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Squeeze output from the sponge.</summary>
+        /// <param name="output">The buffer to receive the output.</param>
         protected void Squeeze(Span<byte> output)
         {
             int rateBytes = rate >> 3;
@@ -383,12 +424,12 @@ namespace Org.BouncyCastle.Crypto.Digests
 
                 if (output.Length <= available)
                 {
-                    output.CopyFrom(dataQueue.AsSpan(dataQueuePos));
+                    SqueezePartialState(dataQueuePos, output.Length, output);
                     bitsInQueue -= output.Length << 3;
                     return;
                 }
 
-                output[..available].CopyFrom(dataQueue.AsSpan(dataQueuePos));
+                SqueezePartialState(dataQueuePos, available, output);
                 output = output[available..];
                 bitsInQueue = 0;
             }
@@ -396,16 +437,76 @@ namespace Org.BouncyCastle.Crypto.Digests
             while (output.Length >= rateBytes)
             {
                 KeccakPermutation(state);
-                Pack.UInt64_To_LE(state[..(rate >> 6)], output);
+                SqueezeFullState(output);
                 output = output[rateBytes..];
             }
 
             if (!output.IsEmpty)
             {
                 KeccakPermutation(state);
-                Pack.UInt64_To_LE(state, 0, rate >> 6, dataQueue, 0);
-                output.CopyFrom(dataQueue);
+                SqueezePartialState(0, output.Length, output);
                 bitsInQueue = rate - (output.Length << 3);
+            }
+        }
+#endif
+
+        private void EnsureQueuePacked(int byteOff, int byteLen)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            if (BitConverter.IsLittleEndian)
+                return;
+#endif
+
+            int from = (byteOff + 7) / 8;
+            int to = (byteOff + byteLen + 7) / 8;
+            Pack.UInt64_To_LE(state, from, to - from, dataQueue, from * 8);
+        }
+
+        private void SqueezeFullState(byte[] output, int outputOff)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            SqueezeFullState(output.AsSpan(outputOff));
+#else
+            Pack.UInt64_To_LE(state, 0, rate >> 6, output, outputOff);
+#endif
+        }
+
+        private void SqueezePartialState(int byteOff, int byteLen, byte[] output, int outputOff)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            SqueezePartialState(byteOff, byteLen, output.AsSpan(outputOff));
+#else
+            EnsureQueuePacked(byteOff, byteLen);
+            Array.Copy(dataQueue, byteOff, output, outputOff, byteLen);
+#endif
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void SqueezeFullState(Span<byte> output)
+        {
+            var fullState = state.AsSpan(0, rate >> 6);
+            if (BitConverter.IsLittleEndian)
+            {
+                MemoryMarshal.AsBytes(fullState).CopyTo(output);
+            }
+            else
+            {
+                Pack.UInt64_To_LE(fullState, output);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void SqueezePartialState(int byteOff, int byteLen, Span<byte> output)
+        {
+            if (BitConverter.IsLittleEndian)
+            {
+                MemoryMarshal.AsBytes(state.AsSpan()).Slice(byteOff, byteLen).CopyTo(output);
+            }
+            else
+            {
+                EnsureQueuePacked(byteOff, byteLen);
+                dataQueue.AsSpan(byteOff, byteLen).CopyTo(output);
             }
         }
 #endif
@@ -413,11 +514,18 @@ namespace Org.BouncyCastle.Crypto.Digests
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         private void KeccakAbsorb(ReadOnlySpan<byte> data)
         {
-            int count = rate >> 6, off = 0;
-            for (int i = 0; i < count; ++i)
+            if (BitConverter.IsLittleEndian)
             {
-                state[i] ^= Pack.LE_To_UInt64(data[off..]);
-                off += 8;
+                Nat.XorTo64(rate >> 6, MemoryMarshal.Cast<byte, ulong>(data), state);
+            }
+            else
+            {
+                int count = rate >> 6, off = 0;
+                for (int i = 0; i < count; ++i)
+                {
+                    state[i] ^= Pack.LE_To_UInt64(data[off..]);
+                    off += 8;
+                }
             }
 
             KeccakPermutation(state);
@@ -550,11 +658,13 @@ namespace Org.BouncyCastle.Crypto.Digests
             A[20] = a20; A[21] = a21; A[22] = a22; A[23] = a23; A[24] = a24;
         }
 
+        /// <inheritdoc/>
         public virtual IMemoable Copy()
         {
             return new KeccakDigest(this);
         }
 
+        /// <inheritdoc/>
         public virtual void Reset(IMemoable other)
         {
             CopyIn((KeccakDigest)other);

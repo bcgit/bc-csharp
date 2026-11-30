@@ -1,19 +1,15 @@
-using System;
-
 using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Asn1.X9;
-using Org.BouncyCastle.Crypto.EC;
-using Org.BouncyCastle.Math;
-using Org.BouncyCastle.Math.EC;
-using Org.BouncyCastle.Security;
-using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Agreement;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Math;
+using Org.BouncyCastle.Math.EC;
+using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
 using Org.BouncyCastle.Utilities.Test;
@@ -281,7 +277,7 @@ namespace Org.BouncyCastle.Crypto.Tests
                 curve,
                 curve.DecodePoint(Hex.Decode("0457927098FA932E7C0A96D3FD5B706EF7E5F5C156E16B7E7C86038552E91D61D8EE5077C33FECF6F1A16B268DE469C3C7744EA9A971649FC7A9616305")), // G
                 new BigInteger("220855883097298041197912187592864814557886993776713230936715041207411783"), // n
-                BigInteger.ValueOf(4)); // h
+                BigInteger.Four); // h
 
             ECPrivateKeyParameters priKey = new ECPrivateKeyParameters(
                 "ECDSA",
@@ -586,7 +582,7 @@ namespace Org.BouncyCastle.Crypto.Tests
                 curve.DecodePoint(
                     Hex.Decode("0457927098FA932E7C0A96D3FD5B706EF7E5F5C156E16B7E7C86038552E91D61D8EE5077C33FECF6F1A16B268DE469C3C7744EA9A971649FC7A9616305")), // G
                 new BigInteger("220855883097298041197912187592864814557886993776713230936715041207411783"), // n
-                BigInteger.ValueOf(4)); // h
+                BigInteger.Four); // h
 
             ECPrivateKeyParameters priKey = new ECPrivateKeyParameters(
                 "ECDSA",
@@ -750,7 +746,7 @@ namespace Org.BouncyCastle.Crypto.Tests
             BigInteger a = new BigInteger(1, Hex.DecodeStrict("2AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA984914A144"));
             BigInteger b = new BigInteger(1, Hex.DecodeStrict("7B425ED097B425ED097B425ED097B425ED097B425ED097B4260B5E9C7710C864"));
             BigInteger n = new BigInteger(1, Hex.DecodeStrict("1000000000000000000000000000000014DEF9DEA2F79CD65812631A5CF5D3ED"));
-            BigInteger h = BigInteger.ValueOf(8);
+            BigInteger h = BigInteger.Eight;
 
             ECCurve curve = new FpCurve(q, a, b, n, h);
             X9ECPoint G = new X9ECPoint(curve,
@@ -909,28 +905,50 @@ namespace Org.BouncyCastle.Crypto.Tests
             AsymmetricCipherKeyPair V1,
             AsymmetricCipherKeyPair V2)
         {
-            ECMqvBasicAgreement u = new ECMqvBasicAgreement();
-            u.Init(new MqvPrivateParameters(
+            var uPrivate = new MqvPrivateParameters(
                 (ECPrivateKeyParameters)U1.Private,
                 (ECPrivateKeyParameters)U2.Private,
-                (ECPublicKeyParameters)U2.Public));
-            BigInteger ux = u.CalculateAgreement(new MqvPublicParameters(
-                (ECPublicKeyParameters)V1.Public,
-                (ECPublicKeyParameters)V2.Public));
-
-            ECMqvBasicAgreement v = new ECMqvBasicAgreement();
-            v.Init(new MqvPrivateParameters(
+                (ECPublicKeyParameters)U2.Public);
+            var uPublic = new MqvPublicParameters(
+                (ECPublicKeyParameters)U1.Public,
+                (ECPublicKeyParameters)U2.Public);
+            var vPrivate = new MqvPrivateParameters(
                 (ECPrivateKeyParameters)V1.Private,
                 (ECPrivateKeyParameters)V2.Private,
-                (ECPublicKeyParameters)V2.Public));
-            BigInteger vx = v.CalculateAgreement(new MqvPublicParameters(
-                (ECPublicKeyParameters)U1.Public,
-                (ECPublicKeyParameters)U2.Public));
+                (ECPublicKeyParameters)V2.Public);
+            var vPublic = new MqvPublicParameters(
+                (ECPublicKeyParameters)V1.Public,
+                (ECPublicKeyParameters)V2.Public);
+
+            ECMqvBasicAgreement u = new ECMqvBasicAgreement();
+            u.Init(uPrivate);
+            BigInteger ux = u.CalculateAgreement(vPublic);
+
+            ECMqvBasicAgreement v = new ECMqvBasicAgreement();
+            v.Init(vPrivate);
+            BigInteger vx = v.CalculateAgreement(uPublic);
+
+            // The raw agreement must give the fixed-length encoding of the basic agreement's value
+            byte[] uRaw = CalculateRawMqvAgreement(uPrivate, vPublic);
+            byte[] vRaw = CalculateRawMqvAgreement(vPrivate, uPublic);
+            byte[] expectedRaw = BigIntegers.AsUnsignedByteArray(u.GetFieldSize(), ux);
+            if (!Arrays.AreEqual(expectedRaw, uRaw) || !Arrays.AreEqual(expectedRaw, vRaw))
+                return null;
 
             if (ux.Equals(vx))
                 return ux;
 
             return null;
+        }
+
+        private static byte[] CalculateRawMqvAgreement(MqvPrivateParameters privateParameters,
+            MqvPublicParameters publicParameters)
+        {
+            ECMqvRawAgreement agreement = new ECMqvRawAgreement();
+            agreement.Init(privateParameters);
+            byte[] result = new byte[agreement.AgreementSize];
+            agreement.CalculateAgreement(publicParameters, result, 0);
+            return result;
         }
 
         public override string Name

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Engines;
@@ -13,15 +13,21 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
     {
         private readonly int m_signatureScheme;
 
+        /// <summary>Create a new <see cref="BcTlsRsaPssVerifier"/>.</summary>
+        /// <param name="crypto">The crypto.</param>
+        /// <param name="publicKey">The public key.</param>
+        /// <param name="signatureScheme">The signature scheme.</param>
         public BcTlsRsaPssVerifier(BcTlsCrypto crypto, RsaKeyParameters publicKey, int signatureScheme)
             : base(crypto, publicKey)
         {
             if (!SignatureScheme.IsRsaPss(signatureScheme))
-                throw new ArgumentException("signatureScheme");
+                throw new ArgumentException($"{SignatureScheme.GetText(signatureScheme)} is not RSA/PSS",
+                    nameof(signatureScheme));
 
-            this.m_signatureScheme = signatureScheme;
+            m_signatureScheme = signatureScheme;
         }
 
+        /// <inheritdoc/>
         public override bool VerifyRawSignature(DigitallySigned digitallySigned, byte[] hash)
         {
             SignatureAndHashAlgorithm algorithm = digitallySigned.Algorithm;

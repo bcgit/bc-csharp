@@ -1,36 +1,40 @@
-﻿using System;
-
-using Org.BouncyCastle.Tls;
-using Org.BouncyCastle.Utilities;
+using System;
 
 namespace Org.BouncyCastle.Asn1.Crmf
 {
+    /// <summary>The ProofOfPossession choice of RFC 4211.</summary>
     public class ProofOfPossession
         : Asn1Encodable, IAsn1Choice
     {
+        /// <summary>The <c>TYPE_RA_VERIFIED</c> constant, with the value <c>0</c>.</summary>
         public const int TYPE_RA_VERIFIED = 0;
+        /// <summary>The <c>TYPE_SIGNING_KEY</c> constant, with the value <c>1</c>.</summary>
         public const int TYPE_SIGNING_KEY = 1;
+        /// <summary>The <c>TYPE_KEY_ENCIPHERMENT</c> constant, with the value <c>2</c>.</summary>
         public const int TYPE_KEY_ENCIPHERMENT = 2;
+        /// <summary>The <c>TYPE_KEY_AGREEMENT</c> constant, with the value <c>3</c>.</summary>
         public const int TYPE_KEY_AGREEMENT = 3;
 
-        public static ProofOfPossession GetInstance(object obj)
-        {
-            if (obj == null)
-                return null;
+        /// <summary>Return an <see cref="ProofOfPossession"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="ProofOfPossession"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="ProofOfPossession"/>, or null if <paramref name="obj"/> is null.</returns>
+        public static ProofOfPossession GetInstance(object obj) => Asn1Utilities.GetInstanceChoice(obj, GetOptional);
 
-            if (obj is Asn1Encodable element)
-            {
-                var result = GetOptional(element);
-                if (result != null)
-                    return result;
-            }
-
-            throw new ArgumentException("Invalid object: " + Platform.GetTypeName(obj), nameof(obj));
-        }
-
+        /// <summary>Return an <see cref="ProofOfPossession"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="ProofOfPossession"/>.</returns>
         public static ProofOfPossession GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetInstanceChoice(taggedObject, declaredExplicit, GetInstance);
 
+        /// <summary>Return an <see cref="ProofOfPossession"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="ProofOfPossession"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static ProofOfPossession GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -39,7 +43,8 @@ namespace Org.BouncyCastle.Asn1.Crmf
             if (element is ProofOfPossession proofOfPossession)
                 return proofOfPossession;
 
-            if (element is Asn1TaggedObject taggedObject)
+            Asn1TaggedObject taggedObject = Asn1TaggedObject.GetOptional(element);
+            if (taggedObject != null)
             {
                 Asn1Encodable baseObject = GetOptionalBaseObject(taggedObject);
                 if (baseObject != null)
@@ -49,6 +54,10 @@ namespace Org.BouncyCastle.Asn1.Crmf
             return null;
         }
 
+        /// <summary>Return an <see cref="ProofOfPossession"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="ProofOfPossession"/>.</returns>
         public static ProofOfPossession GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetTaggedChoice(taggedObject, declaredExplicit, GetInstance);
 
@@ -59,13 +68,13 @@ namespace Org.BouncyCastle.Asn1.Crmf
                 switch (taggedObject.TagNo)
                 {
                 case 0:
-                    return DerNull.GetInstance(taggedObject, false);
+                    return Asn1Null.GetTagged(taggedObject, false);
                 case 1:
-                    return PopoSigningKey.GetInstance(taggedObject, false);
+                    return PopoSigningKey.GetTagged(taggedObject, false);
                 case 2:
                 case 3:
                     // CHOICE so explicit
-                    return PopoPrivKey.GetInstance(taggedObject, true);
+                    return PopoPrivKey.GetTagged(taggedObject, true);
                 }
             }
             return null;
@@ -101,8 +110,10 @@ namespace Org.BouncyCastle.Asn1.Crmf
         {
         }
 
+        /// <summary>Gets the type.</summary>
         public virtual int Type => m_tagNo;
 
+        /// <summary>Gets the object.</summary>
         public virtual Asn1Encodable Object => m_obj;
 
         /**

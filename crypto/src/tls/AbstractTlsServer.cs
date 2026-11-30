@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
@@ -11,72 +10,103 @@ namespace Org.BouncyCastle.Tls
     public abstract class AbstractTlsServer
         : AbstractTlsPeer, TlsServer
     {
+        /// <summary>The context.</summary>
         protected TlsServerContext m_context;
+        /// <summary>The protocol versions.</summary>
         protected ProtocolVersion[] m_protocolVersions;
+        /// <summary>The cipher suites.</summary>
         protected int[] m_cipherSuites;
 
+        /// <summary>The offered cipher suites.</summary>
         protected int[] m_offeredCipherSuites;
+        /// <summary>The client extensions.</summary>
         protected IDictionary<int, byte[]> m_clientExtensions;
 
+        /// <summary>The encrypt then MAC offered.</summary>
         protected bool m_encryptThenMACOffered;
+        /// <summary>The max fragment length offered.</summary>
         protected short m_maxFragmentLengthOffered;
+        /// <summary>The truncated h mac offered.</summary>
         protected bool m_truncatedHMacOffered;
+        /// <summary>The client sent EC point formats.</summary>
         protected bool m_clientSentECPointFormats;
+        /// <summary>The certificate status request.</summary>
         protected CertificateStatusRequest m_certificateStatusRequest;
+        /// <summary>The status request v 2.</summary>
         protected IList<CertificateStatusRequestItemV2> m_statusRequestV2;
+        /// <summary>The trusted CA keys.</summary>
         protected IList<TrustedAuthority> m_trustedCAKeys;
 
+        /// <summary>The selected cipher suite.</summary>
         protected int m_selectedCipherSuite;
+        /// <summary>The client protocol names.</summary>
         protected IList<ProtocolName> m_clientProtocolNames;
+        /// <summary>The selected protocol name.</summary>
         protected ProtocolName m_selectedProtocolName;
 
+        /// <summary>The server extensions.</summary>
         protected readonly IDictionary<int, byte[]> m_serverExtensions = new Dictionary<int, byte[]>();
 
+        /// <summary>Create a new <see cref="AbstractTlsServer"/>.</summary>
+        /// <param name="crypto">The crypto.</param>
         public AbstractTlsServer(TlsCrypto crypto)
             : base(crypto)
         {
         }
 
-        protected virtual bool AllowCertificateStatus()
-        {
-            return true;
-        }
+        /// <summary>
+        /// Whether to echo a client's "status_request" extension (<i>RFC 6066 sec. 8</i>) in the extended server hello,
+        /// so that a stapled OCSP response can be sent.
+        /// </summary>
+        /// <remarks>
+        /// Echoing it makes <see cref="GetCertificateStatus"/> be called with
+        /// <see cref="SecurityParameters.StatusRequestVersion"/> of 1; it does not oblige the server to actually supply
+        /// a response.
+        /// <para>
+        /// This governs (D)TLS 1.2 and earlier, where the echo is what announces the "certificate_status" message. TLS
+        /// 1.3 has no echo to send - the response rides in a per-<see cref="CertificateEntry"/> extension - so there
+        /// <see cref="GetCertificateStatus"/> is called whenever the client offered "status_request", whatever this
+        /// returns, and returning null from it is how a TLS 1.3 server declines to staple.
+        /// </para>
+        /// </remarks>
+        /// <returns><c>true</c> (the default) to echo "status_request" when the client offered it.</returns>
+        protected virtual bool AllowCertificateStatus() => true;
 
-        protected virtual bool AllowEncryptThenMac()
-        {
-            return true;
-        }
+        /// <summary>Determine whether the encrypt_then_mac extension may be negotiated.</summary>
+        /// <returns>true if the extension may be negotiated, false otherwise.</returns>
+        protected virtual bool AllowEncryptThenMac() => true;
 
-        protected virtual bool AllowMultiCertStatus()
-        {
-            return false;
-        }
+        /// <summary>
+        /// Whether to echo a client's "status_request_v2" extension (<i>RFC 6961 sec. 2.2</i>) in the extended server
+        /// hello.
+        /// </summary>
+        /// <remarks>
+        /// When the client offered both, echoing this one takes precedence over "status_request", and
+        /// <see cref="GetCertificateStatus"/> is then called with <see cref="SecurityParameters.StatusRequestVersion"/>
+        /// of 2 - so a server overriding this must be prepared to return a
+        /// <see cref="CertificateStatusType.ocsp_multi"/> status.
+        /// /// </remarks>
+        /// <returns><c>false</c> (the default) to leave "status_request_v2" unanswered.</returns>
+        protected virtual bool AllowMultiCertStatus() => false;
 
-        protected virtual bool AllowTruncatedHmac()
-        {
-            return false;
-        }
+        /// <summary>Determine whether the truncated_hmac extension may be negotiated.</summary>
+        /// <returns>true if the extension may be negotiated, false otherwise.</returns>
+        protected virtual bool AllowTruncatedHmac() => false;
 
-        protected virtual bool AllowTrustedCAIndication()
-        {
-            return false;
-        }
+        /// <summary>Determine whether the trusted_ca_keys extension may be acknowledged.</summary>
+        /// <returns>true if the extension may be acknowledged, false otherwise.</returns>
+        protected virtual bool AllowTrustedCAIndication() => false;
 
-        protected virtual string GetDetailMessageNoCipherSuite()
-        {
-            return "No selectable cipher suite";
-        }
+        /// <summary>Return the detail message no cipher suite.</summary>
+        protected virtual string GetDetailMessageNoCipherSuite() => "No selectable cipher suite";
 
-        protected virtual int GetMaximumDefaultCurveBits()
-        {
-            return NamedGroup.GetCurveBits(NamedGroup.secp521r1);
-        }
+        /// <summary>Return the maximum default curve bits.</summary>
+        protected virtual int GetMaximumDefaultCurveBits() => NamedGroup.GetCurveBits(NamedGroup.secp521r1);
 
-        protected virtual int GetMaximumDefaultFiniteFieldBits()
-        {
-            return NamedGroup.GetFiniteFieldBits(NamedGroup.ffdhe8192);
-        }
+        /// <summary>Return the maximum default finite field bits.</summary>
+        protected virtual int GetMaximumDefaultFiniteFieldBits() => NamedGroup.GetFiniteFieldBits(NamedGroup.ffdhe8192);
 
+        /// <summary>Return the maximum negotiable curve bits.</summary>
         protected virtual int GetMaximumNegotiableCurveBits()
         {
             int maxBits = 0;
@@ -100,6 +130,7 @@ namespace Org.BouncyCastle.Tls
             return maxBits;
         }
 
+        /// <summary>Return the maximum negotiable finite field bits.</summary>
         protected virtual int GetMaximumNegotiableFiniteFieldBits()
         {
             int maxBits = 0;
@@ -125,33 +156,50 @@ namespace Org.BouncyCastle.Tls
             return maxBits;
         }
 
-        protected virtual IList<ProtocolName> GetProtocolNames()
-        {
-            return null;
-        }
+        /// <summary>Return the protocol names.</summary>
+        protected virtual IList<ProtocolName> GetProtocolNames() => null;
 
+        /// <summary>Determine whether a cipher suite can be selected, given what the client supports.</summary>
+        /// <param name="cipherSuite">The cipher suite.</param>
+        /// <param name="availCurveBits">
+        /// The size in bits of the largest elliptic curve that can be used, or 0 if none.
+        /// </param>
+        /// <param name="availFiniteFieldBits">
+        /// The size in bits of the largest finite field group that can be used, or 0 if none.
+        /// </param>
+        /// <param name="sigAlgs">The signature algorithms that can be used.</param>
+        /// <returns>true if the cipher suite can be selected, false otherwise.</returns>
         protected virtual bool IsSelectableCipherSuite(int cipherSuite, int availCurveBits, int availFiniteFieldBits,
             IList<short> sigAlgs)
         {
-            // TODO[tls13] The version check should be separated out (eventually select ciphersuite before version)
             return TlsUtilities.IsValidVersionForCipherSuite(cipherSuite, m_context.ServerVersion)
                 && availCurveBits >= TlsEccUtilities.GetMinimumCurveBits(cipherSuite)
                 && availFiniteFieldBits >= TlsDHUtilities.GetMinimumFiniteFieldBits(cipherSuite)
                 && TlsUtilities.IsValidCipherSuiteForSignatureAlgorithms(cipherSuite, sigAlgs);
         }
 
-        protected virtual bool PreferLocalCipherSuites()
-        {
-            return false;
-        }
+        /// <summary>
+        /// Determine whether the server's order of preference for cipher suites takes precedence over the client's.
+        /// </summary>
+        /// <returns>true if the server's preference is used, false if the client's is.</returns>
+        protected virtual bool PreferLocalCipherSuites() => false;
+
+        /// <summary>
+        /// Determine whether the server's order of preference for supported groups takes precedence over the client's.
+        /// </summary>
+        /// <returns>true if the server's preference is used, false if the client's is.</returns>
+        public virtual bool PreferLocalSupportedGroups() => false;
 
         /// <exception cref="IOException"/>
         protected virtual bool SelectCipherSuite(int cipherSuite)
         {
-            this.m_selectedCipherSuite = cipherSuite;
+            m_selectedCipherSuite = cipherSuite;
             return true;
         }
 
+        /// <summary>Select a finite field Diffie-Hellman group.</summary>
+        /// <param name="minimumFiniteFieldBits">The minimum size in bits of the group.</param>
+        /// <returns>The named group selected, or -1 if no suitable group is available.</returns>
         // TODO[api] Preferably return TlsDHConfig from here to support custom DH groups more easily
         protected virtual int SelectDH(int minimumFiniteFieldBits)
         {
@@ -184,6 +232,9 @@ namespace Org.BouncyCastle.Tls
             return -1;
         }
 
+        /// <summary>Select a finite field Diffie-Hellman group.</summary>
+        /// <param name="minimumFiniteFieldBits">The minimum size in bits of the group.</param>
+        /// <returns>The named group selected, or -1 if no suitable group is available.</returns>
         // TODO[api] Preferably return TlsDHConfig from here to support custom DH groups more easily
         protected virtual int SelectDHDefault(int minimumFiniteFieldBits)
         {
@@ -195,6 +246,9 @@ namespace Org.BouncyCastle.Tls
                 :  -1;
         }
 
+        /// <summary>Select an elliptic curve group.</summary>
+        /// <param name="minimumCurveBits">The minimum size in bits of the curve.</param>
+        /// <returns>The named group selected, or -1 if no suitable group is available.</returns>
         protected virtual int SelectECDH(int minimumCurveBits)
         {
             int[] clientSupportedGroups = m_context.SecurityParameters.ClientSupportedGroups;
@@ -222,6 +276,9 @@ namespace Org.BouncyCastle.Tls
             return -1;
         }
 
+        /// <summary>Select an elliptic curve group.</summary>
+        /// <param name="minimumCurveBits">The minimum size in bits of the curve.</param>
+        /// <returns>The named group selected, or -1 if no suitable group is available.</returns>
         protected virtual int SelectECDHDefault(int minimumCurveBits)
         {
             return minimumCurveBits <= 256 ? NamedGroup.secp256r1
@@ -230,6 +287,8 @@ namespace Org.BouncyCastle.Tls
                 :  -1;
         }
 
+        /// <summary>Select the application protocol to use from those offered by the client.</summary>
+        /// <returns>The selected protocol name, or null if none is selected.</returns>
         protected virtual ProtocolName SelectProtocolName()
         {
             IList<ProtocolName> serverProtocolNames = GetProtocolNames();
@@ -243,6 +302,14 @@ namespace Org.BouncyCastle.Tls
             return result;
         }
 
+        /// <summary>
+        /// Select the application protocol to use, given the protocol names of the client and server.
+        /// </summary>
+        /// <param name="clientProtocolNames">The protocol names offered by the client.</param>
+        /// <param name="serverProtocolNames">
+        /// The protocol names supported by the server, in order of preference.
+        /// </param>
+        /// <returns>The selected protocol name, or null if none is selected.</returns>
         protected virtual ProtocolName SelectProtocolName(IList<ProtocolName> clientProtocolNames,
             IList<ProtocolName> serverProtocolNames)
         {
@@ -254,20 +321,19 @@ namespace Org.BouncyCastle.Tls
             return null;
         }
 
-        protected virtual bool ShouldSelectProtocolNameEarly()
-        {
-            return true;
-        }
+        /// <summary>Determine whether the application protocol should be selected before the cipher suite.</summary>
+        /// <returns>true if the protocol name is selected early, false otherwise.</returns>
+        protected virtual bool ShouldSelectProtocolNameEarly() => true;
 
-        protected virtual bool PreferLocalClientCertificateTypes()
-        {
-            return false;
-        }
+        /// <summary>
+        /// Determine whether the server's order of preference for client certificate types takes precedence over the
+        /// client's.
+        /// </summary>
+        /// <returns>true if the server's preference is used, false if the client's is.</returns>
+        protected virtual bool PreferLocalClientCertificateTypes() => false;
 
-        protected virtual short[] GetAllowedClientCertificateTypes()
-        {
-            return null;
-        }
+        /// <summary>Return the allowed client certificate types.</summary>
+        protected virtual short[] GetAllowedClientCertificateTypes() => null;
 
         /// <summary>RFC 9146 DTLS connection ID.</summary>
         /// <remarks>
@@ -279,63 +345,60 @@ namespace Org.BouncyCastle.Tls
         /// <returns>The connection ID to use.</returns>
         protected virtual byte[] GetNewConnectionID() => null;
 
+        /// <inheritdoc/>
         public virtual void Init(TlsServerContext context)
         {
-            this.m_context = context;
+            m_context = context;
 
-            this.m_protocolVersions = GetSupportedVersions();
-            this.m_cipherSuites = GetSupportedCipherSuites();
+            m_protocolVersions = GetSupportedVersions();
+            m_cipherSuites = GetSupportedCipherSuites();
         }
 
-        public override ProtocolVersion[] GetProtocolVersions()
-        {
-            return m_protocolVersions;
-        }
+        /// <inheritdoc/>
+        public override ProtocolVersion[] GetProtocolVersions() => m_protocolVersions;
 
-        public override int[] GetCipherSuites()
-        {
-            return m_cipherSuites;
-        }
+        /// <inheritdoc/>
+        public override int[] GetCipherSuites() => m_cipherSuites;
 
+        /// <inheritdoc/>
         public override void NotifyHandshakeBeginning()
         {
             base.NotifyHandshakeBeginning();
 
-            this.m_offeredCipherSuites = null;
-            this.m_clientExtensions = null;
-            this.m_encryptThenMACOffered = false;
-            this.m_maxFragmentLengthOffered = 0;
-            this.m_truncatedHMacOffered = false;
-            this.m_clientSentECPointFormats = false;
-            this.m_certificateStatusRequest = null;
-            this.m_selectedCipherSuite = -1;
-            this.m_selectedProtocolName = null;
-            this.m_serverExtensions.Clear();
+            m_offeredCipherSuites = null;
+            m_clientExtensions = null;
+            m_encryptThenMACOffered = false;
+            m_maxFragmentLengthOffered = 0;
+            m_truncatedHMacOffered = false;
+            m_clientSentECPointFormats = false;
+            m_certificateStatusRequest = null;
+            m_statusRequestV2 = null;
+            m_trustedCAKeys = null;
+            m_selectedCipherSuite = -1;
+            m_selectedProtocolName = null;
+            m_serverExtensions.Clear();
         }
 
-        public virtual TlsSession GetSessionToResume(byte[] sessionID)
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual TlsSession GetSessionToResume(byte[] sessionID) => null;
 
-        public virtual byte[] GetNewSessionID()
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual byte[] GetNewSessionID() => null;
 
-        public virtual TlsPskExternal GetExternalPsk(IList<PskIdentity> identities)
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual TlsPskExternal GetExternalPsk(IList<PskIdentity> identities) => null;
 
+        /// <inheritdoc/>
         public virtual void NotifySession(TlsSession session)
         {
         }
 
+        /// <inheritdoc/>
         public virtual void NotifyClientVersion(ProtocolVersion clientVersion)
         {
         }
 
+        /// <inheritdoc/>
         public virtual void NotifyFallback(bool isFallback)
         {
             /*
@@ -370,47 +433,50 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
+        /// <inheritdoc/>
         public virtual void NotifyOfferedCipherSuites(int[] offeredCipherSuites)
         {
-            this.m_offeredCipherSuites = offeredCipherSuites;
+            m_offeredCipherSuites = offeredCipherSuites;
         }
 
+        /// <inheritdoc/>
         public virtual void ProcessClientExtensions(IDictionary<int, byte[]> clientExtensions)
         {
-            this.m_clientExtensions = clientExtensions;
+            m_clientExtensions = clientExtensions;
 
             if (null != clientExtensions)
             {
-                this.m_clientProtocolNames = TlsExtensionsUtilities.GetAlpnExtensionClient(clientExtensions);
+                m_clientProtocolNames = TlsExtensionsUtilities.GetAlpnExtensionClient(clientExtensions);
 
                 if (ShouldSelectProtocolNameEarly())
                 {
                     if (null != m_clientProtocolNames && m_clientProtocolNames.Count > 0)
                     {
-                        this.m_selectedProtocolName = SelectProtocolName();
+                        m_selectedProtocolName = SelectProtocolName();
                     }
                 }
 
                 // TODO[tls13] Don't need these if we have negotiated (D)TLS 1.3+
                 {
-                    this.m_encryptThenMACOffered = TlsExtensionsUtilities.HasEncryptThenMacExtension(clientExtensions);
-                    this.m_truncatedHMacOffered = TlsExtensionsUtilities.HasTruncatedHmacExtension(clientExtensions);
-                    this.m_statusRequestV2 = TlsExtensionsUtilities.GetStatusRequestV2Extension(clientExtensions);
-                    this.m_trustedCAKeys = TlsExtensionsUtilities.GetTrustedCAKeysExtensionClient(clientExtensions);
+                    m_encryptThenMACOffered = TlsExtensionsUtilities.HasEncryptThenMacExtension(clientExtensions);
+                    m_truncatedHMacOffered = TlsExtensionsUtilities.HasTruncatedHmacExtension(clientExtensions);
+                    m_statusRequestV2 = TlsExtensionsUtilities.GetStatusRequestV2Extension(clientExtensions);
+                    m_trustedCAKeys = TlsExtensionsUtilities.GetTrustedCAKeysExtensionClient(clientExtensions);
 
                     // We only support uncompressed format, this is just to validate the extension, and note its presence.
-                    this.m_clientSentECPointFormats =
+                    m_clientSentECPointFormats =
                         null != TlsExtensionsUtilities.GetSupportedPointFormatsExtension(clientExtensions);
                 }
 
-                this.m_certificateStatusRequest = TlsExtensionsUtilities.GetStatusRequestExtension(clientExtensions);
+                m_certificateStatusRequest = TlsExtensionsUtilities.GetStatusRequestExtension(clientExtensions);
 
-                this.m_maxFragmentLengthOffered = TlsExtensionsUtilities.GetMaxFragmentLengthExtension(clientExtensions);
+                m_maxFragmentLengthOffered = TlsExtensionsUtilities.GetMaxFragmentLengthExtension(clientExtensions);
                 if (m_maxFragmentLengthOffered >= 0 && !MaxFragmentLength.IsValid(m_maxFragmentLengthOffered))
                     throw new TlsFatalAlert(AlertDescription.illegal_parameter);
             }
         }
 
+        /// <inheritdoc/>
         public virtual ProtocolVersion GetServerVersion()
         {
             ProtocolVersion[] serverVersions = GetProtocolVersions();
@@ -425,6 +491,7 @@ namespace Org.BouncyCastle.Tls
             throw new TlsFatalAlert(AlertDescription.protocol_version);
         }
 
+        /// <inheritdoc/>
         public virtual int[] GetSupportedGroups()
         {
             // TODO[tls13] The rest of this class assumes all named groups are supported
@@ -432,6 +499,7 @@ namespace Org.BouncyCastle.Tls
                 NamedGroup.ffdhe2048, NamedGroup.ffdhe3072, NamedGroup.ffdhe4096 };
         }
 
+        /// <inheritdoc/>
         public virtual int GetSelectedCipherSuite()
         {
             SecurityParameters securityParameters = m_context.SecurityParameters;
@@ -484,6 +552,7 @@ namespace Org.BouncyCastle.Tls
             throw new TlsFatalAlert(AlertDescription.handshake_failure, GetDetailMessageNoCipherSuite());
         }
 
+        /// <inheritdoc/>
         // IDictionary is (Int32 -> byte[])
         public virtual IDictionary<int, byte[]> GetServerExtensions()
         {
@@ -491,14 +560,12 @@ namespace Org.BouncyCastle.Tls
 
             if (isTlsV13)
             {
-                if (null != m_certificateStatusRequest && AllowCertificateStatus())
-                {
-                    /*
-                     * TODO[tls13] RFC 8446 4.4.2.1. OCSP Status and SCT Extensions.
-                     * 
-                     * OCSP information is carried in an extension for a CertificateEntry.
-                     */
-                }
+                /*
+                 * RFC 8446 4.4.2.1. There is no "status_request" echo to add here: the response travels in a
+                 * "status_request" extension of the CertificateEntry containing the certificate it answers for, which
+                 * TlsServerProtocol attaches from GetCertificateStatus(). Nor is "status_request_v2" honoured - RFC
+                 * 8446 sec. 4.2.1 leaves it out of TLS 1.3.
+                 */
             }
             else
             {
@@ -532,7 +599,6 @@ namespace Org.BouncyCastle.Tls
                         new short[]{ ECPointFormat.uncompressed });
                 }
 
-                // TODO[tls13] See RFC 8446 4.4.2.1
                 if (null != m_statusRequestV2 && AllowMultiCertStatus())
                 {
                     /*
@@ -542,7 +608,7 @@ namespace Org.BouncyCastle.Tls
                      */
                     TlsExtensionsUtilities.AddEmptyExtensionData(m_serverExtensions, ExtensionType.status_request_v2);
                 }
-                else if (null != this.m_certificateStatusRequest && AllowCertificateStatus())
+                else if (null != m_certificateStatusRequest && AllowCertificateStatus())
                 {
                     /*
                      * RFC 6066 8. If a server returns a "CertificateStatus" message, then the server MUST
@@ -643,13 +709,14 @@ namespace Org.BouncyCastle.Tls
             return m_serverExtensions;
         }
 
+        /// <inheritdoc/>
         public virtual void GetServerExtensionsForConnection(IDictionary<int, byte[]> serverExtensions)
         {
             if (!ShouldSelectProtocolNameEarly())
             {
                 if (null != m_clientProtocolNames && m_clientProtocolNames.Count > 0)
                 {
-                    this.m_selectedProtocolName = SelectProtocolName();
+                    m_selectedProtocolName = SelectProtocolName();
                 }
             }
 
@@ -684,33 +751,25 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
-        public virtual IList<SupplementalDataEntry> GetServerSupplementalData()
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual IList<SupplementalDataEntry> GetServerSupplementalData() => null;
 
+        /// <inheritdoc/>
         public abstract TlsCredentials GetCredentials();
 
-        public virtual CertificateStatus GetCertificateStatus()
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual CertificateStatus GetCertificateStatus() => null;
 
-        public virtual CertificateRequest GetCertificateRequest()
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual CertificateRequest GetCertificateRequest() => null;
 
-        public virtual TlsPskIdentityManager GetPskIdentityManager()
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual TlsPskIdentityManager GetPskIdentityManager() => null;
 
-        public virtual TlsSrpLoginParameters GetSrpLoginParameters()
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual TlsSrpLoginParameters GetSrpLoginParameters() => null;
 
+        /// <inheritdoc/>
         public virtual TlsDHConfig GetDHConfig()
         {
             int minimumFiniteFieldBits = TlsDHUtilities.GetMinimumFiniteFieldBits(m_selectedCipherSuite);
@@ -718,6 +777,7 @@ namespace Org.BouncyCastle.Tls
             return TlsDHUtilities.CreateNamedDHConfig(m_context, namedGroup);
         }
 
+        /// <inheritdoc/>
         public virtual TlsECConfig GetECDHConfig()
         {
             int minimumCurveBits = TlsEccUtilities.GetMinimumCurveBits(m_selectedCipherSuite);
@@ -725,17 +785,18 @@ namespace Org.BouncyCastle.Tls
             return TlsEccUtilities.CreateNamedECConfig(m_context, namedGroup);
         }
 
+        /// <inheritdoc/>
         public virtual void ProcessClientSupplementalData(IList<SupplementalDataEntry> clientSupplementalData)
         {
             if (clientSupplementalData != null)
                 throw new TlsFatalAlert(AlertDescription.unexpected_message);
         }
 
-        public virtual void NotifyClientCertificate(Certificate clientCertificate)
-        {
+        /// <inheritdoc/>
+        public virtual void NotifyClientCertificate(Certificate clientCertificate) =>
             throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
 
+        /// <inheritdoc/>
         public virtual NewSessionTicket GetNewSessionTicket()
         {
             /*

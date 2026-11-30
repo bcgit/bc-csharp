@@ -61,7 +61,7 @@ namespace Org.BouncyCastle.Tls
         {
         }
 
-        // TODO[tls13] Prefer to manage the certificateRequestContext internally only? 
+        // TODO[tls13] Prefer to manage the certificateRequestContext internally only?
         /// <exception cref="IOException"/>
         public CertificateRequest(byte[] certificateRequestContext,
             IList<SignatureAndHashAlgorithm> supportedSignatureAlgorithms,
@@ -89,49 +89,36 @@ namespace Org.BouncyCastle.Tls
                 throw new ArgumentException("should have length from 1 to 255", "certificateTypes");
             }
 
-            this.m_certificateRequestContext = TlsUtilities.Clone(certificateRequestContext);
-            this.m_certificateTypes = certificateTypes;
-            this.m_supportedSignatureAlgorithms = supportedSignatureAlgorithms;
-            this.m_supportedSignatureAlgorithmsCert = supportedSignatureAlgorithmsCert;
-            this.m_certificateAuthorities = certificateAuthorities;
+            m_certificateRequestContext = TlsUtilities.Clone(certificateRequestContext);
+            m_certificateTypes = certificateTypes;
+            m_supportedSignatureAlgorithms = supportedSignatureAlgorithms;
+            m_supportedSignatureAlgorithmsCert = supportedSignatureAlgorithmsCert;
+            m_certificateAuthorities = certificateAuthorities;
         }
 
-        public byte[] GetCertificateRequestContext()
-        {
-            return TlsUtilities.Clone(m_certificateRequestContext);
-        }
+        /// <summary>Return the certificate request context.</summary>
+        public byte[] GetCertificateRequestContext() => TlsUtilities.Clone(m_certificateRequestContext);
 
         /// <returns>an array of certificate types</returns>
         /// <seealso cref="ClientCertificateType"/>
-        public short[] CertificateTypes
-        {
-            get { return m_certificateTypes; }
-        }
+        public short[] CertificateTypes => m_certificateTypes;
 
         /// <returns>an <see cref="IList{T}"/> of <see cref="SignatureAndHashAlgorithm"/> (or null before TLS 1.2).
         /// </returns>
-        public IList<SignatureAndHashAlgorithm> SupportedSignatureAlgorithms
-        {
-            get { return m_supportedSignatureAlgorithms; }
-        }
+        public IList<SignatureAndHashAlgorithm> SupportedSignatureAlgorithms => m_supportedSignatureAlgorithms;
 
         /// <returns>an optional <see cref="IList{T}"/> of <see cref="SignatureAndHashAlgorithm"/>. May be non-null from
         /// TLS 1.3 onwards.</returns>
-        public IList<SignatureAndHashAlgorithm> SupportedSignatureAlgorithmsCert
-        {
-            get { return m_supportedSignatureAlgorithmsCert; }
-        }
+        public IList<SignatureAndHashAlgorithm> SupportedSignatureAlgorithmsCert => m_supportedSignatureAlgorithmsCert;
 
         /// <returns>an <see cref="IList{T}"/> of <see cref="X509Name"/>.</returns>
-        public IList<X509Name> CertificateAuthorities
-        {
-            get { return m_certificateAuthorities; }
-        }
+        public IList<X509Name> CertificateAuthorities => m_certificateAuthorities;
 
-        public bool HasCertificateRequestContext(byte[] certificateRequestContext)
-        {
-            return Arrays.AreEqual(m_certificateRequestContext, certificateRequestContext);
-        }
+        /// <summary>Determine whether this request has the given certificate request context.</summary>
+        /// <param name="certificateRequestContext">The context to compare with.</param>
+        /// <returns>true if the contexts are equal, false otherwise.</returns>
+        public bool HasCertificateRequestContext(byte[] certificateRequestContext) =>
+            Arrays.AreEqual(m_certificateRequestContext, certificateRequestContext);
 
         /// <summary>Encode this <see cref="CertificateRequest"/> to a <see cref="Stream"/>.</summary>
         /// <param name="context">the <see cref="TlsContext"/> of the current connection.</param>
@@ -155,21 +142,7 @@ namespace Org.BouncyCastle.Tls
             {
                 TlsUtilities.WriteOpaque8(m_certificateRequestContext, output);
 
-                var extensions = new Dictionary<int, byte[]>();
-                TlsExtensionsUtilities.AddSignatureAlgorithmsExtension(extensions, m_supportedSignatureAlgorithms);
-
-                if (null != m_supportedSignatureAlgorithmsCert)
-                {
-                    TlsExtensionsUtilities.AddSignatureAlgorithmsCertExtension(extensions,
-                        m_supportedSignatureAlgorithmsCert);
-                }
-
-                if (null != m_certificateAuthorities)
-                {
-                    TlsExtensionsUtilities.AddCertificateAuthoritiesExtension(extensions, m_certificateAuthorities);
-                }
-
-                byte[] extEncoding = TlsProtocol.WriteExtensionsData(extensions);
+                byte[] extEncoding = TlsProtocol.WriteExtensionsData(CreateExtensions13());
 
                 TlsUtilities.WriteOpaque16(extEncoding, output);
                 return;
@@ -207,6 +180,27 @@ namespace Org.BouncyCastle.Tls
                     TlsUtilities.WriteOpaque16(derEncoding, output);
                 }
             }
+        }
+
+        /// <summary>The extensions of this (TLS 1.3) CertificateRequest, as <see cref="Encode"/> sends them.</summary>
+        /// <exception cref="IOException"/>
+        internal IDictionary<int, byte[]> CreateExtensions13()
+        {
+            var extensions = new Dictionary<int, byte[]>();
+            TlsExtensionsUtilities.AddSignatureAlgorithmsExtension(extensions, m_supportedSignatureAlgorithms);
+
+            if (null != m_supportedSignatureAlgorithmsCert)
+            {
+                TlsExtensionsUtilities.AddSignatureAlgorithmsCertExtension(extensions,
+                    m_supportedSignatureAlgorithmsCert);
+            }
+
+            if (null != m_certificateAuthorities)
+            {
+                TlsExtensionsUtilities.AddCertificateAuthoritiesExtension(extensions, m_certificateAuthorities);
+            }
+
+            return extensions;
         }
 
         /// <summary>Parse a <see cref="CertificateRequest"/> from a <see cref="Stream"/></summary>
@@ -264,9 +258,7 @@ namespace Org.BouncyCastle.Tls
                     do
                     {
                         byte[] derEncoding = TlsUtilities.ReadOpaque16(bis, 1);
-                        Asn1Object asn1 = TlsUtilities.ReadAsn1Object(derEncoding);
-                        X509Name ca = X509Name.GetInstance(asn1);
-                        TlsUtilities.RequireDerEncoding(ca, derEncoding);
+                        X509Name ca = TlsUtilities.ReadDerEncoding(derEncoding, X509Name.GetOptional);
                         certificateAuthorities.Add(ca);
                     }
                     while (bis.Position < bis.Length);

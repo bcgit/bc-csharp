@@ -1,102 +1,53 @@
-﻿using System;
-using System.Threading;
-
 using NUnit.Framework;
-
-using Org.BouncyCastle.Security;
-using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls.Tests
 {
+    // Minimize timeout problems; note that NonParallelizable and Parallelizable overwrite each other.
+    [Parallelizable(ParallelScope.None | ParallelScope.Children)]
     [TestFixture]
     public class DtlsPskProtocolTest
     {
         [Test]
-        public void TestClientServer()
+        public void BadClientKeyTimeout()
         {
-            SecureRandom secureRandom = new SecureRandom();
+            MockPskDtlsClient client = new MockPskDtlsClient(null, badKey: true);
+            MockPskDtlsServer server = new MockPskDtlsServer();
 
-            DtlsClientProtocol clientProtocol = new DtlsClientProtocol();
-            DtlsServerProtocol serverProtocol = new DtlsServerProtocol();
-
-            MockDatagramAssociation network = new MockDatagramAssociation(1500);
-
-            ServerTask serverTask = new ServerTask(serverProtocol, network.Server);
-
-            Thread serverThread = new Thread(serverTask.Run);
-            serverThread.Start();
-
-            DatagramTransport clientTransport = network.Client;
-
-            clientTransport = new UnreliableDatagramTransport(clientTransport, secureRandom, 0, 0);
-
-            clientTransport = new LoggingDatagramTransport(clientTransport, Console.Out);
-
-            MockPskDtlsClient client = new MockPskDtlsClient(null);
-
-            DtlsTransport dtlsClient = clientProtocol.Connect(client, clientTransport);
-
-            for (int i = 1; i <= 10; ++i)
-            {
-                byte[] data = new byte[i];
-                Arrays.Fill(data, (byte)i);
-                dtlsClient.Send(data, 0, data.Length);
-            }
-
-            byte[] buf = new byte[dtlsClient.GetReceiveLimit()];
-            while (dtlsClient.Receive(buf, 0, buf.Length, 100) >= 0)
-            {
-            }
-
-            dtlsClient.Close();
-
-            serverTask.Shutdown(serverThread);
+            CheckKeyMismatch(client, server);
         }
 
-        internal class ServerTask
+        [Test]
+        public void BadServerKeyTimeout()
         {
-            private readonly DtlsServerProtocol m_serverProtocol;
-            private readonly DatagramTransport m_serverTransport;
-            private volatile bool m_isShutdown = false;
+            MockPskDtlsClient client = new MockPskDtlsClient(null);
+            MockPskDtlsServer server = new MockPskDtlsServer(badKey: true);
 
-            internal ServerTask(DtlsServerProtocol serverProtocol, DatagramTransport serverTransport)
-            {
-                this.m_serverProtocol = serverProtocol;
-                this.m_serverTransport = serverTransport;
-            }
+            CheckKeyMismatch(client, server);
+        }
 
-            public void Run()
-            {
-                try
-                {
-                    MockPskDtlsServer server = new MockPskDtlsServer();
-                    DtlsTransport dtlsServer = m_serverProtocol.Accept(server, m_serverTransport);
-                    byte[] buf = new byte[dtlsServer.GetReceiveLimit()];
-                    while (!m_isShutdown)
-                    {
-                        int length = dtlsServer.Receive(buf, 0, buf.Length, 100);
-                        if (length >= 0)
-                        {
-                            dtlsServer.Send(buf, 0, length);
-                        }
-                    }
-                    dtlsServer.Close();
-                }
-                catch (Exception e)
-                {
-                    Console.Error.WriteLine(e);
-                    Console.Error.Flush();
-                }
-            }
+        [Test]
+        public void ClientServer()
+        {
+            MockPskDtlsClient client = new MockPskDtlsClient(null);
+            MockPskDtlsServer server = new MockPskDtlsServer();
 
-            internal void Shutdown(Thread serverThread)
+            DtlsLoopbackOptions options = new DtlsLoopbackOptions
             {
-                if (!m_isShutdown)
-                {
-                    this.m_isShutdown = true;
-                    serverThread.Join();
-                }
-            }
+                HandshakePacketLossPercent = 10,
+            };
+
+            DtlsLoopback.Run(client, server, options).ThrowIfFailed();
+        }
+
+        private static void CheckKeyMismatch(MockPskDtlsClient client, MockPskDtlsServer server)
+        {
+            // The client must be the end that times out: a server timeout would reach the client as an alert first
+            server.HandshakeTimeoutMillis = 2 * client.HandshakeTimeoutMillis;
+
+            // No unreliable transport here: the focus is the timeout caused by the bad PSK
+            LoopbackResult result = DtlsLoopback.Run(client, server);
+
+            Assert.IsInstanceOf<TlsTimeoutException>(result.ClientException, "client should have timed out");
         }
     }
 }

@@ -7,73 +7,56 @@ namespace Org.BouncyCastle.Asn1.X509
      */
     public class X509Extension
     {
-        internal bool				critical;
-        internal Asn1OctetString	value;
+        private readonly bool m_critical;
+        private readonly Asn1OctetString m_value;
 
-		public X509Extension(
-            DerBoolean		critical,
-            Asn1OctetString	value)
+        /// <summary>Create a new <see cref="X509Extension"/>.</summary>
+        /// <param name="critical">Whether the extension is critical.</param>
+        /// <param name="value">The value.</param>
+        public X509Extension(DerBoolean critical, Asn1OctetString value)
         {
-            if (critical == null)
-            {
-                throw new ArgumentNullException("critical");
-            }
-
-			this.critical = critical.IsTrue;
-            this.value = value;
+            m_critical = critical?.IsTrue ?? throw new ArgumentNullException(nameof(critical));
+            m_value = value ?? throw new ArgumentNullException(nameof(value));
         }
 
-		public X509Extension(
-            bool			critical,
-            Asn1OctetString	value)
+        /// <summary>Create a new <see cref="X509Extension"/>.</summary>
+        /// <param name="critical">Whether the extension is critical.</param>
+        /// <param name="value">The value.</param>
+        public X509Extension(bool critical, Asn1OctetString value)
         {
-            this.critical = critical;
-            this.value = value;
+            m_critical = critical;
+            m_value = value ?? throw new ArgumentNullException(nameof(value));
         }
 
-		public bool IsCritical { get { return critical; } }
+        /// <summary>Gets a value indicating whether this is critical.</summary>
+        public bool IsCritical => m_critical;
 
-		public Asn1OctetString Value { get { return value; } }
+        /// <summary>Gets the value.</summary>
+        public Asn1OctetString Value => m_value;
 
-		public Asn1Object GetParsedValue()
-		{
-			return ConvertValueToObject(this);
-		}
+        /// <summary>Return the parsed value.</summary>
+        public Asn1Object GetParsedValue() => ConvertValueToObject(this);
 
-		public override int GetHashCode()
+        /// <inheritdoc/>
+        public override int GetHashCode()
         {
-			int vh = this.Value.GetHashCode();
+            int vh = Value.GetHashCode();
 
-			return IsCritical ? vh : ~vh;
+            return IsCritical ? vh : ~vh;
         }
 
-		public override bool Equals(
-            object obj)
+        /// <inheritdoc/>
+        public override bool Equals(object obj)
         {
-            X509Extension other = obj as X509Extension;
-            if (other == null)
-            {
-                return false;
-            }
-
-			return Value.Equals(other.Value) && IsCritical == other.IsCritical;
+            return obj is X509Extension that
+                && this.Value.Equals(that.Value)
+                && this.IsCritical == that.IsCritical;
         }
 
-		/// <sumary>Convert the value of the passed in extension to an object.</sumary>
-		/// <param name="ext">The extension to parse.</param>
-		/// <returns>The object the value string contains.</returns>
-		/// <exception cref="ArgumentException">If conversion is not possible.</exception>
-		public static Asn1Object ConvertValueToObject(
-			X509Extension ext)
-		{
-			try
-			{
-				return Asn1Object.FromByteArray(ext.Value.GetOctets());
-			}
-			catch (Exception e)
-			{
-				throw new ArgumentException("can't convert extension", e);
-			}
-		}
-	}
+        /// <sumary>Convert the value of the passed in extension to an object.</sumary>
+        /// <param name="ext">The extension to parse.</param>
+        /// <returns>The object the value string contains.</returns>
+        /// <exception cref="ArgumentException">If conversion is not possible.</exception>
+        public static Asn1Object ConvertValueToObject(X509Extension ext) => Extension.ConvertValueToObject(ext.Value);
+    }
 }

@@ -1,8 +1,6 @@
-﻿using System;
-
-namespace Org.BouncyCastle.Tls.Crypto
+﻿namespace Org.BouncyCastle.Tls.Crypto
 {
-    // TODO[tls-port] Would rather this be sealed
+    // TODO[api] Make sealed
     /// <summary>Carrier class for context-related parameters needed for creating secrets and ciphers.</summary>
     public class TlsCryptoParameters
     {
@@ -12,38 +10,26 @@ namespace Org.BouncyCastle.Tls.Crypto
         /// <param name="context">the context for this parameters object.</param>
         public TlsCryptoParameters(TlsContext context)
         {
-            this.m_context = context;
+            m_context = context;
         }
 
-        public SecurityParameters SecurityParameters
-        {
-            get { return m_context.SecurityParameters; }
-        }
+        /// <summary>Gets the security parameters of the connection.</summary>
+        public SecurityParameters SecurityParameters => m_context.SecurityParameters;
 
-        public ProtocolVersion ClientVersion
-        {
-            get { return m_context.ClientVersion; }
-        }
+        /// <summary>Gets the client version.</summary>
+        public ProtocolVersion ClientVersion => m_context.ClientVersion;
 
-        public ProtocolVersion RsaPreMasterSecretVersion
-        {
-            get { return m_context.RsaPreMasterSecretVersion; }
-        }
+        /// <summary>Gets the rsa pre master secret version.</summary>
+        public ProtocolVersion RsaPreMasterSecretVersion => m_context.RsaPreMasterSecretVersion;
 
-        // TODO[tls-port] Would rather this be non-virtual
-        public virtual ProtocolVersion ServerVersion
-        {
-            get { return m_context.ServerVersion; }
-        }
+        /// <summary>Gets the server version.</summary>
+        // TODO[api] Make non-virtual
+        public virtual ProtocolVersion ServerVersion => m_context.ServerVersion;
 
-        public bool IsServer
-        {
-            get { return m_context.IsServer; }
-        }
+        /// <summary>Gets a value indicating whether this is server.</summary>
+        public bool IsServer => m_context.IsServer;
 
-        public TlsNonceGenerator NonceGenerator
-        {
-            get { return m_context.NonceGenerator; }
-        }
+        /// <summary>Gets the nonce generator.</summary>
+        public TlsNonceGenerator NonceGenerator => m_context.NonceGenerator;
     }
 }

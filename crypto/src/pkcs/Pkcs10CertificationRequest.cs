@@ -21,9 +21,10 @@ using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Pkcs
 {
+    /// <summary>A PKCS#10 certification request, with support for creating and verifying requests.</summary>
     /// <remarks>
-    /// A class for verifying and creating Pkcs10 Certification requests.
-    /// </remarks>
+    /// The ASN.1 structure is described in RFC 2986 and
+    /// <see href="http://www.rsasecurity.com/rsalabs/node.asp?id=2132"/>:
     /// <code>
     /// CertificationRequest ::= Sequence {
     ///   certificationRequestInfo  CertificationRequestInfo,
@@ -45,7 +46,7 @@ namespace Org.BouncyCastle.Pkcs
     ///    values  Set SIZE(1..MAX) OF ATTRIBUTE.&amp;Type({IOSet}{\@type})
     ///  }
     /// </code>
-    /// see <a href="http://www.rsasecurity.com/rsalabs/node.asp?id=2132"/>
+    /// </remarks>
     public class Pkcs10CertificationRequest
         : CertificationRequest
     {
@@ -94,11 +95,18 @@ namespace Org.BouncyCastle.Pkcs
             m_algorithms.Add("SHA-512(256)WITHRSAENCRYPTION", PkcsObjectIdentifiers.Sha512_256WithRSAEncryption);
             m_algorithms.Add("SHA512(256)WITHRSA", PkcsObjectIdentifiers.Sha512_256WithRSAEncryption);
             m_algorithms.Add("SHA-512(256)WITHRSA", PkcsObjectIdentifiers.Sha512_256WithRSAEncryption);
+            m_algorithms.Add("RIPEMD128WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            m_algorithms.Add("RIPEMD160WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            m_algorithms.Add("RIPEMD256WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             m_algorithms.Add("SHA1WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             m_algorithms.Add("SHA224WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             m_algorithms.Add("SHA256WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             m_algorithms.Add("SHA384WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             m_algorithms.Add("SHA512WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            m_algorithms.Add("SHA3-224WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            m_algorithms.Add("SHA3-256WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            m_algorithms.Add("SHA3-384WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            m_algorithms.Add("SHA3-512WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             m_algorithms.Add("RSAWITHSHA1", PkcsObjectIdentifiers.Sha1WithRsaEncryption);
             m_algorithms.Add("RIPEMD128WITHRSAENCRYPTION", TeleTrusTObjectIdentifiers.RsaSignatureWithRipeMD128);
             m_algorithms.Add("RIPEMD128WITHRSA", TeleTrusTObjectIdentifiers.RsaSignatureWithRipeMD128);
@@ -219,7 +227,7 @@ namespace Org.BouncyCastle.Pkcs
             m_noParams.Add(NistObjectIdentifiers.IdEcdsaWithSha3_384);
             m_noParams.Add(NistObjectIdentifiers.IdEcdsaWithSha3_512);
 
-            //m_noParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA1);
+            m_noParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA1);
             m_noParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA224);
             m_noParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA256);
             m_noParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA384);
@@ -245,47 +253,73 @@ namespace Org.BouncyCastle.Pkcs
             //
             // explicit params
             //
-            AlgorithmIdentifier sha1AlgId = new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1, DerNull.Instance);
-            m_exParams.Add("SHA1WITHRSAANDMGF1", CreatePssParams(sha1AlgId, 20));
+            var ripeMD128AlgID = new AlgorithmIdentifier(TeleTrusTObjectIdentifiers.RipeMD128, DerNull.Instance);
+            m_exParams.Add("RIPEMD128WITHRSAANDMGF1", CreatePssParams(ripeMD128AlgID, 16));
 
-            AlgorithmIdentifier sha224AlgId = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha224, DerNull.Instance);
-            m_exParams.Add("SHA224WITHRSAANDMGF1", CreatePssParams(sha224AlgId, 28));
+            var ripeMD160AlgID = new AlgorithmIdentifier(TeleTrusTObjectIdentifiers.RipeMD160, DerNull.Instance);
+            m_exParams.Add("RIPEMD160WITHRSAANDMGF1", CreatePssParams(ripeMD160AlgID, 20));
 
-            AlgorithmIdentifier sha256AlgId = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha256, DerNull.Instance);
-            m_exParams.Add("SHA256WITHRSAANDMGF1", CreatePssParams(sha256AlgId, 32));
+            var ripeMD256AlgID = new AlgorithmIdentifier(TeleTrusTObjectIdentifiers.RipeMD256, DerNull.Instance);
+            m_exParams.Add("RIPEMD256WITHRSAANDMGF1", CreatePssParams(ripeMD256AlgID, 32));
 
-            AlgorithmIdentifier sha384AlgId = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha384, DerNull.Instance);
-            m_exParams.Add("SHA384WITHRSAANDMGF1", CreatePssParams(sha384AlgId, 48));
+            var sha1AlgID = new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1, DerNull.Instance);
+            m_exParams.Add("SHA1WITHRSAANDMGF1", CreatePssParams(sha1AlgID, 20));
 
-            AlgorithmIdentifier sha512AlgId = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha512, DerNull.Instance);
-            m_exParams.Add("SHA512WITHRSAANDMGF1", CreatePssParams(sha512AlgId, 64));
+            var sha224AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha224, DerNull.Instance);
+            m_exParams.Add("SHA224WITHRSAANDMGF1", CreatePssParams(sha224AlgID, 28));
+
+            var sha256AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha256, DerNull.Instance);
+            m_exParams.Add("SHA256WITHRSAANDMGF1", CreatePssParams(sha256AlgID, 32));
+
+            var sha384AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha384, DerNull.Instance);
+            m_exParams.Add("SHA384WITHRSAANDMGF1", CreatePssParams(sha384AlgID, 48));
+
+            var sha512AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha512, DerNull.Instance);
+            m_exParams.Add("SHA512WITHRSAANDMGF1", CreatePssParams(sha512AlgID, 64));
+
+            var sha3_224AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_224, DerNull.Instance);
+            m_exParams.Add("SHA3-224WITHRSAANDMGF1", CreatePssParams(sha3_224AlgID, 28));
+
+            var sha3_256AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_256, DerNull.Instance);
+            m_exParams.Add("SHA3-256WITHRSAANDMGF1", CreatePssParams(sha3_256AlgID, 32));
+
+            var sha3_384AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_384, DerNull.Instance);
+            m_exParams.Add("SHA3-384WITHRSAANDMGF1", CreatePssParams(sha3_384AlgID, 48));
+
+            var sha3_512AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_512, DerNull.Instance);
+            m_exParams.Add("SHA3-512WITHRSAANDMGF1", CreatePssParams(sha3_512AlgID, 64));
         }
 
-        private static RsassaPssParameters CreatePssParams(
-            AlgorithmIdentifier hashAlgId,
-            int saltSize)
+        private static RsassaPssParameters CreatePssParams(AlgorithmIdentifier digAlgID, int saltSize)
         {
             return new RsassaPssParameters(
-                hashAlgId,
-                new AlgorithmIdentifier(PkcsObjectIdentifiers.IdMgf1, hashAlgId),
-                new DerInteger(saltSize),
-                DerInteger.One);
+                digAlgID,
+                new AlgorithmIdentifier(PkcsObjectIdentifiers.IdMgf1, digAlgID),
+                DerInteger.ValueOf(saltSize),
+                RsassaPssParameters.DefaultTrailerField);
         }
 
+        /// <summary>Default constructor for subclasses.</summary>
         protected Pkcs10CertificationRequest()
         {
         }
 
+        /// <summary>Parse a request from its encoding.</summary>
+        /// <param name="encoded">The encoded request.</param>
         public Pkcs10CertificationRequest(byte[] encoded)
             : base(Asn1Sequence.GetInstance(encoded))
         {
         }
 
+        /// <summary>Create a request from an ASN.1 sequence.</summary>
+        /// <param name="seq">The CertificationRequest sequence.</param>
         public Pkcs10CertificationRequest(Asn1Sequence seq)
             : base(seq)
         {
         }
 
+        /// <summary>Parse a request from a stream containing its encoding.</summary>
+        /// <param name="input">The stream to read from.</param>
         public Pkcs10CertificationRequest(Stream input)
             : base((Asn1Sequence)Asn1Object.FromStream(input))
         {
@@ -298,7 +332,9 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="subject">X509Name of subject eg OU="My unit." O="My Organisatioin" C="au" </param>
         /// <param name="publicKey">Public key to be included in cert request.</param>
         /// <param name="attributes">Asn1Set of Attributes.</param>
-        /// <param name="signingKey">Matching private key for nominated (above) public key to be used to sign the request.</param>
+        /// <param name="signingKey">
+        /// Matching private key for nominated (above) public key to be used to sign the request.
+        /// </param>
         public Pkcs10CertificationRequest(
             string signatureAlgorithm,
             X509Name subject,
@@ -316,7 +352,9 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="subject">X509Name of subject eg OU="My unit." O="My Organisatioin" C="au" </param>
         /// <param name="pubInfo">SubjectPublicKeyInfo to be included in cert request.</param>
         /// <param name="attributes">Asn1Set of Attributes.</param>
-        /// <param name="signingKey">Matching private key for nominated (above) public key to be used to sign the request.</param>
+        /// <param name="signingKey">
+        /// Matching private key for nominated (above) public key to be used to sign the request.
+        /// </param>
         public Pkcs10CertificationRequest(
             string signatureAlgorithm,
             X509Name subject,
@@ -334,6 +372,10 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="subject">X509Name of subject eg OU="My unit." O="My Organisatioin" C="au" </param>
         /// <param name="publicKey">Public key to be included in cert request.</param>
         /// <param name="attributes">Asn1Set of Attributes.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="signatureFactory"/>, <paramref name="subject"/> or <paramref name="publicKey"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentException"><paramref name="publicKey"/> is a private key.</exception>
         public Pkcs10CertificationRequest(
             ISignatureFactory signatureFactory,
             X509Name subject,
@@ -359,6 +401,9 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="subject">X509Name of subject eg OU="My unit." O="My Organisatioin" C="au" </param>
         /// <param name="pubInfo">SubjectPublicKeyInfo to be included in cert request.</param>
         /// <param name="attributes">Asn1Set of Attributes.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="signatureFactory"/>, <paramref name="subject"/> or <paramref name="pubInfo"/> is null.
+        /// </exception>
         public Pkcs10CertificationRequest(
             ISignatureFactory signatureFactory,
             X509Name subject,
@@ -396,7 +441,7 @@ namespace Org.BouncyCastle.Pkcs
         //        internal Pkcs10CertificationRequest(
         //        	Asn1InputStream seqStream)
         //        {
-        //			Asn1Sequence seq = (Asn1Sequence) seqStream.ReadObject();
+        // Asn1Sequence seq = (Asn1Sequence) seqStream.ReadObject();
         //            try
         //            {
         //                this.reqInfo = CertificationRequestInfo.GetInstance(seq[0]);
@@ -418,27 +463,38 @@ namespace Org.BouncyCastle.Pkcs
             return PublicKeyFactory.CreateKey(reqInfo.SubjectPublicKeyInfo);
         }
 
-        /// <summary>
-        /// Verify Pkcs10 Cert Request is valid.
-        /// </summary>
-        /// <returns>true = valid.</returns>
+        /// <summary>Verify the request signature using the public key in the request.</summary>
+        /// <returns>true if the signature is valid.</returns>
+        /// <exception cref="SignatureException">The request could not be processed.</exception>
         public bool Verify()
         {
             return Verify(this.GetPublicKey());
         }
 
+        /// <summary>Verify the request signature using the given public key.</summary>
+        /// <param name="publicKey">The public key to verify with.</param>
+        /// <returns>true if the signature is valid.</returns>
+        /// <exception cref="SignatureException">The request could not be processed.</exception>
         public bool Verify(
             AsymmetricKeyParameter publicKey)
         {
             return Verify(new Asn1VerifierFactoryProvider(publicKey));
         }
 
+        /// <summary>Verify the request signature using a verifier created by the given provider.</summary>
+        /// <param name="verifierProvider">The provider of verifier factories.</param>
+        /// <returns>true if the signature is valid.</returns>
+        /// <exception cref="SignatureException">The request could not be processed.</exception>
         public bool Verify(
             IVerifierFactoryProvider verifierProvider)
         {
             return Verify(verifierProvider.CreateVerifierFactory(sigAlgId));
         }
 
+        /// <summary>Verify the request signature using the given verifier factory.</summary>
+        /// <param name="verifier">The verifier factory.</param>
+        /// <returns>true if the signature is valid.</returns>
+        /// <exception cref="SignatureException">The request could not be processed.</exception>
         public bool Verify(IVerifierFactory verifier)
         {
             try
@@ -467,29 +523,29 @@ namespace Org.BouncyCastle.Pkcs
         {
             if (asn1Params != null && !(asn1Params is Asn1Null))
             {
-                //				AlgorithmParameters sigParams = AlgorithmParameters.GetInstance(signature.getAlgorithm());
+                // AlgorithmParameters sigParams = AlgorithmParameters.GetInstance(signature.getAlgorithm());
                 //
-                //				try
-                //				{
-                //					sigParams.init(asn1Params.ToAsn1Object().GetDerEncoded());
-                //				}
-                //				catch (IOException e)
-                //				{
-                //					throw new SignatureException("IOException decoding parameters: " + e.Message);
-                //				}
+                // try
+                // {
+                // sigParams.init(asn1Params.ToAsn1Object().GetDerEncoded());
+                // }
+                // catch (IOException e)
+                // {
+                // throw new SignatureException("IOException decoding parameters: " + e.Message);
+                // }
 
                 if (Platform.EndsWith(signature.AlgorithmName, "MGF1"))
                 {
                     throw new NotImplementedException("signature algorithm with MGF1");
 
-                    //					try
-                    //					{
-                    //						signature.setParameter(sigParams.getParameterSpec(PSSParameterSpec.class));
-                    //					}
-                    //					catch (GeneralSecurityException e)
-                    //					{
-                    //						throw new SignatureException("Exception extracting parameters: " + e.getMessage());
-                    //					}
+                    // try
+                    // {
+                    // signature.setParameter(sigParams.getParameterSpec(PSSParameterSpec.class));
+                    // }
+                    // catch (GeneralSecurityException e)
+                    // {
+                    // throw new SignatureException("Exception extracting parameters: " + e.getMessage());
+                    // }
                 }
             }
         }

@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
 using Org.BouncyCastle.Tls.Crypto.Impl.BC;
@@ -11,9 +10,14 @@ namespace Org.BouncyCastle.Tls.Tests
     internal class MockPskTls13Client
         : AbstractTlsClient
     {
-        internal MockPskTls13Client()
+        private const string PeerName = "TLS 1.3 PSK client";
+
+        private readonly bool m_badKey;
+
+        internal MockPskTls13Client(bool badKey = false)
             : base(new BcTlsCrypto())
         {
+            m_badKey = badKey;
         }
 
         //public override IList GetEarlyKeyShareGroups()
@@ -27,28 +31,18 @@ namespace Org.BouncyCastle.Tls.Tests
         //    return new short[] { PskKeyExchangeMode.psk_dhe_ke, PskKeyExchangeMode.psk_ke };
         //}
 
-        protected override IList<ProtocolName> GetProtocolNames()
-        {
-            var protocolNames = new List<ProtocolName>();
-            protocolNames.Add(ProtocolName.Http_1_1);
-            protocolNames.Add(ProtocolName.Http_2_Tls);
-            return protocolNames;
-        }
+        protected override IList<ProtocolName> GetProtocolNames() =>
+            new List<ProtocolName>{ ProtocolName.Http_1_1, ProtocolName.Http_2_Tls };
 
-        protected override int[] GetSupportedCipherSuites()
-        {
-            return TlsUtilities.GetSupportedCipherSuites(Crypto, new int[] { CipherSuite.TLS_AES_128_GCM_SHA256 });
-        }
+        protected override int[] GetSupportedCipherSuites() =>
+            TlsUtilities.GetSupportedCipherSuites(Crypto, new int[]{ CipherSuite.TLS_AES_128_GCM_SHA256 });
 
-        protected override ProtocolVersion[] GetSupportedVersions()
-        {
-            return ProtocolVersion.TLSv13.Only();
-        }
+        protected override ProtocolVersion[] GetSupportedVersions() => ProtocolVersion.TLSv13.Only();
 
         public override IList<TlsPskExternal> GetExternalPsks()
         {
             byte[] identity = Strings.ToUtf8ByteArray("client");
-            TlsSecret key = Crypto.CreateSecret(Strings.ToUtf8ByteArray("TLS_TEST_PSK"));
+            TlsSecret key = Crypto.CreateSecret(TlsTestUtilities.GetPskPasswordUtf8(m_badKey));
             int prfAlgorithm = PrfAlgorithm.tls13_hkdf_sha256;
 
             return TlsUtilities.VectorOfOne<TlsPskExternal>(new BasicTlsPskExternal(identity, key, prfAlgorithm));
@@ -57,25 +51,11 @@ namespace Org.BouncyCastle.Tls.Tests
         public override void NotifyAlertRaised(short alertLevel, short alertDescription, string message,
             Exception cause)
         {
-            TextWriter output = (alertLevel == AlertLevel.fatal) ? Console.Error : Console.Out;
-            output.WriteLine("TLS 1.3 PSK client raised alert: " + AlertLevel.GetText(alertLevel)
-                + ", " + AlertDescription.GetText(alertDescription));
-            if (message != null)
-            {
-                output.WriteLine("> " + message);
-            }
-            if (cause != null)
-            {
-                output.WriteLine(cause);
-            }
+            TlsTestUtilities.LogAlert(PeerName, true, alertLevel, alertDescription, message, cause);
         }
 
-        public override void NotifyAlertReceived(short alertLevel, short alertDescription)
-        {
-            TextWriter output = (alertLevel == AlertLevel.fatal) ? Console.Error : Console.Out;
-            output.WriteLine("TLS 1.3 PSK client received alert: " + AlertLevel.GetText(alertLevel)
-                + ", " + AlertDescription.GetText(alertDescription));
-        }
+        public override void NotifyAlertReceived(short alertLevel, short alertDescription) =>
+            TlsTestUtilities.LogAlert(PeerName, false, alertLevel, alertDescription, null, null);
 
         public override void NotifySelectedPsk(TlsPsk selectedPsk)
         {
@@ -87,37 +67,29 @@ namespace Org.BouncyCastle.Tls.Tests
         {
             base.NotifyServerVersion(serverVersion);
 
-            Console.WriteLine("TLS 1.3 PSK client negotiated " + serverVersion);
+            TlsTestUtilities.Log(PeerName + " negotiated version " + serverVersion);
         }
 
-        public override TlsAuthentication GetAuthentication()
-        {
+        public override TlsAuthentication GetAuthentication() =>
             throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
 
         public override void NotifyHandshakeComplete()
         {
             base.NotifyHandshakeComplete();
 
-            ProtocolName protocolName = m_context.SecurityParameters.ApplicationProtocol;
-            if (protocolName != null)
-            {
-                Console.WriteLine("Client ALPN: " + protocolName.GetUtf8Decoding());
-            }
+            TlsTestUtilities.LogHandshakeComplete(PeerName, m_context);
         }
 
         public override IDictionary<int, byte[]> GetClientExtensions()
         {
-            if (m_context.SecurityParameters.ClientRandom == null)
-                throw new TlsFatalAlert(AlertDescription.internal_error);
+            TlsTestUtilities.CheckClientRandom(m_context);
 
             return base.GetClientExtensions();
         }
 
         public override void ProcessServerExtensions(IDictionary<int, byte[]> serverExtensions)
         {
-            if (m_context.SecurityParameters.ServerRandom == null)
-                throw new TlsFatalAlert(AlertDescription.internal_error);
+            TlsTestUtilities.CheckServerRandom(m_context);
 
             base.ProcessServerExtensions(serverExtensions);
         }

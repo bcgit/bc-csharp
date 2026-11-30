@@ -1,6 +1,4 @@
-﻿using System;
-
-using Org.BouncyCastle.Asn1;
+﻿using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Math.EC;
 
@@ -11,22 +9,23 @@ namespace Org.BouncyCastle.Bcpg
         : ECPublicBcpgKey
     {
         /// <param name="bcpgIn">The stream to read the packet from.</param>
-        protected internal ECDsaPublicBcpgKey(
-            BcpgInputStream bcpgIn)
+        protected internal ECDsaPublicBcpgKey(BcpgInputStream bcpgIn)
             : base(bcpgIn)
         {
         }
 
-        public ECDsaPublicBcpgKey(
-            DerObjectIdentifier oid,
-            ECPoint point)
+        /// <summary>Create a new <see cref="ECDsaPublicBcpgKey"/>.</summary>
+        /// <param name="oid">The object identifier.</param>
+        /// <param name="point">The point.</param>
+        public ECDsaPublicBcpgKey(DerObjectIdentifier oid, ECPoint point)
             : base(oid, point)
         {
         }
 
-        public ECDsaPublicBcpgKey(
-            DerObjectIdentifier oid,
-            BigInteger encodedPoint)
+        /// <summary>Create a new <see cref="ECDsaPublicBcpgKey"/>.</summary>
+        /// <param name="oid">The object identifier.</param>
+        /// <param name="encodedPoint">The encoded point.</param>
+        public ECDsaPublicBcpgKey(DerObjectIdentifier oid, BigInteger encodedPoint)
             : base(oid, encodedPoint)
         {
         }

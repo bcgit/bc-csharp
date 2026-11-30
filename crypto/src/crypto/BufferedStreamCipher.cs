@@ -1,64 +1,53 @@
 using System;
 
-using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Crypto
 {
-	public class BufferedStreamCipher
-		: BufferedCipherBase
-	{
-		private readonly IStreamCipher m_cipher;
+    /// <summary>A wrapper that exposes a stream cipher through the buffered cipher interface.</summary>
+    public class BufferedStreamCipher
+        : BufferedCipherBase
+    {
+        private readonly IStreamCipher m_cipher;
 
-		public BufferedStreamCipher(IStreamCipher cipher)
-		{
-			m_cipher = cipher ?? throw new ArgumentNullException(nameof(cipher));
-		}
-
-		public override string AlgorithmName
-		{
-			get { return m_cipher.AlgorithmName; }
-		}
-
-        public override void Init(bool forEncryption, ICipherParameters parameters)
+        /// <summary>Create a new <see cref="BufferedStreamCipher"/>.</summary>
+        /// <param name="cipher">The cipher.</param>
+        public BufferedStreamCipher(IStreamCipher cipher)
         {
-            if (parameters is ParametersWithRandom withRandom)
-			{
-				parameters = withRandom.Parameters;
-			}
+            m_cipher = cipher ?? throw new ArgumentNullException(nameof(cipher));
+        }
 
-			m_cipher.Init(forEncryption, parameters);
-		}
+        /// <inheritdoc/>
+        public override string AlgorithmName => m_cipher.AlgorithmName;
 
-		public override int GetBlockSize()
-		{
-			return 0;
-		}
+        /// <inheritdoc/>
+        public override void Init(bool forEncryption, ICipherParameters parameters) =>
+            m_cipher.Init(forEncryption, ParameterUtilities.IgnoreRandom(parameters));
 
-		public override int GetOutputSize(int inputLen)
-		{
-			return inputLen;
-		}
+        /// <inheritdoc/>
+        public override int GetBlockSize() => 0;
 
-		public override int GetUpdateOutputSize(int inputLen)
-		{
-			return inputLen;
-		}
+        /// <inheritdoc/>
+        public override int GetOutputSize(int inputLen) => inputLen;
 
-		public override byte[] ProcessByte(byte input)
-		{
-			return new byte[]{ m_cipher.ReturnByte(input) };
-		}
+        /// <inheritdoc/>
+        public override int GetUpdateOutputSize(int inputLen) => inputLen;
 
+        /// <inheritdoc/>
+        public override byte[] ProcessByte(byte input) => new byte[]{ m_cipher.ReturnByte(input) };
+
+        /// <inheritdoc/>
         public override int ProcessByte(byte input, byte[] output, int outOff)
         {
             if (outOff >= output.Length)
-				throw new DataLengthException("output buffer too short");
+                throw new DataLengthException("output buffer too short");
 
-			output[outOff] = m_cipher.ReturnByte(input);
-			return 1;
-		}
+            output[outOff] = m_cipher.ReturnByte(input);
+            return 1;
+        }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public override int ProcessByte(byte input, Span<byte> output)
         {
             output[0] = m_cipher.ReturnByte(input);
@@ -66,58 +55,65 @@ namespace Org.BouncyCastle.Crypto
         }
 #endif
 
+        /// <inheritdoc/>
         public override byte[] ProcessBytes(byte[] input, int inOff, int length)
         {
             if (length < 1)
-				return null;
+                return null;
 
-			byte[] output = new byte[length];
-			m_cipher.ProcessBytes(input, inOff, length, output, 0);
-			return output;
-		}
+            byte[] output = new byte[length];
+            m_cipher.ProcessBytes(input, inOff, length, output, 0);
+            return output;
+        }
 
+        /// <inheritdoc/>
         public override int ProcessBytes(byte[] input, int inOff, int length, byte[] output, int outOff)
         {
             if (length < 1)
-				return 0;
+                return 0;
 
-			m_cipher.ProcessBytes(input, inOff, length, output, outOff);
-			return length;
-		}
+            m_cipher.ProcessBytes(input, inOff, length, output, outOff);
+            return length;
+        }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-		public override int ProcessBytes(ReadOnlySpan<byte> input, Span<byte> output)
-		{
-			m_cipher.ProcessBytes(input, output);
-			return input.Length;
-		}
+        /// <inheritdoc/>
+        public override int ProcessBytes(ReadOnlySpan<byte> input, Span<byte> output)
+        {
+            m_cipher.ProcessBytes(input, output);
+            return input.Length;
+        }
 #endif
 
-		public override byte[] DoFinal()
-		{
-			m_cipher.Reset();
+        /// <inheritdoc/>
+        public override byte[] DoFinal()
+        {
+            m_cipher.Reset();
 
-			return EmptyBuffer;
-		}
+            return Array.Empty<byte>();
+        }
 
-		public override byte[] DoFinal(byte[] input, int inOff, int length)
-		{
-			if (length < 1)
-				return EmptyBuffer;
+        /// <inheritdoc/>
+        public override byte[] DoFinal(byte[] input, int inOff, int length)
+        {
+            if (length < 1)
+                return Array.Empty<byte>();
 
             byte[] output = new byte[length];
             m_cipher.ProcessBytes(input, inOff, length, output, 0);
             m_cipher.Reset();
             return output;
-		}
+        }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public override int DoFinal(Span<byte> output)
-		{
-			m_cipher.Reset();
-			return 0;
-		}
+        {
+            m_cipher.Reset();
+            return 0;
+        }
 
+        /// <inheritdoc/>
         public override int DoFinal(ReadOnlySpan<byte> input, Span<byte> output)
         {
             m_cipher.ProcessBytes(input, output);
@@ -126,9 +122,10 @@ namespace Org.BouncyCastle.Crypto
         }
 #endif
 
+        /// <inheritdoc/>
         public override void Reset()
-		{
-			m_cipher.Reset();
-		}
-	}
+        {
+            m_cipher.Reset();
+        }
+    }
 }

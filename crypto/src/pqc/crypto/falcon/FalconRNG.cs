@@ -1,25 +1,38 @@
+#if NETCOREAPP3_0_OR_GREATER
 using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+#endif
+
+using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Crypto.Utilities;
+using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Falcon
 {
-    class FalconRNG
+    internal class FalconRng
     {
-        byte[] bd;
-        //ulong bdummy_u64;
-        byte[] sd;
-        //ulong sdummy_u64;
-        //int type;
-        int ptr;
+        private static readonly uint[] CW = { 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574 };
 
-        FalconConversions convertor;
+        private readonly byte[] bd;
+        private readonly byte[] sd;
+        private int ptr;
 
-        internal FalconRNG() {
+        internal FalconRng()
+        {
             this.bd = new byte[512];
-            this.sd = new byte[256];
-            this.convertor = new FalconConversions();
+
+            /*
+             * ChaCha20 state: 32-byte key, 16-byte IV, 8-byte block counter. The reference C sizes this
+             * at 256 bytes ("contents depend on the selected algorithm") for alternative PRNG algorithms
+             * that were never implemented; only the 56 bytes are ever used.
+             */
+            this.sd = new byte[56];
         }
 
-        /* 
+        /*
         * License from the reference C code (the code was copied then modified
         * to function in C#):
         * ==========================(LICENSE BEGIN)============================
@@ -48,214 +61,309 @@ namespace Org.BouncyCastle.Pqc.Crypto.Falcon
         * ===========================(LICENSE END)=============================
         */
 
-        internal void prng_init(SHAKE256 src)
+        internal void Init(ShakeDigest src)
         {
-            /*
-            * To ensure reproducibility for a given seed, we
-            * must enforce little-endian interpretation of
-            * the state words.
-            */
-            byte[] tmp = new byte[56];
-            ulong th, tl;
-            int i;
+            src.Output(sd, 0, 56);
+            this.ptr = this.bd.Length;
+        }
 
-            src.i_shake256_extract(tmp,0, 56);
-            for (i = 0; i < 14; i ++) {
-                uint w;
-
-                w = (uint)tmp[(i << 2) + 0]
-                    | ((uint)tmp[(i << 2) + 1] << 8)
-                    | ((uint)tmp[(i << 2) + 2] << 16)
-                    | ((uint)tmp[(i << 2) + 3] << 24);
-                //*(uint *)(this.sd + (i << 2)) = w;
-                Array.Copy(convertor.int_to_bytes((int)w), 0, this.sd, i << 2, 4);
-            }
-            //        tl = *(uint32_t *)(p->state.d + 48);
-            tl = convertor.bytes_to_uint(this.sd, 48);
-            //        th = *(uint32_t *)(p->state.d + 52);
-            th = convertor.bytes_to_uint(this.sd, 52);
-            Array.Copy(convertor.ulong_to_bytes(tl + (th << 32)), 0, this.sd, 48, 8);
-            this.prng_refill();
+        /// <summary>Wipe the PRNG state and any buffered, not-yet-consumed output.</summary>
+        internal void Clear()
+        {
+            Arrays.ZeroMemory(bd);
+            Arrays.ZeroMemory(sd);
+            this.ptr = this.bd.Length;
         }
 
         /*
         * PRNG based on ChaCha20.
         *
-        * State consists in key (32 bytes) then IV (16 bytes) and block counter
-        * (8 bytes). Normally, we should not care about local endianness (this
-        * is for a PRNG), but for the NIST competition we need reproducible KAT
-        * vectors that work across architectures, so we enforce little-endian
-        * interpretation where applicable. Moreover, output words are "spread
-        * out" over the output buffer with the interleaving pattern that is
-        * naturally obtained from the AVX2 implementation that runs eight
-        * ChaCha20 instances in parallel.
+        * State consists in key (32 bytes) then IV (16 bytes) and block counter (8 bytes). Normally, we should not care
+        * about local endianness (this is for a PRNG), but for the NIST competition we need reproducible KAT vectors
+        * that work across architectures, so we enforce little-endian interpretation where applicable. Moreover, output
+        * words are "spread out" over the output buffer with the interleaving pattern that is naturally obtained from
+        * the AVX2 implementation that runs eight ChaCha20 instances in parallel.
         *
         * The block counter is XORed into the first 8 bytes of the IV.
         */
-        private void QROUND(uint[] state, int a, int b, int c, int d) {
-            state[a] += state[b];
-            state[d] ^= state[a];
-            state[d] = (state[d] << 16) | (state[d] >> 16);
-            state[c] += state[d];
-            state[b] ^= state[c];
-            state[b] = (state[b] << 12) | (state[b] >> 20);
-            state[a] += state[b];
-            state[d] ^= state[a];
-            state[d] = (state[d] <<  8) | (state[d] >> 24);
-            state[c] += state[d];
-            state[b] ^= state[c];
-            state[b] = (state[b] <<  7) | (state[b] >> 25);
-        }
-        void prng_refill()
+
+        private void Refill()
         {
-
-            uint[] CW = {
-                0x61707865, 0x3320646e, 0x79622d32, 0x6b206574
-            };
-
-            ulong cc;
-            int u;
-
-            /*
-            * State uses local endianness. Only the output bytes must be
-            * converted to little endian (if used on a big-endian machine).
-            */
-            //cc = *(ulong *)(this.sd + 48);
-            cc = convertor.bytes_to_ulong(this.sd, 48);
-            for (u = 0; u < 8; u ++) {
-                uint[] state = new uint[16];
-                int v;
-                int i;
-
-                // memcpy(&state[0], CW, sizeof CW);
-                Array.Copy(CW, 0, state, 0, 4);
-                // memcpy(&state[4], this.sd, 48);
-                Array.Copy(convertor.bytes_to_uint_array(this.sd, 0, 12), 0, state, 4, 12);
-
-                state[14] ^= (uint)cc;
-                state[15] ^= (uint)(cc >> 32);
-                for (i = 0; i < 10; i ++) {
-
-                    QROUND(state, 0,  4,  8, 12);
-                    QROUND(state, 1,  5,  9, 13);
-                    QROUND(state, 2,  6, 10, 14);
-                    QROUND(state, 3,  7, 11, 15);
-                    QROUND(state, 0,  5, 10, 15);
-                    QROUND(state, 1,  6, 11, 12);
-                    QROUND(state, 2,  7,  8, 13);
-                    QROUND(state, 3,  4,  9, 14);
-
-                }
-
-                for (v = 0; v < 4; v++)
-                {
-                    state[v] += CW[v];
-                }
-                for (v = 4; v < 14; v++)
-                {
-                    //                state[v] += ((uint32_t *)p->state.d)[v - 4];
-                    // we multiply the -4 by 4 to account for 4 bytes per int
-                    state[v] += convertor.bytes_to_uint(sd, (4 * v) - 16);
-                }
-                //            state[14] += ((uint32_t *)p->state.d)[10]
-                //            ^ (uint32_t)cc;
-                state[14] += (uint)(convertor.bytes_to_uint(sd, 40) ^ ((int)cc));
-                //            state[15] += ((uint32_t *)p->state.d)[11]
-                //            ^ (uint32_t)(cc >> 32);
-                state[15] += (uint)(convertor.bytes_to_uint(sd, 44) ^ ((int)(cc >> 32)));
-                cc ++;
-
-                /*
-                * We mimic the interleaving that is used in the AVX2
-                * implementation.
-                */
-                for (v = 0; v < 16; v ++) {
-                    this.bd[(u << 2) + (v << 5) + 0] =
-                        (byte)state[v];
-                    this.bd[(u << 2) + (v << 5) + 1] =
-                        (byte)(state[v] >> 8);
-                    this.bd[(u << 2) + (v << 5) + 2] =
-                        (byte)(state[v] >> 16);
-                    this.bd[(u << 2) + (v << 5) + 3] =
-                        (byte)(state[v] >> 24);
-                }
+#if NETCOREAPP3_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.X86.Avx2.IsEnabled)
+            {
+                Refill_X86_Avx2();
+                return;
             }
-            //*(ulong *)(this.sd + 48) = cc;
-            Array.Copy(convertor.ulong_to_bytes(cc), 0, sd, 48, 8);
+#endif
 
+            ulong cc = Pack.LE_To_UInt64(this.sd, 48);
 
+            for (int u = 0; u < 8; ++u)
+            {
+                uint x00 = CW[0];
+                uint x01 = CW[1];
+                uint x02 = CW[2];
+                uint x03 = CW[3];
+                uint x04 = Pack.LE_To_UInt32(sd,  0);
+                uint x05 = Pack.LE_To_UInt32(sd,  4);
+                uint x06 = Pack.LE_To_UInt32(sd,  8);
+                uint x07 = Pack.LE_To_UInt32(sd, 12);
+                uint x08 = Pack.LE_To_UInt32(sd, 16);
+                uint x09 = Pack.LE_To_UInt32(sd, 20);
+                uint x10 = Pack.LE_To_UInt32(sd, 24);
+                uint x11 = Pack.LE_To_UInt32(sd, 28);
+                uint x12 = Pack.LE_To_UInt32(sd, 32);
+                uint x13 = Pack.LE_To_UInt32(sd, 36);
+                uint x14 = Pack.LE_To_UInt32(sd, 40) ^ (uint)cc;
+                uint x15 = Pack.LE_To_UInt32(sd, 44) ^ (uint)(cc >> 32);
+
+                for (int i = 20; i > 0; i -= 2)
+                {
+                    x00 += x04; x12 = Integers.RotateLeft(x12 ^ x00, 16);
+                    x01 += x05; x13 = Integers.RotateLeft(x13 ^ x01, 16);
+                    x02 += x06; x14 = Integers.RotateLeft(x14 ^ x02, 16);
+                    x03 += x07; x15 = Integers.RotateLeft(x15 ^ x03, 16);
+
+                    x08 += x12; x04 = Integers.RotateLeft(x04 ^ x08, 12);
+                    x09 += x13; x05 = Integers.RotateLeft(x05 ^ x09, 12);
+                    x10 += x14; x06 = Integers.RotateLeft(x06 ^ x10, 12);
+                    x11 += x15; x07 = Integers.RotateLeft(x07 ^ x11, 12);
+
+                    x00 += x04; x12 = Integers.RotateLeft(x12 ^ x00,  8);
+                    x01 += x05; x13 = Integers.RotateLeft(x13 ^ x01,  8);
+                    x02 += x06; x14 = Integers.RotateLeft(x14 ^ x02,  8);
+                    x03 += x07; x15 = Integers.RotateLeft(x15 ^ x03,  8);
+
+                    x08 += x12; x04 = Integers.RotateLeft(x04 ^ x08,  7);
+                    x09 += x13; x05 = Integers.RotateLeft(x05 ^ x09,  7);
+                    x10 += x14; x06 = Integers.RotateLeft(x06 ^ x10,  7);
+                    x11 += x15; x07 = Integers.RotateLeft(x07 ^ x11,  7);
+
+                    x00 += x05; x15 = Integers.RotateLeft(x15 ^ x00, 16);
+                    x01 += x06; x12 = Integers.RotateLeft(x12 ^ x01, 16);
+                    x02 += x07; x13 = Integers.RotateLeft(x13 ^ x02, 16);
+                    x03 += x04; x14 = Integers.RotateLeft(x14 ^ x03, 16);
+
+                    x10 += x15; x05 = Integers.RotateLeft(x05 ^ x10, 12);
+                    x11 += x12; x06 = Integers.RotateLeft(x06 ^ x11, 12);
+                    x08 += x13; x07 = Integers.RotateLeft(x07 ^ x08, 12);
+                    x09 += x14; x04 = Integers.RotateLeft(x04 ^ x09, 12);
+
+                    x00 += x05; x15 = Integers.RotateLeft(x15 ^ x00,  8);
+                    x01 += x06; x12 = Integers.RotateLeft(x12 ^ x01,  8);
+                    x02 += x07; x13 = Integers.RotateLeft(x13 ^ x02,  8);
+                    x03 += x04; x14 = Integers.RotateLeft(x14 ^ x03,  8);
+
+                    x10 += x15; x05 = Integers.RotateLeft(x05 ^ x10,  7);
+                    x11 += x12; x06 = Integers.RotateLeft(x06 ^ x11,  7);
+                    x08 += x13; x07 = Integers.RotateLeft(x07 ^ x08,  7);
+                    x09 += x14; x04 = Integers.RotateLeft(x04 ^ x09,  7);
+                }
+
+                x00 += CW[0];
+                x01 += CW[1];
+                x02 += CW[2];
+                x03 += CW[3];
+                x04 += Pack.LE_To_UInt32(sd,  0);
+                x05 += Pack.LE_To_UInt32(sd,  4);
+                x06 += Pack.LE_To_UInt32(sd,  8);
+                x07 += Pack.LE_To_UInt32(sd, 12);
+                x08 += Pack.LE_To_UInt32(sd, 16);
+                x09 += Pack.LE_To_UInt32(sd, 20);
+                x10 += Pack.LE_To_UInt32(sd, 24);
+                x11 += Pack.LE_To_UInt32(sd, 28);
+                x12 += Pack.LE_To_UInt32(sd, 32);
+                x13 += Pack.LE_To_UInt32(sd, 36);
+                x14 += Pack.LE_To_UInt32(sd, 40) ^ (uint)cc;
+                x15 += Pack.LE_To_UInt32(sd, 44) ^ (uint)(cc >> 32);
+
+                ++cc;
+
+                Pack.UInt32_To_LE(x00, bd, (u << 2) + ( 0 << 5));
+                Pack.UInt32_To_LE(x01, bd, (u << 2) + ( 1 << 5));
+                Pack.UInt32_To_LE(x02, bd, (u << 2) + ( 2 << 5));
+                Pack.UInt32_To_LE(x03, bd, (u << 2) + ( 3 << 5));
+                Pack.UInt32_To_LE(x04, bd, (u << 2) + ( 4 << 5));
+                Pack.UInt32_To_LE(x05, bd, (u << 2) + ( 5 << 5));
+                Pack.UInt32_To_LE(x06, bd, (u << 2) + ( 6 << 5));
+                Pack.UInt32_To_LE(x07, bd, (u << 2) + ( 7 << 5));
+                Pack.UInt32_To_LE(x08, bd, (u << 2) + ( 8 << 5));
+                Pack.UInt32_To_LE(x09, bd, (u << 2) + ( 9 << 5));
+                Pack.UInt32_To_LE(x10, bd, (u << 2) + (10 << 5));
+                Pack.UInt32_To_LE(x11, bd, (u << 2) + (11 << 5));
+                Pack.UInt32_To_LE(x12, bd, (u << 2) + (12 << 5));
+                Pack.UInt32_To_LE(x13, bd, (u << 2) + (13 << 5));
+                Pack.UInt32_To_LE(x14, bd, (u << 2) + (14 << 5));
+                Pack.UInt32_To_LE(x15, bd, (u << 2) + (15 << 5));
+            }
+
+            Pack.UInt64_To_LE(cc, sd, 48);
             this.ptr = 0;
         }
 
-        internal void prng_get_bytes( byte[] dstsrc, int dst, int len)
+#if NETCOREAPP3_0_OR_GREATER
+        // PSHUFB masks for rotate-left-16 and rotate-left-8 on each uint32 lane.
+        // rot16: bytes [b0 b1 b2 b3] -> [b2 b3 b0 b1]; rot8: -> [b3 b0 b1 b2].
+        private static readonly Vector128<byte> Rot16Mask128 = Vector128.Create(
+            (byte)2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13);
+        private static readonly Vector128<byte> Rot8Mask128 = Vector128.Create(
+            (byte)3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14);
+        // AVX2 VPSHUFB operates per 128-bit lane, so the 256-bit mask is the 128-bit one duplicated.
+        private static readonly Vector256<byte> Rot16Mask256 = Vector256.Create(Rot16Mask128, Rot16Mask128);
+        private static readonly Vector256<byte> Rot8Mask256 = Vector256.Create(Rot8Mask128, Rot8Mask128);
+
+        private void Refill_X86_Avx2()
         {
-            int buf;
+            if (!Org.BouncyCastle.Runtime.Intrinsics.X86.Avx2.IsEnabled)
+                throw new PlatformNotSupportedException();
 
-            buf = dst;
-            while (len > 0) {
-                int clen;
+            ulong cc = Pack.LE_To_UInt64(sd, 48);
 
-                clen = (this.bd.Length) - this.ptr;
-                if (clen > len) {
-                    clen = len;
-                }
-                // memcpy(buf, this.bd, clen);
-                Array.Copy(this.bd, 0, dstsrc, buf, clen);
-                buf += clen;
-                len -= clen;
-                this.ptr += clen;
-                if (this.ptr == this.bd.Length) {
-                    this.prng_refill();
-                }
+            // Eight ChaCha20 instances in parallel, one per 32-bit lane, with block counters cc..cc+7.
+            var ccLo = Vector256.Create((uint)cc, (uint)(cc + 1), (uint)(cc + 2), (uint)(cc + 3),
+                (uint)(cc + 4), (uint)(cc + 5), (uint)(cc + 6), (uint)(cc + 7));
+            var ccHi = Vector256.Create((uint)(cc >> 32), (uint)((cc + 1) >> 32), (uint)((cc + 2) >> 32),
+                (uint)((cc + 3) >> 32), (uint)((cc + 4) >> 32), (uint)((cc + 5) >> 32), (uint)((cc + 6) >> 32),
+                (uint)((cc + 7) >> 32));
+
+            var x00 = Vector256.Create(CW[0]);
+            var x01 = Vector256.Create(CW[1]);
+            var x02 = Vector256.Create(CW[2]);
+            var x03 = Vector256.Create(CW[3]);
+            var x04 = Vector256.Create(Pack.LE_To_UInt32(sd,  0));
+            var x05 = Vector256.Create(Pack.LE_To_UInt32(sd,  4));
+            var x06 = Vector256.Create(Pack.LE_To_UInt32(sd,  8));
+            var x07 = Vector256.Create(Pack.LE_To_UInt32(sd, 12));
+            var x08 = Vector256.Create(Pack.LE_To_UInt32(sd, 16));
+            var x09 = Vector256.Create(Pack.LE_To_UInt32(sd, 20));
+            var x10 = Vector256.Create(Pack.LE_To_UInt32(sd, 24));
+            var x11 = Vector256.Create(Pack.LE_To_UInt32(sd, 28));
+            var x12 = Vector256.Create(Pack.LE_To_UInt32(sd, 32));
+            var x13 = Vector256.Create(Pack.LE_To_UInt32(sd, 36));
+            var x14 = Avx2.Xor(Vector256.Create(Pack.LE_To_UInt32(sd, 40)), ccLo);
+            var x15 = Avx2.Xor(Vector256.Create(Pack.LE_To_UInt32(sd, 44)), ccHi);
+
+            var v00 = x00;
+            var v01 = x01;
+            var v02 = x02;
+            var v03 = x03;
+            var v04 = x04;
+            var v05 = x05;
+            var v06 = x06;
+            var v07 = x07;
+            var v08 = x08;
+            var v09 = x09;
+            var v10 = x10;
+            var v11 = x11;
+            var v12 = x12;
+            var v13 = x13;
+            var v14 = x14;
+            var v15 = x15;
+
+            for (int i = 20; i > 0; i -= 2)
+            {
+                QuarterRound(ref v00, ref v04, ref v08, ref v12);
+                QuarterRound(ref v01, ref v05, ref v09, ref v13);
+                QuarterRound(ref v02, ref v06, ref v10, ref v14);
+                QuarterRound(ref v03, ref v07, ref v11, ref v15);
+
+                QuarterRound(ref v00, ref v05, ref v10, ref v15);
+                QuarterRound(ref v01, ref v06, ref v11, ref v12);
+                QuarterRound(ref v02, ref v07, ref v08, ref v13);
+                QuarterRound(ref v03, ref v04, ref v09, ref v14);
             }
+
+            // Lane-contiguous stores reproduce the interleaved output layout of the scalar code.
+            Store256_UInt32(Avx2.Add(v00, x00), bd,  0 << 5);
+            Store256_UInt32(Avx2.Add(v01, x01), bd,  1 << 5);
+            Store256_UInt32(Avx2.Add(v02, x02), bd,  2 << 5);
+            Store256_UInt32(Avx2.Add(v03, x03), bd,  3 << 5);
+            Store256_UInt32(Avx2.Add(v04, x04), bd,  4 << 5);
+            Store256_UInt32(Avx2.Add(v05, x05), bd,  5 << 5);
+            Store256_UInt32(Avx2.Add(v06, x06), bd,  6 << 5);
+            Store256_UInt32(Avx2.Add(v07, x07), bd,  7 << 5);
+            Store256_UInt32(Avx2.Add(v08, x08), bd,  8 << 5);
+            Store256_UInt32(Avx2.Add(v09, x09), bd,  9 << 5);
+            Store256_UInt32(Avx2.Add(v10, x10), bd, 10 << 5);
+            Store256_UInt32(Avx2.Add(v11, x11), bd, 11 << 5);
+            Store256_UInt32(Avx2.Add(v12, x12), bd, 12 << 5);
+            Store256_UInt32(Avx2.Add(v13, x13), bd, 13 << 5);
+            Store256_UInt32(Avx2.Add(v14, x14), bd, 14 << 5);
+            Store256_UInt32(Avx2.Add(v15, x15), bd, 15 << 5);
+
+            Pack.UInt64_To_LE(cc + 8, sd, 48);
+            this.ptr = 0;
         }
 
-        /*
-         * Get a 64-bit random value from a PRNG.
-         */
-        internal ulong prng_get_u64()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void QuarterRound(ref Vector256<uint> a, ref Vector256<uint> b, ref Vector256<uint> c,
+            ref Vector256<uint> d)
         {
-            int u;
-
-            /*
-            * If there are less than 9 bytes in the buffer, we refill it.
-            * This means that we may drop the last few bytes, but this allows
-            * for faster extraction code. Also, it means that we never leave
-            * an empty buffer.
-            */
-            u = this.ptr;
-            if (u >= (this.bd.Length) - 9) {
-                this.prng_refill();
-                u = 0;
-            }
-            this.ptr = u + 8;
-
-            /*
-            * On systems that use little-endian encoding and allow
-            * unaligned accesses, we can simply read the data where it is.
-            */
-            return (ulong)this.bd[u + 0]
-                | ((ulong)this.bd[u + 1] << 8)
-                | ((ulong)this.bd[u + 2] << 16)
-                | ((ulong)this.bd[u + 3] << 24)
-                | ((ulong)this.bd[u + 4] << 32)
-                | ((ulong)this.bd[u + 5] << 40)
-                | ((ulong)this.bd[u + 6] << 48)
-                | ((ulong)this.bd[u + 7] << 56);
+            a = Avx2.Add(a, b);
+            d = Avx2.Shuffle(Avx2.Xor(d, a).AsByte(), Rot16Mask256).AsUInt32();
+            c = Avx2.Add(c, d);
+            b = Avx2.Xor(b, c);
+            b = Avx2.Xor(Avx2.ShiftLeftLogical(b, 12), Avx2.ShiftRightLogical(b, 20));
+            a = Avx2.Add(a, b);
+            d = Avx2.Shuffle(Avx2.Xor(d, a).AsByte(), Rot8Mask256).AsUInt32();
+            c = Avx2.Add(c, d);
+            b = Avx2.Xor(b, c);
+            b = Avx2.Xor(Avx2.ShiftLeftLogical(b, 7), Avx2.ShiftRightLogical(b, 25));
         }
 
-        /*
-        * Get an 8-bit random value from a PRNG.
-        */
-        internal uint prng_get_u8()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void Store256_UInt32(Vector256<uint> s, byte[] buf, int off)
         {
-            uint v;
-
-            v = this.bd[this.ptr ++];
-            if (this.ptr == this.bd.Length) {
-                this.prng_refill();
+            if (Org.BouncyCastle.Runtime.Intrinsics.Vector.IsPackedLittleEndian)
+            {
+                var t = buf.AsSpan(off);
+#if NET8_0_OR_GREATER
+                MemoryMarshal.Write(t, in s);
+#else
+                MemoryMarshal.Write(t, ref s);
+#endif
+                return;
             }
-            return v;
+
+            for (int i = 0; i < 8; ++i)
+            {
+                Pack.UInt32_To_LE(s.GetElement(i), buf, off + (i << 2));
+            }
+        }
+#endif
+
+        /// <summary>Get an 8-bit random value from a PRNG.</summary>
+        internal byte GetByte()
+        {
+            if (this.ptr > this.bd.Length - 1)
+            {
+                Refill();
+            }
+
+            return this.bd[this.ptr++];
+        }
+
+        internal void GetUInt24x3(out uint v0, out uint v1, out uint v2)
+        {
+            /*
+             * If there are less than 9 bytes in the buffer, we refill it. This means that we may drop the last few
+             * bytes, but this allows for faster extraction code.
+             */
+            if (this.ptr > this.bd.Length - 9)
+            {
+                Refill();
+            }
+
+            uint t0 = Pack.LE_To_UInt32(this.bd, this.ptr);
+            uint t1 = Pack.LE_To_UInt32(this.bd, this.ptr + 4);
+            uint t2 = this.bd[this.ptr + 8];
+
+            v0 = t0 & 0xFFFFFFU;
+            v1 = (t0 >> 24 | t1 << 8) & 0xFFFFFFU;
+            v2 = t1 >> 16 | t2 << 16;
+
+            this.ptr += 9;
         }
     }
 }

@@ -1,36 +1,33 @@
 using System;
 using System.IO;
 
-using Org.BouncyCastle.Utilities.IO;
-
 namespace Org.BouncyCastle.Asn1
 {
-	public class DerOctetStringParser
-		: Asn1OctetStringParser
-	{
-		private readonly DefiniteLengthInputStream stream;
+    /// <summary>Parser for a DER encoded OCTET STRING.</summary>
+    public class DerOctetStringParser
+        : Asn1OctetStringParser
+    {
+        private readonly DefiniteLengthInputStream m_stream;
 
-		internal DerOctetStringParser(
-			DefiniteLengthInputStream stream)
-		{
-			this.stream = stream;
-		}
+        internal DerOctetStringParser(DefiniteLengthInputStream stream)
+        {
+            m_stream = stream;
+        }
 
-		public Stream GetOctetStream()
-		{
-			return stream;
-		}
+        /// <inheritdoc/>
+        public Stream GetOctetStream() => m_stream;
 
-		public Asn1Object ToAsn1Object()
-		{
-			try
-			{
-				return DerOctetString.WithContents(stream.ToArray());
-			}
-			catch (IOException e)
-			{
-				throw new InvalidOperationException("IOException converting stream to byte array: " + e.Message, e);
-			}
-		}
-	}
+        /// <inheritdoc/>
+        public Asn1Object ToAsn1Object()
+        {
+            try
+            {
+                return DerOctetString.WithContents(m_stream.ToArray());
+            }
+            catch (IOException e)
+            {
+                throw new Asn1ParsingException("IOException converting stream to byte array", e);
+            }
+        }
+    }
 }

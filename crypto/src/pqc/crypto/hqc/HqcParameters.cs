@@ -2,72 +2,92 @@
 
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
+    /// <summary>HQC code-based KEM parameter sets (HQC-128, HQC-192, HQC-256).</summary>
+    /// <remarks>
+    /// Parameter sets of the HQC specification of 2026-10-12 (Tables 6, 8 and 9): n, n1, n2, k, delta, the weights
+    /// omega and omega_r (= omega_e), the FFT exponent, the Barrett multiplier for n, the size of ekKEM and the
+    /// Reed-Solomon generator polynomial over GF(2^8) = GF(2)[X]/(X^8 + X^4 + X^3 + X + 1).
+    /// </remarks>
     public sealed class HqcParameters
         : ICipherParameters
     {
-        // 128 bits security
-        public static HqcParameters hqc128 = new HqcParameters("hqc128", 17669, 46, 384, 16, 31, 15, 66, 75, 75, 16767881, 4, new[] { 89, 69, 153, 116, 176, 117, 111, 75, 73, 233, 242, 233, 65, 210, 21, 139, 103, 173, 67, 118, 105, 210, 174, 110, 74, 69, 228, 82, 255, 181, 1 }, 128);
+        // TODO[api] Rename parameters instances and remove most properties
 
-        // 192 bits security
-        public static HqcParameters hqc192 = new HqcParameters("hqc192", 35851, 56, 640, 24, 33, 16, 100, 114, 114, 16742417, 5, new[] { 45, 216, 239, 24, 253, 104, 27, 40, 107, 50, 163, 210, 227, 134, 224, 158, 119, 13, 158, 1, 238, 164, 82, 43, 15, 232, 246, 142, 50, 189, 29, 232, 1 }, 192);
+        /// <summary>HQC parameter set targeting 128-bit security.</summary>
+        public static readonly HqcParameters hqc128 = new HqcParameters("HQC-128", 17669, 46, 384, 16, 15, 67, 76, 4,
+            243079, 2241, new[]{
+                74, 81, 224, 114, 221, 115, 110, 88, 91, 151, 139, 151, 84, 184, 21, 242, 97, 199, 87, 113, 104, 184,
+                197, 111, 89, 81, 156, 71, 128, 217, 1 });
 
-        // 256 bits security
-        public static HqcParameters hqc256 = new HqcParameters("hqc256", 57637, 90, 640, 32, 59, 29, 131, 149, 149, 16772367, 5, new[] { 49, 167, 49, 39, 200, 121, 124, 91, 240, 63, 148, 71, 150, 123, 87, 101, 32, 215, 159, 71, 201, 115, 97, 210, 186, 183, 141, 217, 123, 12, 31, 243, 180, 219, 152, 239, 99, 141, 4, 246, 191, 144, 8, 232, 47, 27, 141, 178, 130, 64, 124, 47, 39, 188, 216, 48, 199, 187, 1 }, 256);
+        /// <summary>HQC parameter set targeting 192-bit security.</summary>
+        public static readonly HqcParameters hqc192 = new HqcParameters("HQC-192", 35851, 56, 640, 24, 16, 101, 114, 5,
+            119800, 4514, new[]{
+                56, 180, 145, 30, 131, 105, 28, 60, 107, 33, 206, 184, 155, 249, 153, 231, 112, 11, 231, 1, 144, 201,
+                71, 62, 8, 150, 142, 246, 33, 214, 26, 150, 1 });
 
-        private string name;
-        private int n;
-        private int n1;
-        private int n2;
-        private int k;
-        private int g;
-        private int delta;
-        private int w;
-        private int wr;
-        private int we;
-        private int utilRejectionThreshold;
-        private int fft;
-
-        private int[] generatorPoly;
-        private int defaultKeySize;
+        /// <summary>HQC parameter set targeting 256-bit security.</summary>
+        public static readonly HqcParameters hqc256 = new HqcParameters("HQC-256", 57637, 90, 640, 32, 29, 132, 150, 5,
+            74517, 7237, new[]{
+                35, 203, 35, 52, 165, 121, 125, 73, 136, 42, 235, 82, 232, 122, 67, 98, 51, 188, 230, 82, 164, 117,
+                103, 184, 209, 218, 244, 181, 122, 10, 25, 138, 216, 182, 225, 145, 100, 244, 5, 142, 213, 238, 15,
+                150, 59, 28, 244, 222, 252, 85, 125, 59, 52, 215, 180, 34, 173, 208, 1 });
 
         internal const int PARAM_M = 8;
         internal const int GF_MUL_ORDER = 255;
 
-        private HqcEngine hqcEngine;
+        private readonly string m_name;
+        private readonly int m_n;
+        private readonly int m_n1;
+        private readonly int m_n2;
 
-        private HqcParameters(string name, int n, int n1, int n2, int k, int g, int delta, int w, int wr, int we, int utilRejectionThreshold, int fft, int[] generatorPoly, int defaultKeySize)
+        private readonly int m_publicKeyBytes;
+
+        private readonly HqcEngine m_engine;
+
+        private HqcParameters(string name, int n, int n1, int n2, int k, int delta, int w, int wr, int fft,
+            int nMu, int pkSize, int[] generatorPoly)
         {
-            this.name = name;
-            this.n = n;
-            this.n1 = n1;
-            this.n2 = n2;
-            this.k = k;
-            this.delta = delta;
-            this.w = w;
-            this.wr = wr;
-            this.we = we;
-            this.generatorPoly = generatorPoly;
-            this.g = g;
-            this.utilRejectionThreshold = utilRejectionThreshold;
-            this.fft = fft;
-            this.defaultKeySize = defaultKeySize;
-            hqcEngine = new HqcEngine(n, n1, n2, k, g, delta, w, wr, we, utilRejectionThreshold, fft, generatorPoly);
+            m_name = name;
+            m_n = n;
+            m_n1 = n1;
+            m_n2 = n2;
+            m_publicKeyBytes = pkSize;
+            m_engine = new HqcEngine(n, n1, n2, k, delta, w, wr, fft, nMu, pkSize, generatorPoly);
         }
 
-        public int N => n;
-        public int K => k;
-        public int Delta => delta;
-        public int W => w;
-        public int Wr => wr;
-        public  int We => we;
-        public int N1 => n1;
-        public int N2 => n2;
-        public int Sha512Bytes => 512 / 8;
-        public int NBytes => (n + 7) / 8;
-        // TODO[api] Rename to N1N2Bytes
-        public int N1n2Bytes => (n1 * n2 + 7) / 8;
-        public int DefaultKeySize => defaultKeySize;
-        public int SaltSizeBytes => 16;
-        internal HqcEngine Engine => hqcEngine;
+        internal int Sha512Bytes => 512 / 8;
+
+        internal int SaltSizeBytes => 16;
+
+        internal int NBytes => (m_n + 7) / 8;
+
+        internal int N1N2Bytes => (m_n1 * m_n2 + 7) / 8;
+
+        internal HqcEngine Engine => m_engine;
+
+        /// <summary>The length, in bytes, of an HQC ciphertext (encapsulation).</summary>
+        public int EncapsulationLength => m_engine.CipherTextBytes;
+
+        /// <summary>The session (shared) key size, in bits.</summary>
+        public int SessionKeySize => 32 * 8;
+
+        /// <summary>The name of this parameter set.</summary>
+        public string Name => m_name;
+
+        /// <summary>The length, in bytes, of an HQC public key.</summary>
+        public int PublicKeyBytes => m_publicKeyBytes;
+
+        /// <summary>The length, in bytes, of an HQC private key.</summary>
+        /// <remarks>
+        /// The decapsulation key encoding is the 32-byte seedKEM from which the whole key pair is derived, which is
+        /// the only dkKEM format of the HQC specification of 2026-10-12.
+        /// </remarks>
+        public int SecretKeyBytes => HqcEngine.SeedBytes;
+
+        /// <summary>The length, in bytes, of the shared secret.</summary>
+        public int SecretLength => HqcEngine.SharedSecretBytes;
+
+        /// <inheritdoc/>
+        public override string ToString() => Name;
     }
 }

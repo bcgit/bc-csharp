@@ -1,10 +1,13 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
 using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Asn1.Pkcs;
+using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
@@ -18,30 +21,32 @@ namespace Org.BouncyCastle.Cms.Tests
     [TestFixture]
     [Parallelizable(ParallelScope.All)]
     public class EnvelopedDataStreamTest
-	{
-		private const int BufferSize = 4000;
+    {
+        private const int BufferSize = 4000;
 
-		private const string SignDN = "O=Bouncy Castle, C=AU";
-		private static AsymmetricCipherKeyPair signKP;
-		//private static X509Certificate signCert;
-		//signCert = CmsTestUtil.MakeCertificate(_signKP, SignDN, _signKP, SignDN);
+        private const string SignDN = "O=Bouncy Castle, C=AU";
 
-		//private const string OrigDN = "CN=Bob, OU=Sales, O=Bouncy Castle, C=AU";
-		//private static AsymmetricCipherKeyPair origKP;
-		//origKP   = CmsTestUtil.MakeKeyPair();
-		//private static X509Certificate origCert;
-		//origCert = CmsTestUtil.MakeCertificate(origKP, OrigDN, _signKP, SignDN);
+        private static AsymmetricCipherKeyPair signKP;
+        private static X509Certificate signCert;
 
-		private const string ReciDN = "CN=Doug, OU=Sales, O=Bouncy Castle, C=AU";
-		private static AsymmetricCipherKeyPair reciKP;
-		private static X509Certificate reciCert;
+        private const string OrigDN = "CN=Bob, OU=Sales, O=Bouncy Castle, C=AU";
 
-		private static AsymmetricCipherKeyPair origECKP;
-		private static AsymmetricCipherKeyPair reciECKP;
-		private static X509Certificate reciECCert;
+        private static AsymmetricCipherKeyPair origKP;
+        private static X509Certificate origCert;
+
+        private const string ReciDN = "CN=Doug, OU=Sales, O=Bouncy Castle, C=AU";
+        private static AsymmetricCipherKeyPair reciKP;
+        private static X509Certificate reciCert;
+
+        private static AsymmetricCipherKeyPair origECKP;
+        private static AsymmetricCipherKeyPair reciECKP;
+        private static X509Certificate reciECCert;
 
         private static AsymmetricCipherKeyPair OrigECKP =>
             CmsTestUtil.InitKP(ref origECKP, CmsTestUtil.MakeECDsaKeyPair);
+
+        private static AsymmetricCipherKeyPair OrigKP =>
+            CmsTestUtil.InitKP(ref origKP, CmsTestUtil.MakeKeyPair);
 
         private static AsymmetricCipherKeyPair ReciKP =>
             CmsTestUtil.InitKP(ref reciKP, CmsTestUtil.MakeKeyPair);
@@ -52,395 +57,380 @@ namespace Org.BouncyCastle.Cms.Tests
         private static AsymmetricCipherKeyPair SignKP =>
             CmsTestUtil.InitKP(ref signKP, CmsTestUtil.MakeKeyPair);
 
+        private static X509Certificate OrigCert => CmsTestUtil.InitCertificate(ref origCert,
+            () => CmsTestUtil.MakeCertificate(OrigKP, OrigDN, SignKP, SignDN));
+
         private static X509Certificate ReciCert => CmsTestUtil.InitCertificate(ref reciCert,
             () => CmsTestUtil.MakeCertificate(ReciKP, ReciDN, SignKP, SignDN));
 
         private static X509Certificate ReciECCert => CmsTestUtil.InitCertificate(ref reciECCert,
             () => CmsTestUtil.MakeCertificate(ReciECKP, ReciDN, SignKP, SignDN));
 
+        private static X509Certificate SignCert => CmsTestUtil.InitCertificate(ref signCert,
+            () => CmsTestUtil.MakeCertificate(SignKP, SignDN, SignKP, SignDN));
+
         [Test]
-		public void TestWorkingData()
-		{
-			byte[] keyData = Base64.Decode(
-				"MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAKrAz/SQKrcQ" +
-				"nj9IxHIfKDbuXsMqUpI06s2gps6fp7RDNvtUDDMOciWGFhD45YSy8GO0mPx3" +
-				"Nkc7vKBqX4TLcqLUz7kXGOHGOwiPZoNF+9jBMPNROe/B0My0PkWg9tuq+nxN" +
-				"64oD47+JvDwrpNOS5wsYavXeAW8Anv9ZzHLU7KwZAgMBAAECgYA/fqdVt+5K" +
-				"WKGfwr1Z+oAHvSf7xtchiw/tGtosZ24DOCNP3fcTXUHQ9kVqVkNyzt9ZFCT3" +
-				"bJUAdBQ2SpfuV4DusVeQZVzcROKeA09nPkxBpTefWbSDQGhb+eZq9L8JDRSW" +
-				"HyYqs+MBoUpLw7GKtZiJkZyY6CsYkAnQ+uYVWq/TIQJBAP5zafO4HUV/w4KD" +
-				"VJi+ua+GYF1Sg1t/dYL1kXO9GP1p75YAmtm6LdnOCas7wj70/G1YlPGkOP0V" +
-				"GFzeG5KAmAUCQQCryvKU9nwWA+kypcQT9Yr1P4vGS0APYoBThnZq7jEPc5Cm" +
-				"ZI82yseSxSeea0+8KQbZ5mvh1p3qImDLEH/iNSQFAkAghS+tboKPN10NeSt+" +
-				"uiGRRWNbiggv0YJ7Uldcq3ZeLQPp7/naiekCRUsHD4Qr97OrZf7jQ1HlRqTu" +
-				"eZScjMLhAkBNUMZCQnhwFAyEzdPkQ7LpU1MdyEopYmRssuxijZao5JLqQAGw" +
-				"YCzXokGFa7hz72b09F4DQurJL/WuDlvvu4jdAkEAxwT9lylvfSfEQw4/qQgZ" +
-				"MFB26gqB6Gqs1pHIZCzdliKx5BO3VDeUGfXMI8yOkbXoWbYx5xPid/+N8R//" +
-				"+sxLBw==");
+        public void TestWorkingData()
+        {
+            byte[] keyData = Base64.Decode(
+                "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAKrAz/SQKrcQ" +
+                "nj9IxHIfKDbuXsMqUpI06s2gps6fp7RDNvtUDDMOciWGFhD45YSy8GO0mPx3" +
+                "Nkc7vKBqX4TLcqLUz7kXGOHGOwiPZoNF+9jBMPNROe/B0My0PkWg9tuq+nxN" +
+                "64oD47+JvDwrpNOS5wsYavXeAW8Anv9ZzHLU7KwZAgMBAAECgYA/fqdVt+5K" +
+                "WKGfwr1Z+oAHvSf7xtchiw/tGtosZ24DOCNP3fcTXUHQ9kVqVkNyzt9ZFCT3" +
+                "bJUAdBQ2SpfuV4DusVeQZVzcROKeA09nPkxBpTefWbSDQGhb+eZq9L8JDRSW" +
+                "HyYqs+MBoUpLw7GKtZiJkZyY6CsYkAnQ+uYVWq/TIQJBAP5zafO4HUV/w4KD" +
+                "VJi+ua+GYF1Sg1t/dYL1kXO9GP1p75YAmtm6LdnOCas7wj70/G1YlPGkOP0V" +
+                "GFzeG5KAmAUCQQCryvKU9nwWA+kypcQT9Yr1P4vGS0APYoBThnZq7jEPc5Cm" +
+                "ZI82yseSxSeea0+8KQbZ5mvh1p3qImDLEH/iNSQFAkAghS+tboKPN10NeSt+" +
+                "uiGRRWNbiggv0YJ7Uldcq3ZeLQPp7/naiekCRUsHD4Qr97OrZf7jQ1HlRqTu" +
+                "eZScjMLhAkBNUMZCQnhwFAyEzdPkQ7LpU1MdyEopYmRssuxijZao5JLqQAGw" +
+                "YCzXokGFa7hz72b09F4DQurJL/WuDlvvu4jdAkEAxwT9lylvfSfEQw4/qQgZ" +
+                "MFB26gqB6Gqs1pHIZCzdliKx5BO3VDeUGfXMI8yOkbXoWbYx5xPid/+N8R//" +
+                "+sxLBw==");
 
-			byte[] envData = Base64.Decode(
-				"MIAGCSqGSIb3DQEHA6CAMIACAQAxgcQwgcECAQAwKjAlMRYwFAYDVQQKEw1C" +
-				"b3VuY3kgQ2FzdGxlMQswCQYDVQQGEwJBVQIBHjANBgkqhkiG9w0BAQEFAASB" +
-				"gDmnaDZ0vDJNlaUSYyEXsgbaUH+itNTjCOgv77QTX2ImXj+kTctM19PQF2I1" +
-				"0/NL0fjakvCgBTHKmk13a7jqB6cX3bysenHNrglHsgNGgeXQ7ggAq5fV/JQQ" +
-				"T7rSxEtuwpbuHQnoVUZahOHVKy/a0uLr9iIh1A3y+yZTZaG505ZJMIAGCSqG" +
-				"SIb3DQEHATAdBglghkgBZQMEAQIEENmkYNbDXiZxJWtq82qIRZKggAQgkOGr" +
-				"1JcTsADStez1eY4+rO4DtyBIyUYQ3pilnbirfPkAAAAAAAAAAAAA");
+            byte[] envData = Base64.Decode(
+                "MIAGCSqGSIb3DQEHA6CAMIACAQAxgcQwgcECAQAwKjAlMRYwFAYDVQQKEw1C" +
+                "b3VuY3kgQ2FzdGxlMQswCQYDVQQGEwJBVQIBHjANBgkqhkiG9w0BAQEFAASB" +
+                "gDmnaDZ0vDJNlaUSYyEXsgbaUH+itNTjCOgv77QTX2ImXj+kTctM19PQF2I1" +
+                "0/NL0fjakvCgBTHKmk13a7jqB6cX3bysenHNrglHsgNGgeXQ7ggAq5fV/JQQ" +
+                "T7rSxEtuwpbuHQnoVUZahOHVKy/a0uLr9iIh1A3y+yZTZaG505ZJMIAGCSqG" +
+                "SIb3DQEHATAdBglghkgBZQMEAQIEENmkYNbDXiZxJWtq82qIRZKggAQgkOGr" +
+                "1JcTsADStez1eY4+rO4DtyBIyUYQ3pilnbirfPkAAAAAAAAAAAAA");
 
+            CmsEnvelopedDataParser ep = new CmsEnvelopedDataParser(envData);
 
-			CmsEnvelopedDataParser ep = new CmsEnvelopedDataParser(envData);
+            RecipientInformationStore recipients = ep.GetRecipientInfos();
 
-			RecipientInformationStore recipients = ep.GetRecipientInfos();
+            Assert.AreEqual(ep.EncryptionAlgOid, CmsEnvelopedGenerator.Aes128Cbc);
 
-			Assert.AreEqual(ep.EncryptionAlgOid, CmsEnvelopedGenerator.Aes128Cbc);
+            var c = recipients.GetRecipients();
 
-			var c = recipients.GetRecipients();
-
-//            PKCS8EncodedKeySpec	keySpec = new PKCS8EncodedKeySpec(keyData);
-//            KeyFactory			keyFact = KeyFactory.GetInstance("RSA");
-//            Key					priKey = keyFact.generatePrivate(keySpec);
-			AsymmetricKeyParameter priKey = PrivateKeyFactory.CreateKey(keyData);
+            AsymmetricKeyParameter priKey = PrivateKeyFactory.CreateKey(keyData);
             byte[] data = Hex.Decode("57616c6c6157616c6c6157617368696e67746f6e");
 
-			foreach (RecipientInformation recipient in c)
-			{
-				Assert.AreEqual(recipient.KeyEncryptionAlgOid, PkcsObjectIdentifiers.RsaEncryption.Id);
+            foreach (RecipientInformation recipient in c)
+            {
+                Assert.AreEqual(PkcsObjectIdentifiers.RsaEncryption, recipient.KeyEncryptionAlgorithmID.Algorithm);
 
-				CmsTypedStream recData = recipient.GetContentStream(priKey);
+                CmsTypedStream recData = recipient.GetContentStream(priKey);
 
-				byte[] compare = CmsTestUtil.StreamToByteArray(recData.ContentStream);
-				Assert.IsTrue(Arrays.AreEqual(data, compare));
-			}
-		}
+                byte[] compare = CmsTestUtil.StreamToByteArray(recData.ContentStream);
+                Assert.That(Arrays.AreEqual(data, compare));
+            }
+        }
 
-		private void VerifyData(
-			byte[]	encodedBytes,
-			string	expectedOid,
-			byte[]	expectedData)
-		{
-			CmsEnvelopedDataParser ep = new CmsEnvelopedDataParser(encodedBytes);
-			RecipientInformationStore recipients = ep.GetRecipientInfos();
+        private void VerifyData(byte[] encodedBytes, string expectedOid, byte[] expectedData)
+        {
+            CmsEnvelopedDataParser ep = new CmsEnvelopedDataParser(encodedBytes);
+            RecipientInformationStore recipients = ep.GetRecipientInfos();
 
-			Assert.AreEqual(ep.EncryptionAlgOid, expectedOid);
+            Assert.AreEqual(ep.EncryptionAlgOid, expectedOid);
 
-			var c = recipients.GetRecipients();
+            var c = recipients.GetRecipients();
 
-			foreach (RecipientInformation recipient in c)
-			{
-				Assert.AreEqual(recipient.KeyEncryptionAlgOid, PkcsObjectIdentifiers.RsaEncryption.Id);
+            foreach (RecipientInformation recipient in c)
+            {
+                Assert.AreEqual(PkcsObjectIdentifiers.RsaEncryption, recipient.KeyEncryptionAlgorithmID.Algorithm);
                 Assert.True(recipient.RecipientID.Match(ReciCert));
 
                 CmsTypedStream recData = recipient.GetContentStream(ReciKP.Private);
 
-				Assert.IsTrue(Arrays.AreEqual(expectedData, CmsTestUtil.StreamToByteArray(
-					recData.ContentStream)));
-			}
-		}
+                Assert.That(Arrays.AreEqual(expectedData, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
+            }
+        }
+
+        [Test]
+        public void TestKeyTransAes128BufferedStream()
+        {
+            byte[] data = new byte[2000];
+            for (int i = 0; i != 2000; i++)
+            {
+                data[i] = (byte)i;
+            }
 
-		[Test]
-		public void TestKeyTransAes128BufferedStream()
-		{
-			byte[] data = new byte[2000];
-			for (int i = 0; i != 2000; i++)
-			{
-				data[i] = (byte)(i & 0xff);
-			}
+            //
+            // unbuffered
+            //
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+            edGen.AddKeyTransRecipient(ReciCert);
+
+            MemoryStream bOut = new MemoryStream();
 
-			//
-			// unbuffered
-			//
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                for (int i = 0; i != 2000; i++)
+                {
+                    outStream.WriteByte(data[i]);
+                }
+            }
 
-			edGen.AddKeyTransRecipient(ReciCert);
+            byte[] unbuffered = bOut.ToArray();
+
+            VerifyData(unbuffered, CmsEnvelopedGenerator.Aes128Cbc, data);
 
-			MemoryStream bOut = new MemoryStream();
+            //
+            // Using buffered output - should be == to unbuffered
+            //
+            edGen = new CmsEnvelopedDataStreamGenerator();
+            edGen.AddKeyTransRecipient(ReciCert);
 
-			Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
+            bOut.SetLength(0);
 
-			for (int i = 0; i != 2000; i++)
-			{
-				outStream.WriteByte(data[i]);
-			}
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                Streams.PipeAll(new MemoryStream(data, false), outStream);
+            }
+
+            byte[] buffered = bOut.ToArray();
+
+            VerifyData(buffered, CmsEnvelopedGenerator.Aes128Cbc, data);
+
+            Assert.AreEqual(unbuffered.Length, buffered.Length);
+        }
+
+        [Test]
+        public void TestKeyTransAes128Buffered()
+        {
+            byte[] data = new byte[2000];
+            for (int i = 0; i != 2000; i++)
+            {
+                data[i] = (byte)i;
+            }
+
+            //
+            // unbuffered
+            //
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+
+            edGen.AddKeyTransRecipient(ReciCert);
+
+            MemoryStream bOut = new MemoryStream();
+
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                for (int i = 0; i != 2000; i++)
+                {
+                    outStream.WriteByte(data[i]);
+                }
+            }
 
-			outStream.Close();
+            byte[] unbuffered = bOut.ToArray();
 
-			VerifyData(bOut.ToArray(), CmsEnvelopedGenerator.Aes128Cbc, data);
+            VerifyData(unbuffered, CmsEnvelopedGenerator.Aes128Cbc, data);
 
-			int unbufferedLength = bOut.ToArray().Length;
+            //
+            // buffered - less than default of 1000
+            //
+            edGen = new CmsEnvelopedDataStreamGenerator();
 
-			//
-			// Using buffered output - should be == to unbuffered
-			//
-			edGen = new CmsEnvelopedDataStreamGenerator();
+            edGen.SetBufferSize(300);
+
+            edGen.AddKeyTransRecipient(ReciCert);
 
-			edGen.AddKeyTransRecipient(ReciCert);
+            bOut.SetLength(0);
+
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                for (int i = 0; i != 2000; i++)
+                {
+                    outStream.WriteByte(data[i]);
+                }
+            }
 
-			bOut.SetLength(0);
+            byte[] buffered = bOut.ToArray();
 
-			outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
+            VerifyData(buffered, CmsEnvelopedGenerator.Aes128Cbc, data);
 
-			Streams.PipeAll(new MemoryStream(data, false), outStream);
-			outStream.Close();
+            Assert.Less(unbuffered.Length, buffered.Length);
+        }
 
-			VerifyData(bOut.ToArray(), CmsEnvelopedGenerator.Aes128Cbc, data);
+        [Test]
+        public void TestKeyTransAes128Der()
+        {
+            byte[] data = new byte[2000];
+            for (int i = 0; i != 2000; i++)
+            {
+                data[i] = (byte)i;
+            }
 
-			Assert.AreEqual(unbufferedLength, bOut.ToArray().Length);
-		}
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
 
-		[Test]
-		public void TestKeyTransAes128Buffered()
-		{
-			byte[] data = new byte[2000];
-			for (int i = 0; i != 2000; i++)
-			{
-				data[i] = (byte)(i & 0xff);
-			}
+            edGen.AddKeyTransRecipient(ReciCert);
 
-			//
-			// unbuffered
-			//
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+            MemoryStream bOut = new MemoryStream();
 
-			edGen.AddKeyTransRecipient(ReciCert);
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                for (int i = 0; i != 2000; i++)
+                {
+                    outStream.WriteByte(data[i]);
+                }
+            }
 
-			MemoryStream  bOut = new MemoryStream();
+            // convert to DER
+            byte[] derEncodedBytes = Asn1Object.FromByteArray(bOut.ToArray()).GetDerEncoded();
 
-			Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
+            VerifyData(derEncodedBytes, CmsEnvelopedGenerator.Aes128Cbc, data);
+        }
 
-			for (int i = 0; i != 2000; i++)
-			{
-				outStream.WriteByte(data[i]);
-			}
+        [Test]
+        public void TestKeyTransAes128Throughput()
+        {
+            byte[] data = new byte[40001];
+            for (int i = 0; i != data.Length; i++)
+            {
+                data[i] = (byte)i;
+            }
 
-			outStream.Close();
+            //
+            // buffered
+            //
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
 
-			VerifyData(bOut.ToArray(), CmsEnvelopedGenerator.Aes128Cbc, data);
+            edGen.SetBufferSize(BufferSize);
 
-			int unbufferedLength = bOut.ToArray().Length;
+            edGen.AddKeyTransRecipient(ReciCert);
 
-			//
-			// buffered - less than default of 1000
-			//
-			edGen = new CmsEnvelopedDataStreamGenerator();
+            MemoryStream bOut = new MemoryStream();
 
-			edGen.SetBufferSize(300);
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                for (int i = 0; i != data.Length; i++)
+                {
+                    outStream.WriteByte(data[i]);
+                }
+            }
 
-			edGen.AddKeyTransRecipient(ReciCert);
+            CmsEnvelopedDataParser ep = new CmsEnvelopedDataParser(bOut.ToArray());
+            RecipientInformationStore recipients = ep.GetRecipientInfos();
+            var c = recipients.GetRecipients();
+            var e = c.GetEnumerator();
 
-			bOut.SetLength(0);
+            Assert.That(e.MoveNext(), "recipient not found.");
 
-			outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
+            RecipientInformation recipient = e.Current;
 
-			for (int i = 0; i != 2000; i++)
-			{
-				outStream.WriteByte(data[i]);
-			}
+            Assert.AreEqual(PkcsObjectIdentifiers.RsaEncryption, recipient.KeyEncryptionAlgorithmID.Algorithm);
+            Assert.True(recipient.RecipientID.Match(ReciCert));
 
-			outStream.Close();
+            CmsTypedStream recData = recipient.GetContentStream(ReciKP.Private);
 
-			VerifyData(bOut.ToArray(), CmsEnvelopedGenerator.Aes128Cbc, data);
+            Stream dataStream = recData.ContentStream;
+            MemoryStream dataOut = new MemoryStream();
+            int len;
+            byte[] buf = new byte[BufferSize];
+            int count = 0;
 
-			Assert.IsTrue(unbufferedLength < bOut.ToArray().Length);
-		}
+            while (count != 10 && (len = dataStream.Read(buf, 0, buf.Length)) > 0)
+            {
+                Assert.AreEqual(buf.Length, len);
 
-		[Test]
-		public void TestKeyTransAes128Der()
-		{
-			byte[] data = new byte[2000];
-			for (int i = 0; i != 2000; i++)
-			{
-				data[i] = (byte)(i & 0xff);
-			}
+                dataOut.Write(buf, 0, buf.Length);
+                count++;
+            }
 
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+            len = dataStream.Read(buf, 0, buf.Length);
+            dataOut.Write(buf, 0, len);
 
-			edGen.AddKeyTransRecipient(ReciCert);
+            Assert.That(Arrays.AreEqual(data, dataOut.ToArray()));
+        }
 
-			MemoryStream bOut = new MemoryStream();
+        [Test]
+        public void TestKeyTransAes128()
+        {
+            byte[] data = Encoding.ASCII.GetBytes("WallaWallaWashington");
 
-			Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
 
-			for (int i = 0; i != 2000; i++)
-			{
-				outStream.WriteByte(data[i]);
-			}
+            edGen.AddKeyTransRecipient(ReciCert);
 
-			outStream.Close();
+            MemoryStream bOut = new MemoryStream();
 
-			// convert to DER
-			byte[] derEncodedBytes = Asn1Object.FromByteArray(bOut.ToArray()).GetDerEncoded();
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                outStream.Write(data, 0, data.Length);
+            }
 
-			VerifyData(derEncodedBytes, CmsEnvelopedGenerator.Aes128Cbc, data);
-		}
-
-		[Test]
-		public void TestKeyTransAes128Throughput()
-		{
-			byte[] data = new byte[40001];
-			for (int i = 0; i != data.Length; i++)
-			{
-				data[i] = (byte)(i & 0xff);
-			}
-
-			//
-			// buffered
-			//
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
-
-			edGen.SetBufferSize(BufferSize);
-
-			edGen.AddKeyTransRecipient(ReciCert);
-
-			MemoryStream bOut = new MemoryStream();
-
-			Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
-
-			for (int i = 0; i != data.Length; i++)
-			{
-				outStream.WriteByte(data[i]);
-			}
-
-			outStream.Close();
-
-			CmsEnvelopedDataParser ep = new CmsEnvelopedDataParser(bOut.ToArray());
-			RecipientInformationStore recipients = ep.GetRecipientInfos();
-			var c = recipients.GetRecipients();
-			var e = c.GetEnumerator();
-
-			if (e.MoveNext())
-			{
-				RecipientInformation recipient = e.Current;
-
-				Assert.AreEqual(recipient.KeyEncryptionAlgOid, PkcsObjectIdentifiers.RsaEncryption.Id);
-                Assert.True(recipient.RecipientID.Match(ReciCert));
-
-                CmsTypedStream recData = recipient.GetContentStream(ReciKP.Private);
-
-				Stream dataStream = recData.ContentStream;
-				MemoryStream dataOut = new MemoryStream();
-				int len;
-				byte[] buf = new byte[BufferSize];
-				int count = 0;
-
-				while (count != 10 && (len = dataStream.Read(buf, 0, buf.Length)) > 0)
-				{
-					Assert.AreEqual(buf.Length, len);
-
-					dataOut.Write(buf, 0, buf.Length);
-					count++;
-				}
-
-				len = dataStream.Read(buf, 0, buf.Length);
-				dataOut.Write(buf, 0, len);
-
-				Assert.IsTrue(Arrays.AreEqual(data, dataOut.ToArray()));
-			}
-			else
-			{
-				Assert.Fail("recipient not found.");
-			}
-		}
-
-		[Test]
-		public void TestKeyTransAes128()
-		{
-			byte[] data = Encoding.ASCII.GetBytes("WallaWallaWashington");
-
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
-
-			edGen.AddKeyTransRecipient(ReciCert);
-
-			MemoryStream bOut = new MemoryStream();
-
-			Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
-
-			outStream.Write(data, 0, data.Length);
-
-			outStream.Close();
-
-			using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
-			{
+            using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
+            {
                 RecipientInformationStore recipients = ep.GetRecipientInfos();
 
                 Assert.AreEqual(ep.EncryptionAlgOid, CmsEnvelopedGenerator.Aes128Cbc);
 
                 foreach (RecipientInformation recipient in recipients.GetRecipients())
                 {
-                    Assert.AreEqual(recipient.KeyEncryptionAlgOid, PkcsObjectIdentifiers.RsaEncryption.Id);
+                    Assert.AreEqual(PkcsObjectIdentifiers.RsaEncryption, recipient.KeyEncryptionAlgorithmID.Algorithm);
                     Assert.True(recipient.RecipientID.Match(ReciCert));
 
                     CmsTypedStream recData = recipient.GetContentStream(ReciKP.Private);
 
-                    Assert.IsTrue(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
+                    Assert.That(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
                 }
             }
         }
 
-		[Test]
-		public void TestAesKek()
-		{
-			byte[] data = Encoding.ASCII.GetBytes("WallaWallaWashington");
-			KeyParameter kek = CmsTestUtil.MakeAes192Key();
+        [Test]
+        public void TestAesKek()
+        {
+            byte[] data = Encoding.ASCII.GetBytes("WallaWallaWashington");
+            KeyParameter kek = CmsTestUtil.MakeAes192Key();
 
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
 
-			byte[] kekId = new byte[] { 1, 2, 3, 4, 5 };
+            byte[] kekId = new byte[] { 1, 2, 3, 4, 5 };
 
-			edGen.AddKekRecipient("AES192", kek, kekId);
+            edGen.AddKekRecipient("AES192", kek, kekId);
 
-			MemoryStream  bOut = new MemoryStream();
+            MemoryStream bOut = new MemoryStream();
 
-			Stream outStream = edGen.Open(
-				bOut,
-				CmsEnvelopedGenerator.DesEde3Cbc);
-			outStream.Write(data, 0, data.Length);
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.DesEde3Cbc))
+            {
+                outStream.Write(data, 0, data.Length);
+            }
 
-			outStream.Close();
-
-			using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
-			{
+            using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
+            {
                 RecipientInformationStore recipients = ep.GetRecipientInfos();
 
                 Assert.AreEqual(ep.EncryptionAlgOid, CmsEnvelopedGenerator.DesEde3Cbc);
 
                 foreach (RecipientInformation recipient in recipients.GetRecipients())
                 {
-                    Assert.AreEqual(recipient.KeyEncryptionAlgOid, "2.16.840.1.101.3.4.1.25");
-                    Assert.True(Arrays.AreEqual(recipient.RecipientID.KeyIdentifier, kekId));
+                    Assert.AreEqual(NistObjectIdentifiers.IdAes192Wrap, recipient.KeyEncryptionAlgorithmID.Algorithm);
+                    Assert.That(Arrays.AreEqual(recipient.RecipientID.KeyIdentifier, kekId));
 
                     CmsTypedStream recData = recipient.GetContentStream(kek);
 
-                    Assert.IsTrue(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
+                    Assert.That(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
                 }
             }
         }
 
-		[Test]
-		public void TestTwoAesKek()
-		{
-			byte[] data = Encoding.ASCII.GetBytes("WallaWallaWashington");
-			KeyParameter kek1 = CmsTestUtil.MakeAes192Key();
-			KeyParameter kek2 = CmsTestUtil.MakeAes192Key();
+        [Test]
+        public void TestTwoAesKek()
+        {
+            byte[] data = Encoding.ASCII.GetBytes("WallaWallaWashington");
+            KeyParameter kek1 = CmsTestUtil.MakeAes192Key();
+            KeyParameter kek2 = CmsTestUtil.MakeAes192Key();
 
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
 
-			byte[]  kekId1 = new byte[] { 1, 2, 3, 4, 5 };
-			byte[]  kekId2 = new byte[] { 5, 4, 3, 2, 1 };
+            byte[] kekId1 = new byte[] { 1, 2, 3, 4, 5 };
+            byte[] kekId2 = new byte[] { 5, 4, 3, 2, 1 };
 
-			edGen.AddKekRecipient("AES192", kek1, kekId1);
-			edGen.AddKekRecipient("AES192", kek2, kekId2);
+            edGen.AddKekRecipient("AES192", kek1, kekId1);
+            edGen.AddKekRecipient("AES192", kek2, kekId2);
 
-			MemoryStream bOut = new MemoryStream();
+            MemoryStream bOut = new MemoryStream();
 
-			Stream outStream = edGen.Open(
-				bOut,
-				CmsEnvelopedGenerator.DesEde3Cbc);
-			outStream.Write(data, 0, data.Length);
+            using (Stream outStream = edGen.Open(bOut, CmsEnvelopedGenerator.DesEde3Cbc))
+            {
+                outStream.Write(data, 0, data.Length);
+            }
 
-			outStream.Close();
-
-			using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
-			{
+            using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
+            {
                 RecipientInformationStore recipients = ep.GetRecipientInfos();
 
                 Assert.AreEqual(ep.EncryptionAlgOid, CmsEnvelopedGenerator.DesEde3Cbc);
@@ -452,63 +442,65 @@ namespace Org.BouncyCastle.Cms.Tests
 
                 RecipientInformation recipient = recipients.GetFirstRecipient(recSel);
 
-                Assert.AreEqual(recipient.KeyEncryptionAlgOid, "2.16.840.1.101.3.4.1.25");
+                Assert.AreEqual(NistObjectIdentifiers.IdAes192Wrap, recipient.KeyEncryptionAlgorithmID.Algorithm);
 
                 CmsTypedStream recData = recipient.GetContentStream(kek2);
 
-                Assert.IsTrue(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
+                Assert.That(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
             }
         }
 
-		[Test]
-		public void TestECKeyAgree()
-		{
-			byte[] data = Hex.Decode("504b492d4320434d5320456e76656c6f706564446174612053616d706c65");
+        [Test]
+        public void TestECKeyAgree()
+        {
+            byte[] data = Hex.Decode("504b492d4320434d5320456e76656c6f706564446174612053616d706c65");
 
-			CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
+            CmsEnvelopedDataStreamGenerator edGen = new CmsEnvelopedDataStreamGenerator();
 
-			edGen.AddKeyAgreementRecipient(
-				CmsEnvelopedDataGenerator.ECDHSha1Kdf,
-				OrigECKP.Private,
-				OrigECKP.Public,
-				ReciECCert,
-				CmsEnvelopedGenerator.Aes128Wrap);
+            edGen.AddKeyAgreementRecipient(
+                CmsEnvelopedDataGenerator.ECDHSha1Kdf,
+                OrigECKP.Private,
+                OrigECKP.Public,
+                ReciECCert,
+                CmsEnvelopedGenerator.Aes128Wrap);
 
-			MemoryStream bOut = new MemoryStream();
+            MemoryStream bOut = new MemoryStream();
 
-			Stream outStr = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc);
-			outStr.Write(data, 0, data.Length);
+            using (Stream outStr = edGen.Open(bOut, CmsEnvelopedGenerator.Aes128Cbc))
+            {
+                outStr.Write(data, 0, data.Length);
+            }
 
-			outStr.Close();
-
-			using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
-			{
+            using (var ep = new CmsEnvelopedDataParser(bOut.ToArray()))
+            {
                 RecipientInformationStore recipients = ep.GetRecipientInfos();
 
                 Assert.AreEqual(ep.EncryptionAlgOid, CmsEnvelopedGenerator.Aes128Cbc);
 
-				var recSel = new RecipientID
-				{
-                    Issuer = ReciECCert.IssuerDN,
-					SerialNumber = ReciECCert.SerialNumber
-	            };
+                RecipientID recSel = RecipientID.ForCertificate(ReciECCert);
 
                 RecipientInformation recipient = recipients.GetFirstRecipient(recSel);
 
                 CmsTypedStream recData = recipient.GetContentStream(ReciECKP.Private);
 
-                Assert.IsTrue(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
+                Assert.That(Arrays.AreEqual(data, CmsTestUtil.StreamToByteArray(recData.ContentStream)));
             }
         }
 
-		[Test]
-		public void TestOriginatorInfo()
-		{
-			CmsEnvelopedDataParser env = new CmsEnvelopedDataParser(CmsSampleMessages.originatorMessage);
+        [Test]
+        public void OriginatorInfo()
+        {
+            CmsEnvelopedDataParser env = new CmsEnvelopedDataParser(CmsSampleMessages.originatorMessage);
 
-			env.GetRecipientInfos();
+            RecipientInformationStore recipients = env.GetRecipientInfos();
 
-			Assert.AreEqual(CmsEnvelopedGenerator.DesEde3Cbc, env.EncryptionAlgOid);
-		}
-	}
+            var originatorCerts = new List<X509Certificate>(
+                env.OriginatorInformation.GetCertificates().EnumerateMatches(null));
+
+            var expectedSubject = new X509Name("C=US,O=U.S. Government,OU=HSPD12Lab,OU=Agents,CN=user1");
+            Assert.That(expectedSubject.Equivalent(originatorCerts[0].SubjectDN));
+
+            Assert.AreEqual(CmsEnvelopedGenerator.DesEde3Cbc, env.EncryptionAlgOid);
+        }
+    }
 }

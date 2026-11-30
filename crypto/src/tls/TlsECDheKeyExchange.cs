@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
@@ -7,6 +7,7 @@ using Org.BouncyCastle.Utilities.IO;
 namespace Org.BouncyCastle.Tls
 {
     /// <summary>(D)TLS ECDHE key exchange (see RFC 4492).</summary>
+    // TODO[api] Make sealed
     public class TlsECDheKeyExchange
         : AbstractTlsKeyExchange
     {
@@ -18,78 +19,87 @@ namespace Org.BouncyCastle.Tls
             case KeyExchangeAlgorithm.ECDHE_RSA:
                 return keyExchange;
             default:
-                throw new ArgumentException("unsupported key exchange algorithm", "keyExchange");
+                throw new ArgumentException("unsupported key exchange algorithm", nameof(keyExchange));
             }
         }
 
+        /// <summary>The ec config.</summary>
         protected TlsECConfig m_ecConfig;
-
+        /// <summary>The server credentials.</summary>
         protected TlsCredentialedSigner m_serverCredentials = null;
+        /// <summary>The server certificate.</summary>
         protected TlsCertificate m_serverCertificate = null;
+        /// <summary>The agreement.</summary>
         protected TlsAgreement m_agreement;
 
+        /// <summary>Create a new <see cref="TlsECDheKeyExchange"/>.</summary>
+        /// <param name="keyExchange">The key exchange.</param>
         public TlsECDheKeyExchange(int keyExchange)
             : this(keyExchange, null)
         {
         }
 
+        /// <summary>Create a new <see cref="TlsECDheKeyExchange"/>.</summary>
+        /// <param name="keyExchange">The key exchange.</param>
+        /// <param name="ecConfig">The ec config.</param>
         public TlsECDheKeyExchange(int keyExchange, TlsECConfig ecConfig)
             : base(CheckKeyExchange(keyExchange))
         {
-            this.m_ecConfig = ecConfig;
+            m_ecConfig = ecConfig;
         }
 
-        public override void SkipServerCredentials()
-        {
-            throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
+        /// <inheritdoc/>
+        public override void SkipServerCredentials() => throw new TlsFatalAlert(AlertDescription.internal_error);
 
+        /// <inheritdoc/>
         public override void ProcessServerCredentials(TlsCredentials serverCredentials)
         {
-            this.m_serverCredentials = TlsUtilities.RequireSignerCredentials(serverCredentials);
+            m_serverCredentials = TlsUtilities.RequireSignerCredentials(serverCredentials);
         }
 
+        /// <inheritdoc/>
         public override void ProcessServerCertificate(Certificate serverCertificate)
         {
-            this.m_serverCertificate = serverCertificate.GetCertificateAt(0);
+            m_serverCertificate = serverCertificate.GetCertificateAt(0);
         }
 
-        public override bool RequiresServerKeyExchange
-        {
-            get { return true; }
-        }
+        /// <inheritdoc/>
+        public override bool RequiresServerKeyExchange => true;
 
+        /// <inheritdoc/>
         public override byte[] GenerateServerKeyExchange()
         {
             DigestInputBuffer digestBuffer = new DigestInputBuffer();
 
             TlsEccUtilities.WriteECConfig(m_ecConfig, digestBuffer);
 
-            this.m_agreement = m_context.Crypto.CreateECDomain(m_ecConfig).CreateECDH();
+            m_agreement = m_context.Crypto.CreateECDomain(m_ecConfig).CreateECDH();
 
             GenerateEphemeral(digestBuffer);
 
-            TlsUtilities.GenerateServerKeyExchangeSignature(m_context, m_serverCredentials, null, digestBuffer);
+            TlsUtilities.GenerateServerKeyExchangeSignature(m_context, m_serverCredentials, digestBuffer);
 
             return digestBuffer.ToArray();
         }
 
+        /// <inheritdoc/>
         public override void ProcessServerKeyExchange(Stream input)
         {
             DigestInputBuffer digestBuffer = new DigestInputBuffer();
             Stream teeIn = new TeeInputStream(input, digestBuffer);
 
-            this.m_ecConfig = TlsEccUtilities.ReceiveECDHConfig(m_context, teeIn);
+            m_ecConfig = TlsEccUtilities.ReceiveECDHConfig(m_context, teeIn);
 
             byte[] point = TlsUtilities.ReadOpaque8(teeIn, 1);
 
-            TlsUtilities.VerifyServerKeyExchangeSignature(m_context, input, m_serverCertificate, null, digestBuffer);
+            TlsUtilities.VerifyServerKeyExchangeSignature(m_context, input, m_serverCertificate, digestBuffer);
 
-            this.m_agreement = m_context.Crypto.CreateECDomain(m_ecConfig).CreateECDH();
+            m_agreement = m_context.Crypto.CreateECDomain(m_ecConfig).CreateECDH();
 
             ProcessEphemeral(point);
         }
 
+        /// <inheritdoc/>
         public override short[] GetClientCertificateTypes()
         {
             /*
@@ -102,40 +112,32 @@ namespace Org.BouncyCastle.Tls
                 ClientCertificateType.rsa_sign };
         }
 
-        public override void ProcessClientCredentials(TlsCredentials clientCredentials)
-        {
+        /// <inheritdoc/>
+        public override void ProcessClientCredentials(TlsCredentials clientCredentials) =>
             TlsUtilities.RequireSignerCredentials(clientCredentials);
-        }
 
-        public override void GenerateClientKeyExchange(Stream output)
-        {
-            GenerateEphemeral(output);
-        }
+        /// <inheritdoc/>
+        public override void GenerateClientKeyExchange(Stream output) => GenerateEphemeral(output);
 
-        public override void ProcessClientKeyExchange(Stream input)
-        {
-            byte[] point = TlsUtilities.ReadOpaque8(input, 1);
+        /// <inheritdoc/>
+        public override void ProcessClientKeyExchange(Stream input) =>
+            ProcessEphemeral(TlsUtilities.ReadOpaque8(input, 1));
 
-            ProcessEphemeral(point);
-        }
+        /// <inheritdoc/>
+        public override TlsSecret GeneratePreMasterSecret() => m_agreement.CalculateSecret();
 
-        public override TlsSecret GeneratePreMasterSecret()
-        {
-            return m_agreement.CalculateSecret();
-        }
+        /// <summary>Generate the ephemeral ECDH public value and write it to a stream.</summary>
+        /// <param name="output">The stream to write to.</param>
+        protected virtual void GenerateEphemeral(Stream output) =>
+            TlsUtilities.WriteOpaque8(m_agreement.GenerateEphemeral(), output);
 
-        protected virtual void GenerateEphemeral(Stream output)
-        {
-            byte[] point = m_agreement.GenerateEphemeral();
-
-            TlsUtilities.WriteOpaque8(point, output);
-        }
-
+        /// <summary>Process the ephemeral ECDH public value received from the peer.</summary>
+        /// <param name="point">The encoded point.</param>
         protected virtual void ProcessEphemeral(byte[] point)
         {
             TlsEccUtilities.CheckPointEncoding(m_ecConfig.NamedGroup, point);
 
-            this.m_agreement.ReceivePeerValue(point);
+            m_agreement.ReceivePeerValue(point);
         }
     }
 }

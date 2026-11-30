@@ -1,54 +1,70 @@
 using System;
-using System.IO;
 
 using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Lms
 {
-    public sealed class HssSigner 
+    /// <summary>A signer for HSS.</summary>
+    public sealed class HssSigner
         : IMessageSigner
     {
-        private HssPrivateKeyParameters privKey;
-        private HssPublicKeyParameters pubKey;
+        private HssPrivateKeyParameters m_privateKey;
+        private HssPublicKeyParameters m_publicKey;
 
+        /// <inheritdoc/>
         public void Init(bool forSigning, ICipherParameters param)
         {
+            param = ParameterUtilities.IgnoreRandom(param);
+
             if (forSigning)
             {
-                this.privKey = (HssPrivateKeyParameters) param;
+                m_privateKey = (HssPrivateKeyParameters)param;
+                m_publicKey = null;
             }
             else
             {
-                this.pubKey = (HssPublicKeyParameters) param;
+                m_publicKey = (HssPublicKeyParameters)param;
+                m_privateKey = null;
             }
         }
 
+        /// <inheritdoc/>
         public byte[] GenerateSignature(byte[] message)
         {
-            try
-            {
-                return Hss.GenerateSignature(privKey, message).GetEncoded();
-            }
-            catch (IOException e)
-            {
-                throw new Exception($"unable to encode signature: {e.Message}");
-            }
+            if (m_privateKey == null)
+                throw new InvalidOperationException("HssSigner not initialised for signature generation");
+
+            LmsContext context = m_privateKey.GenerateLmsContext();
+
+            context.BlockUpdate(message, 0, message.Length);
+
+            return m_privateKey.GenerateSignature(context);
         }
 
+        /// <inheritdoc/>
         public bool VerifySignature(byte[] message, byte[] signature)
         {
+            // Checked before the catch below, so a missing init is reported rather than folded into
+            // "signature did not verify"
+            if (m_publicKey == null)
+                throw new InvalidOperationException("HssSigner not initialised for verification");
+
+            LmsContext context;
             try
             {
-                return Hss.VerifySignature(pubKey, HssSignature.GetInstance(signature, pubKey.Level), message);
+                context = m_publicKey.GenerateLmsContext(signature);
             }
-            catch (InvalidDataException e)
+            catch (Exception)
             {
-                throw new Exception($"unable to decode signature: {e.Message}");
+                // A malformed signature is a failed verification, not an exception out of Verify. Scoped to the
+                // decode alone: past it an inconsistent signature is reported by returning false.
+                return false;
             }
-            catch (IOException e)
-            {
-                throw new Exception($"unable to decode signature: {e.Message}");
-            }
+
+            context.BlockUpdate(message, 0, message.Length);
+
+            return m_publicKey.Verify(context);
         }
     }
 }

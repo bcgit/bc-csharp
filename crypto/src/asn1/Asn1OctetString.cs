@@ -6,6 +6,7 @@ using Org.BouncyCastle.Utilities.Encoders;
 
 namespace Org.BouncyCastle.Asn1
 {
+    /// <summary>Base class for the ASN.1 OCTET STRING type.</summary>
     public abstract class Asn1OctetString
         : Asn1Object, Asn1OctetStringParser
     {
@@ -26,7 +27,7 @@ namespace Org.BouncyCastle.Asn1
             }
         }
 
-        internal static readonly byte[] EmptyOctets = new byte[0];
+        internal static readonly byte[] EmptyOctets = Array.Empty<byte>();
 
         /**
          * return an Octet string from the given object.
@@ -55,11 +56,11 @@ namespace Org.BouncyCastle.Asn1
                 }
                 catch (IOException e)
                 {
-                    throw new ArgumentException("failed to construct OCTET STRING from byte[]: " + e.Message);
+                    throw new ArgumentException("failed to construct OCTET STRING from byte[]", nameof(obj), e);
                 }
             }
 
-            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), "obj");
+            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
         /**
@@ -71,9 +72,15 @@ namespace Org.BouncyCastle.Asn1
          */
         public static Asn1OctetString GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
-            return (Asn1OctetString)Meta.Instance.GetContextInstance(taggedObject, declaredExplicit);
+            return (Asn1OctetString)Meta.Instance.GetContextTagged(taggedObject, declaredExplicit);
         }
 
+        /// <summary>Return an <see cref="Asn1OctetString"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="Asn1OctetString"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static Asn1OctetString GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -85,6 +92,10 @@ namespace Org.BouncyCastle.Asn1
             return null;
         }
 
+        /// <summary>Return an <see cref="Asn1OctetString"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="Asn1OctetString"/>.</returns>
         public static Asn1OctetString GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
             return (Asn1OctetString)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
@@ -97,7 +108,7 @@ namespace Org.BouncyCastle.Asn1
          */
         internal Asn1OctetString(byte[] contents)
         {
-			this.contents = contents ?? throw new ArgumentNullException(nameof(contents));
+            this.contents = contents ?? throw new ArgumentNullException(nameof(contents));
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -107,21 +118,25 @@ namespace Org.BouncyCastle.Asn1
         }
 #endif
 
+        /// <inheritdoc/>
         public Stream GetOctetStream()
-		{
-			return new MemoryStream(contents, false);
-		}
+        {
+            return new MemoryStream(contents, false);
+        }
 
-		public Asn1OctetStringParser Parser
-		{
-			get { return this; }
-		}
+        /// <summary>Gets the parser.</summary>
+        public Asn1OctetStringParser Parser
+        {
+            get { return this; }
+        }
 
-		public virtual byte[] GetOctets()
+        /// <summary>Return the octets.</summary>
+        public virtual byte[] GetOctets()
         {
             return contents;
         }
 
+        /// <summary>Return the octets length.</summary>
         public virtual int GetOctetsLength() => GetOctets().Length;
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -136,21 +151,24 @@ namespace Org.BouncyCastle.Asn1
         }
 #endif
 
+        /// <inheritdoc/>
         protected override int Asn1GetHashCode()
-		{
-			return Arrays.GetHashCode(GetOctets());
+        {
+            return Arrays.GetHashCode(GetOctets());
         }
 
-		protected override bool Asn1Equals(Asn1Object asn1Object)
-		{
+        /// <inheritdoc/>
+        protected override bool Asn1Equals(Asn1Object asn1Object)
+        {
             return asn1Object is Asn1OctetString that
                 && Arrays.AreEqual(this.GetOctets(), that.GetOctets());
-		}
+        }
 
-		public override string ToString()
-		{
-			return "#" + Hex.ToHexString(contents);
-		}
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            return "#" + Hex.ToHexString(contents);
+        }
 
         internal static Asn1OctetString CreatePrimitive(byte[] contents) => DerOctetString.WithContents(contents);
     }

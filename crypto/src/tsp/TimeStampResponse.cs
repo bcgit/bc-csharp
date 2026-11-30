@@ -7,192 +7,205 @@ using Org.BouncyCastle.Asn1.Cmp;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.Tsp;
 using Org.BouncyCastle.Utilities;
+using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Tsp
 {
-    /**
-	 * Base class for an RFC 3161 Time Stamp Response object.
-	 */
+    /// <summary>Base class for an RFC 3161 Time Stamp Response.</summary>
     public class TimeStampResponse
-	{
-		private TimeStampResp	resp;
-		private TimeStampToken	timeStampToken;
+    {
+        private static TimeStampResp ParseTimeStampResp(byte[] encoding)
+        {
+            try
+            {
+                var asn1Object = Asn1Object.FromByteArray(encoding)
+                    ?? throw new IOException("no ASN.1 object found in response");
 
-		public TimeStampResponse(
-			TimeStampResp resp)
-		{
-			this.resp = resp;
+                return TimeStampResp.GetInstance(asn1Object);
+            }
+            catch (IOException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                throw new TspException("malformed timestamp response: " + e, e);
+            }
+        }
 
-			if (resp.TimeStampToken != null)
-			{
-				timeStampToken = new TimeStampToken(resp.TimeStampToken);
-			}
-		}
+        private static TimeStampResp ParseTimeStampResp(Stream input)
+        {
+            try
+            {
+                var asn1Object = Asn1Object.FromStream(input)
+                    ?? throw new IOException("no ASN.1 object found in response");
 
-		/**
-		* Create a TimeStampResponse from a byte array containing an ASN.1 encoding.
-		*
-		* @param resp the byte array containing the encoded response.
-		* @throws TspException if the response is malformed.
-		* @throws IOException if the byte array doesn't represent an ASN.1 encoding.
-		*/
-		public TimeStampResponse(
-			byte[] resp)
-			: this(readTimeStampResp(new Asn1InputStream(resp)))
-		{
-		}
+                return TimeStampResp.GetInstance(asn1Object);
+            }
+            catch (IOException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                throw new TspException("malformed timestamp response: " + e, e);
+            }
+        }
 
-		/**
-		 * Create a TimeStampResponse from an input stream containing an ASN.1 encoding.
-		 *
-		 * @param input the input stream containing the encoded response.
-		 * @throws TspException if the response is malformed.
-		 * @throws IOException if the stream doesn't represent an ASN.1 encoding.
-		 */
-		public TimeStampResponse(
-			Stream input)
-			: this(readTimeStampResp(new Asn1InputStream(input)))
-		{
-		}
+        private readonly TimeStampResp m_resp;
+        private readonly TimeStampToken m_timeStampToken;
 
-		private static TimeStampResp readTimeStampResp(
-			Asn1InputStream input)
-		{
-			try
-			{
-				return TimeStampResp.GetInstance(input.ReadObject());
-			}
-			catch (ArgumentException e)
-			{
-				throw new TspException("malformed timestamp response: " + e, e);
-			}
-			catch (InvalidCastException e)
-			{
-				throw new TspException("malformed timestamp response: " + e, e);
-			}
-		}
+        /// <summary>Create from an existing ASN.1 TimeStampResp structure.</summary>
+        /// <param name="resp">The ASN.1 structure.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="resp"/> is null.</exception>
+        public TimeStampResponse(TimeStampResp resp)
+        {
+            m_resp = resp ?? throw new ArgumentNullException(nameof(resp));
 
-		public int Status => resp.Status.StatusObject.IntValueExact;
+            if (resp.TimeStampToken != null)
+            {
+                m_timeStampToken = new TimeStampToken(resp.TimeStampToken);
+            }
+        }
 
-		public string GetStatusString()
-		{
-			if (resp.Status.StatusString == null)
-			{
-				return null;
-			}
+        /// <summary>Create a TimeStampResponse from the passed-in byte array.</summary>
+        /// <param name="resp">the byte array containing the encoded response.</param>
+        /// <exception cref="TspException">if the response is malformed.</exception>
+        /// <exception cref="IOException">if the byte array doesn't represent an ASN.1 encoding.</exception>
+        public TimeStampResponse(byte[] resp)
+            : this(ParseTimeStampResp(resp))
+        {
+        }
 
-			StringBuilder statusStringBuf = new StringBuilder();
-			PkiFreeText text = resp.Status.StatusString;
-			for (int i = 0; i != text.Count; i++)
-			{
-				statusStringBuf.Append(text[i].GetString());
-			}
+        /// <summary>Create a TimeStampResponse from the passed-in stream.</summary>
+        /// <param name="input">the stream containing the encoded response.</param>
+        /// <exception cref="TspException">if the response is malformed.</exception>
+        /// <exception cref="IOException">if the stream doesn't represent an ASN.1 encoding.</exception>
+        public TimeStampResponse(Stream input)
+            : this(ParseTimeStampResp(input))
+        {
+        }
 
-			return statusStringBuf.ToString();
-		}
+        /// <exception cref="TspException">if the response is malformed.</exception>
+        /// <exception cref="IOException">if the stream doesn't represent an ASN.1 encoding.</exception>
+        internal TimeStampResponse(DLSequence dlSequence)
+        {
+            try
+            {
+                m_resp = TimeStampResp.GetInstance(dlSequence);
+                m_timeStampToken = new TimeStampToken(Asn1.Cms.ContentInfo.GetInstance(dlSequence[1]));
+            }
+            catch (IOException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                throw new TspException("malformed timestamp response: " + e, e);
+            }
+        }
 
-		public PkiFailureInfo GetFailInfo()
-		{
-			if (resp.Status.FailInfo == null)
-			{
-				return null;
-			}
+        /// <summary>Gets the status information of the response.</summary>
+        public PkiStatusInfo StatusInfo => m_resp.Status;
 
-			return new PkiFailureInfo(resp.Status.FailInfo);
-		}
+        /// <summary>Gets the status of the response; see <see cref="PkiStatus"/> for the possible values.</summary>
+        public int Status => StatusInfo.StatusObject.IntValueExact;
 
-		public TimeStampToken TimeStampToken
-		{
-			get { return timeStampToken; }
-		}
+        /// <summary>Return the status strings concatenated, or null if there are none.</summary>
+        public string GetStatusString()
+        {
+            if (m_resp.Status.StatusString == null)
+                return null;
 
-		/**
-		 * Check this response against to see if it a well formed response for
-		 * the passed in request. Validation will include checking the time stamp
-		 * token if the response status is GRANTED or GRANTED_WITH_MODS.
-		 *
-		 * @param request the request to be checked against
-		 * @throws TspException if the request can not match this response.
-		 */
-		public void Validate(
-			TimeStampRequest request)
-		{
-			TimeStampToken tok = this.TimeStampToken;
+            StringBuilder sb = new StringBuilder();
+            PkiFreeText text = m_resp.Status.StatusString;
+            for (int i = 0; i < text.Count; ++i)
+            {
+                sb.Append(text[i].GetString());
+            }
+            return sb.ToString();
+        }
 
-			if (tok != null)
-			{
-				TimeStampTokenInfo tstInfo = tok.TimeStampInfo;
+        /// <summary>Return the failure information, or null if the response does not carry any.</summary>
+        public PkiFailureInfo GetFailInfo()
+        {
+            if (m_resp.Status.FailInfo == null)
+                return null;
 
-				if (request.Nonce != null && !request.Nonce.Equals(tstInfo.Nonce))
-				{
-					throw new TspValidationException("response contains wrong nonce value.");
-				}
+            return new PkiFailureInfo(m_resp.Status.FailInfo);
+        }
 
-				if (this.Status != (int) PkiStatus.Granted && this.Status != (int) PkiStatus.GrantedWithMods)
-				{
-					throw new TspValidationException("time stamp token found in failed request.");
-				}
+        /// <summary>Return the underlying ASN.1 structure.</summary>
+        public TimeStampResp TimeStampResp => m_resp;
 
-				if (!Arrays.FixedTimeEquals(request.GetMessageImprintDigest(), tstInfo.GetMessageImprintDigest()))
-				{
-					throw new TspValidationException("response for different message imprint digest.");
-				}
+        /// <summary>Gets the time-stamp token, or null if the response does not contain one.</summary>
+        public TimeStampToken TimeStampToken => m_timeStampToken;
 
-				if (!tstInfo.MessageImprintAlgOid.Equals(request.MessageImprintAlgOid))
-				{
-					throw new TspValidationException("response for different message imprint algorithm.");
-				}
+        /// <summary>
+        /// Check that this response is a well formed response for the passed in request.
+        /// </summary>
+        /// <remarks>
+        /// Validation includes checking the time stamp token when the response status is 'Granted' or
+        /// 'GrantedWithMods'.
+        /// </remarks>
+        /// <param name="request">The request to be checked against.</param>
+        /// <exception cref="TspValidationException">If the request cannot match this response.</exception>
+        public void Validate(TimeStampRequest request)
+        {
+            TimeStampToken tsToken = TimeStampToken;
 
-				Asn1.Cms.Attribute scV1 = tok.SignedAttributes[PkcsObjectIdentifiers.IdAASigningCertificate];
-				Asn1.Cms.Attribute scV2 = tok.SignedAttributes[PkcsObjectIdentifiers.IdAASigningCertificateV2];
+            if (tsToken != null)
+            {
+                TimeStampTokenInfo tstInfo = tsToken.TimeStampInfo;
 
-				if (scV1 == null && scV2 == null)
-				{
-					throw new TspValidationException("no signing certificate attribute present.");
-				}
+                if (request.Nonce != null && !request.Nonce.Equals(tstInfo.Nonce))
+                    throw new TspValidationException("response contains wrong nonce value.");
 
-				if (scV1 != null && scV2 != null)
-				{
-					/*
-					 * RFC 5035 5.4. If both attributes exist in a single message,
-					 * they are independently evaluated. 
-					 */
-				}
+                if (this.Status != (int)PkiStatus.Granted && this.Status != (int)PkiStatus.GrantedWithMods)
+                    throw new TspValidationException("time stamp token found in failed request.");
 
-				if (request.ReqPolicy != null && !request.ReqPolicy.Equals(tstInfo.Policy))
-				{
-					throw new TspValidationException("TSA policy wrong for request.");
-				}
-			}
-			else if (this.Status == (int) PkiStatus.Granted || this.Status == (int) PkiStatus.GrantedWithMods)
-			{
-				throw new TspValidationException("no time stamp token found and one expected.");
-			}
-		}
+                if (!X509Utilities.AreEquivalentAlgorithms(tstInfo.HashAlgorithm, request.MessageImprintAlgID))
+                    throw new TspValidationException("response for different message imprint algorithm.");
 
-		/**
-		 * return the ASN.1 encoded representation of this object.
-		 */
-		public byte[] GetEncoded()
-		{
-			return resp.GetEncoded();
-		}
+                if (!Arrays.FixedTimeEquals(request.MessageImprintDigest.GetOctets(), tstInfo.MessageImprintDigest.GetOctets()))
+                    throw new TspValidationException("response for different message imprint digest.");
 
-        /**
-         * return the ASN.1 encoded representation of this object for the specific encoding type.
-         *
-         * @param encoding encoding style ("DER", "DL", "BER")
-         */
+                Asn1.Cms.Attribute scV1 = tsToken.SignedAttributes[PkcsObjectIdentifiers.IdAASigningCertificate];
+                Asn1.Cms.Attribute scV2 = tsToken.SignedAttributes[PkcsObjectIdentifiers.IdAASigningCertificateV2];
+
+                if (scV1 == null && scV2 == null)
+                    throw new TspValidationException("no signing certificate attribute present.");
+
+                if (scV1 != null && scV2 != null)
+                {
+                    // RFC 5035 5.4. If both attributes exist in a single message, they are independently evaluated.
+                }
+
+                var reqPolicy = request.TimeStampReq.ReqPolicy;
+                if (reqPolicy != null && !reqPolicy.Equals(tstInfo.TstInfo.Policy))
+                    throw new TspValidationException("TSA policy wrong for request.");
+            }
+            else if (this.Status == (int)PkiStatus.Granted || this.Status == (int)PkiStatus.GrantedWithMods)
+            {
+                throw new TspValidationException("no time stamp token found and one expected.");
+            }
+        }
+
+        /// <summary>Return the ASN.1 encoded representation of this object.</summary>
+        public byte[] GetEncoded() => m_resp.GetEncoded();
+
+        /// <summary>Return the ASN.1 encoded representation of this object for the specific encoding type.</summary>
+        /// <param name="encoding">Encoding style ("DER", "DL", "BER").</param>
         public byte[] GetEncoded(string encoding)
         {
+            Asn1Encodable asn1Encodable = m_resp;
             if (Asn1Encodable.DL.Equals(encoding))
             {
-                if (timeStampToken == null)
-                    return new DLSequence(resp.Status).GetEncoded(encoding);
-
-                return new DLSequence(resp.Status, timeStampToken.ToCmsSignedData().ContentInfo).GetEncoded(encoding);
+                asn1Encodable = m_timeStampToken == null
+                    ? new DLSequence(m_resp.Status)
+                    : new DLSequence(m_resp.Status, m_timeStampToken.ToCmsSignedData().ContentInfo);
             }
-            return resp.GetEncoded(encoding);
-		}
-	}
+            return asn1Encodable.GetEncoded(encoding);
+        }
+    }
 }

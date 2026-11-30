@@ -1,36 +1,77 @@
 using System;
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-using System.Buffers;
-#endif
 using System.Collections.Generic;
 using System.IO;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
+using Org.BouncyCastle.Asn1.CryptoPro;
+using Org.BouncyCastle.Asn1.GM;
+using Org.BouncyCastle.Asn1.Kisa;
+using Org.BouncyCastle.Asn1.Misc;
+using Org.BouncyCastle.Asn1.Nist;
+using Org.BouncyCastle.Asn1.Ntt;
+using Org.BouncyCastle.Asn1.Oiw;
+using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.IO;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.IO;
+using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Cms
 {
     internal class CmsEnvelopedHelper
-	{
-		private static readonly Dictionary<string, int> KeySizes = new Dictionary<string, int>();
-		private static readonly Dictionary<string, string> Rfc3211WrapperNames = new Dictionary<string, string>();
+    {
+        private static readonly Dictionary<DerObjectIdentifier, int> FixedKeySizes =
+            new Dictionary<DerObjectIdentifier, int>();
+        private static readonly Dictionary<string, string> Rfc3211WrapperNames = new Dictionary<string, string>();
 
-		static CmsEnvelopedHelper()
-		{
-			KeySizes.Add(CmsEnvelopedGenerator.Aes128Cbc, 128);
-			KeySizes.Add(CmsEnvelopedGenerator.Aes192Cbc, 192);
-			KeySizes.Add(CmsEnvelopedGenerator.Aes256Cbc, 256);
-            KeySizes.Add(CmsEnvelopedGenerator.Camellia128Cbc, 128);
-            KeySizes.Add(CmsEnvelopedGenerator.Camellia192Cbc, 192);
-            KeySizes.Add(CmsEnvelopedGenerator.Camellia256Cbc, 256);
-            KeySizes.Add(CmsEnvelopedGenerator.DesCbc, 64);
-            KeySizes.Add(CmsEnvelopedGenerator.DesEde3Cbc, 192);
+        static CmsEnvelopedHelper()
+        {
+            FixedKeySizes.Add(MiscObjectIdentifiers.cast5CBC, 128);
+            FixedKeySizes.Add(MiscObjectIdentifiers.as_sys_sec_alg_ideaCBC, 128);
+
+            FixedKeySizes.Add(PkcsObjectIdentifiers.DesEde3Cbc, 192);
+            FixedKeySizes.Add(PkcsObjectIdentifiers.IdAlgCms3DesWrap, 192);
+
+            FixedKeySizes.Add(PkcsObjectIdentifiers.PbeWithSha1AndDesCbc, 64);
+            FixedKeySizes.Add(PkcsObjectIdentifiers.PbeWithMD5AndDesCbc, 64);
+
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes128Cbc, 128);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes192Cbc, 192);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes256Cbc, 256);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes128Gcm, 128);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes192Gcm, 192);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes256Gcm, 256);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes128Ccm, 128);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes192Ccm, 192);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes256Ccm, 256);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes128GMac, 128);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes192GMac, 192);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes256GMac, 256);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes128Wrap, 128);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes192Wrap, 192);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes256Wrap, 256);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes128WrapPad, 128);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes192WrapPad, 192);
+            FixedKeySizes.Add(NistObjectIdentifiers.IdAes256WrapPad, 256);
+
+            FixedKeySizes.Add(NttObjectIdentifiers.IdCamellia128Cbc, 128);
+            FixedKeySizes.Add(NttObjectIdentifiers.IdCamellia192Cbc, 192);
+            FixedKeySizes.Add(NttObjectIdentifiers.IdCamellia256Cbc, 256);
+            FixedKeySizes.Add(NttObjectIdentifiers.IdCamellia128Wrap, 128);
+            FixedKeySizes.Add(NttObjectIdentifiers.IdCamellia192Wrap, 192);
+            FixedKeySizes.Add(NttObjectIdentifiers.IdCamellia256Wrap, 256);
+
+            FixedKeySizes.Add(KisaObjectIdentifiers.IdSeedCbc, 128);
+
+            FixedKeySizes.Add(OiwObjectIdentifiers.DesCbc, 64);
+
+            FixedKeySizes.Add(CryptoProObjectIdentifiers.GostR28147Gcfb, 256);
+
+            FixedKeySizes.Add(GMObjectIdentifiers.sms4_cbc, 128);
 
             Rfc3211WrapperNames.Add(CmsEnvelopedGenerator.Aes128Cbc, "AESRFC3211WRAP");
             Rfc3211WrapperNames.Add(CmsEnvelopedGenerator.Aes192Cbc, "AESRFC3211WRAP");
@@ -42,25 +83,25 @@ namespace Org.BouncyCastle.Cms
             Rfc3211WrapperNames.Add(CmsEnvelopedGenerator.DesEde3Cbc, "DESEDERFC3211WRAP");
         }
 
-        internal static RecipientInformationStore BuildRecipientInformationStore(
-			Asn1Set recipientInfos, CmsSecureReadable secureReadable)
-		{
-			var infos = new List<RecipientInformation>();
-			for (int i = 0; i != recipientInfos.Count; i++)
-			{
-				RecipientInfo info = RecipientInfo.GetInstance(recipientInfos[i]);
+        internal static RecipientInformationStore BuildRecipientInformationStore(Asn1Set recipientInfos,
+            CmsSecureReadable secureReadable)
+        {
+            var infos = new List<RecipientInformation>();
+            for (int i = 0; i != recipientInfos.Count; i++)
+            {
+                RecipientInfo info = RecipientInfo.GetInstance(recipientInfos[i]);
 
-				ReadRecipientInfo(infos, info, secureReadable);
-			}
-			return new RecipientInformationStore(infos);
-		}
+                ReadRecipientInfo(infos, info, secureReadable);
+            }
+            return new RecipientInformationStore(infos);
+        }
 
-        internal static int GetKeySize(string oid)
+        internal static int GetKeySize(DerObjectIdentifier oid)
         {
             if (oid == null)
                 throw new ArgumentNullException(nameof(oid));
 
-            if (!KeySizes.TryGetValue(oid, out var keySize))
+            if (!FixedKeySizes.TryGetValue(oid, out var keySize))
                 throw new ArgumentException("no key size for " + oid, nameof(oid));
 
             return keySize;
@@ -78,202 +119,192 @@ namespace Org.BouncyCastle.Cms
         }
 
         private static void ReadRecipientInfo(IList<RecipientInformation> infos, RecipientInfo info,
-			CmsSecureReadable secureReadable)
-		{
-			Asn1Encodable recipInfo = info.Info;
-			if (recipInfo is KeyTransRecipientInfo keyTransRecipientInfo)
-			{
-				infos.Add(new KeyTransRecipientInformation(keyTransRecipientInfo, secureReadable));
-			}
-			else if (recipInfo is KekRecipientInfo kekRecipientInfo)
-			{
-				infos.Add(new KekRecipientInformation(kekRecipientInfo, secureReadable));
-			}
-			else if (recipInfo is KeyAgreeRecipientInfo keyAgreeRecipientInfo)
-			{
-				KeyAgreeRecipientInformation.ReadRecipientInfo(infos, keyAgreeRecipientInfo, secureReadable);
-			}
-			else if (recipInfo is PasswordRecipientInfo passwordRecipientInfo)
-			{
-				infos.Add(new PasswordRecipientInformation(passwordRecipientInfo, secureReadable));
-			}
-		}
+            CmsSecureReadable secureReadable)
+        {
+            Asn1Encodable recipInfo = info.Info;
+            if (recipInfo is KeyTransRecipientInfo keyTransRecipientInfo)
+            {
+                infos.Add(new KeyTransRecipientInformation(keyTransRecipientInfo, secureReadable));
+            }
+            else if (recipInfo is KekRecipientInfo kekRecipientInfo)
+            {
+                infos.Add(new KekRecipientInformation(kekRecipientInfo, secureReadable));
+            }
+            else if (recipInfo is KeyAgreeRecipientInfo keyAgreeRecipientInfo)
+            {
+                KeyAgreeRecipientInformation.ReadRecipientInfo(infos, keyAgreeRecipientInfo, secureReadable);
+            }
+            else if (recipInfo is PasswordRecipientInfo passwordRecipientInfo)
+            {
+                infos.Add(new PasswordRecipientInformation(passwordRecipientInfo, secureReadable));
+            }
+        }
 
-		internal class CmsAuthenticatedSecureReadable : CmsSecureReadable
-		{
-			private AlgorithmIdentifier algorithm;
-			private IMac mac;
-			private CmsReadable readable;
+        internal class CmsAuthenticatedSecureReadable
+            : CmsSecureReadable
+        {
+            private AlgorithmIdentifier algorithm;
+            private IMac mac;
+            private CmsReadable readable;
 
-			internal CmsAuthenticatedSecureReadable(AlgorithmIdentifier algorithm, CmsReadable readable)
-			{
-				this.algorithm = algorithm;
-				this.readable = readable;
-			}
+            internal CmsAuthenticatedSecureReadable(AlgorithmIdentifier algorithm, CmsReadable readable)
+            {
+                this.algorithm = algorithm;
+                this.readable = readable;
+            }
 
-			public AlgorithmIdentifier Algorithm
-			{
-				get { return this.algorithm; }
-			}
+            public AlgorithmIdentifier Algorithm => this.algorithm;
 
-			public object CryptoObject
-			{
-				get { return this.mac; }
-			}
+            public object CryptoObject => this.mac;
 
-			public CmsReadable GetReadable(KeyParameter sKey)
-			{
+            public CmsReadable GetReadable(KeyParameter sKey)
+            {
                 string macAlg = this.algorithm.Algorithm.Id;
-//				Asn1Object sParams = this.algorithm.Parameters.ToAsn1Object();
+                //Asn1Object sParams = this.algorithm.Parameters.ToAsn1Object();
 
-				try
-				{
-					this.mac = MacUtilities.GetMac(macAlg);
+                try
+                {
+                    this.mac = MacUtilities.GetMac(macAlg);
 
-					// FIXME Support for MAC algorithm parameters similar to cipher parameters
-//						ASN1Object sParams = (ASN1Object)macAlg.getParameters();
-//
-//						if (sParams != null && !(sParams instanceof ASN1Null))
-//						{
-//							AlgorithmParameters params = CMSEnvelopedHelper.INSTANCE.createAlgorithmParameters(macAlg.getObjectId().getId(), provider);
-//
-//							params.init(sParams.getEncoded(), "ASN.1");
-//
-//							mac.init(sKey, params.getParameterSpec(IvParameterSpec.class));
-//						}
-//						else
-					{
-						mac.Init(sKey);
-					}
+                    // FIXME Support for MAC algorithm parameters similar to cipher parameters
+                    //ASN1Object sParams = (ASN1Object)macAlg.getParameters();
 
-//						Asn1Object asn1Params = asn1Enc == null ? null : asn1Enc.ToAsn1Object();
-//
-//						ICipherParameters cipherParameters = sKey;
-//
-//						if (asn1Params != null && !(asn1Params is Asn1Null))
-//						{
-//							cipherParameters = ParameterUtilities.GetCipherParameters(
-//							macAlg.Algorithm, cipherParameters, asn1Params);
-//						}
-//						else
-//						{
-//							string alg = macAlg.Algorithm.Id;
-//							if (alg.Equals(CmsEnvelopedGenerator.DesEde3Cbc)
-//								|| alg.Equals(CmsEnvelopedGenerator.IdeaCbc)
-//								|| alg.Equals(CmsEnvelopedGenerator.Cast5Cbc))
-//							{
-//								cipherParameters = new ParametersWithIV(cipherParameters, new byte[8]);
-//							}
-//						}
-//
-//						mac.Init(cipherParameters);
-				}
-				catch (SecurityUtilityException e)
-				{
-					throw new CmsException("couldn't create cipher.", e);
-				}
-				catch (InvalidKeyException e)
-				{
-					throw new CmsException("key invalid in message.", e);
-				}
-				catch (IOException e)
-				{
-					throw new CmsException("error decoding algorithm parameters.", e);
-				}
+                    //if (X509Utilities.IsAbsentParameters(sParams))
+                    {
+                        mac.Init(sKey);
+                    }
+                    //else
+                    //{
+                    //    AlgorithmParameters params = CMSEnvelopedHelper.INSTANCE.createAlgorithmParameters(macAlg.getObjectId().getId(), provider);
+                    //        params.init(sParams.getEncoded(), "ASN.1");
+                    //    mac.init(sKey, params.getParameterSpec(IvParameterSpec.class));
+                    //}
 
-				try
-				{
-					return new CmsProcessableInputStream(
-						new TeeInputStream(
-							readable.GetInputStream(),
-							new MacSink(this.mac)));
-				}
-				catch (IOException e)
-				{
-					throw new CmsException("error reading content.", e);
-				}
-			}
-		}
+                    //Asn1Object asn1Params = asn1Enc?.ToAsn1Object();
 
-		internal class CmsEnvelopedSecureReadable : CmsSecureReadable
-		{
-			private AlgorithmIdentifier algorithm;
-			private IBufferedCipher cipher;
-			private CmsReadable readable;
+                    //ICipherParameters cipherParameters = sKey;
 
-			internal CmsEnvelopedSecureReadable(AlgorithmIdentifier algorithm, CmsReadable readable)
-			{
-				this.algorithm = algorithm;
-				this.readable = readable;
-			}
+                    //if (X509Utilities.IsAbsentParameters(asn1Params))
+                    //{
+                    //    var algOid = macAlg.Algorithm;
 
-			public AlgorithmIdentifier Algorithm
-			{
-				get { return this.algorithm; }
-			}
+                    //    if (PkcsObjectIdentifiers.DesEde3Cbc.Equals(algOid) ||
+                    //        MiscObjectIdentifiers.as_sys_sec_alg_ideaCBC.Equals(algOid) ||
+                    //        MiscObjectIdentifiers.cast5CBC.Equals(algOid))
+                    //    {
+                    //        cipherParameters = new ParametersWithIV(cipherParameters, new byte[8]);
+                    //    }
+                    //}
+                    //else
+                    //{
+                    //    cipherParameters = ParameterUtilities.GetCipherParameters(macAlg.Algorithm, cipherParameters,
+                    //        asn1Params);
+                    //}
 
-			public object CryptoObject
-			{
-				get { return this.cipher; }
-			}
+                    //mac.Init(cipherParameters);
+                }
+                catch (SecurityUtilityException e)
+                {
+                    throw new CmsException("couldn't create cipher.", e);
+                }
+                catch (InvalidKeyException e)
+                {
+                    throw new CmsException("key invalid in message.", e);
+                }
+                catch (IOException e)
+                {
+                    throw new CmsException("error decoding algorithm parameters.", e);
+                }
 
-			public CmsReadable GetReadable(KeyParameter sKey)
-			{
-				try
-				{
-                    this.cipher = CipherUtilities.GetCipher(this.algorithm.Algorithm);
+                try
+                {
+                    return new CmsProcessableInputStream(
+                        new TeeInputStream(
+                            readable.GetInputStream(),
+                            new MacSink(this.mac)));
+                }
+                catch (IOException e)
+                {
+                    throw new CmsException("error reading content.", e);
+                }
+            }
+        }
 
-					Asn1Encodable asn1Enc = this.algorithm.Parameters;
-					Asn1Object asn1Params = asn1Enc == null ? null : asn1Enc.ToAsn1Object();
+        internal class CmsEnvelopedSecureReadable
+            : CmsSecureReadable
+        {
+            private readonly AlgorithmIdentifier m_algorithm;
+            private readonly CmsReadable m_readable;
 
-					ICipherParameters cipherParameters = sKey;
+            private IBufferedCipher m_cipher;
 
-					if (asn1Params != null && !(asn1Params is Asn1Null))
-					{
-						cipherParameters = ParameterUtilities.GetCipherParameters(
-                            this.algorithm.Algorithm, cipherParameters, asn1Params);
-					}
-					else
-					{
-                        string alg = this.algorithm.Algorithm.Id;
-						if (alg.Equals(CmsEnvelopedGenerator.DesEde3Cbc)
-							|| alg.Equals(CmsEnvelopedGenerator.IdeaCbc)
-							|| alg.Equals(CmsEnvelopedGenerator.Cast5Cbc))
-						{
+            internal CmsEnvelopedSecureReadable(AlgorithmIdentifier algorithm, CmsReadable readable)
+            {
+                m_algorithm = algorithm;
+                m_readable = readable;
+            }
+
+            public AlgorithmIdentifier Algorithm => m_algorithm;
+
+            public object CryptoObject => m_cipher;
+
+            public CmsReadable GetReadable(KeyParameter sKey)
+            {
+                try
+                {
+                    m_cipher = CipherUtilities.GetCipher(m_algorithm.Algorithm);
+
+                    Asn1Object asn1Params = m_algorithm.Parameters?.ToAsn1Object();
+
+                    ICipherParameters cipherParameters = sKey;
+
+                    if (X509Utilities.IsAbsentParameters(asn1Params))
+                    {
+                        var algOid = m_algorithm.Algorithm;
+
+                        if (PkcsObjectIdentifiers.DesEde3Cbc.Equals(algOid) ||
+                            MiscObjectIdentifiers.as_sys_sec_alg_ideaCBC.Equals(algOid) ||
+                            MiscObjectIdentifiers.cast5CBC.Equals(algOid))
+                        {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-							cipherParameters = ParametersWithIV.Create<byte>(cipherParameters, 8, 0,
-								(bytes, state) => bytes.Fill(state));
+                            cipherParameters = ParametersWithIV.Create<byte>(cipherParameters, 8, 0,
+                                (bytes, state) => bytes.Fill(state));
 #else
-							cipherParameters = new ParametersWithIV(cipherParameters, new byte[8]);
+                            cipherParameters = new ParametersWithIV(cipherParameters, new byte[8]);
 #endif
-						}
-					}
+                        }
+                    }
+                    else
+                    {
+                        cipherParameters = ParameterUtilities.GetCipherParameters(m_algorithm.Algorithm,
+                            cipherParameters, asn1Params);
+                    }
 
-					cipher.Init(false, cipherParameters);
-				}
-				catch (SecurityUtilityException e)
-				{
-					throw new CmsException("couldn't create cipher.", e);
-				}
-				catch (InvalidKeyException e)
-				{
-					throw new CmsException("key invalid in message.", e);
-				}
-				catch (IOException e)
-				{
-					throw new CmsException("error decoding algorithm parameters.", e);
-				}
+                    m_cipher.Init(forEncryption: false, cipherParameters);
+                }
+                catch (SecurityUtilityException e)
+                {
+                    throw new CmsException("couldn't create cipher.", e);
+                }
+                catch (InvalidKeyException e)
+                {
+                    throw new CmsException("key invalid in message.", e);
+                }
+                catch (IOException e)
+                {
+                    throw new CmsException("error decoding algorithm parameters.", e);
+                }
 
-				try
-				{
-					return new CmsProcessableInputStream(
-						new CipherStream(readable.GetInputStream(), cipher, null));
-				}
-				catch (IOException e)
-				{
-					throw new CmsException("error reading content.", e);
-				}
-			}
-		}
-	}
+                try
+                {
+                    return new CmsProcessableInputStream(
+                        new CipherStream(m_readable.GetInputStream(), m_cipher, null));
+                }
+                catch (IOException e)
+                {
+                    throw new CmsException("error reading content.", e);
+                }
+            }
+        }
+    }
 }

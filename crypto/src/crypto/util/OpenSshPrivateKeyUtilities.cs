@@ -5,6 +5,7 @@ using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Asn1.X9;
+using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Pkcs;
@@ -12,6 +13,7 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Utilities
 {
+    /// <summary>Utility methods for reading and writing private keys in the OpenSSH format.</summary>
     public static class OpenSshPrivateKeyUtilities
     {
         /// <summary>Magic value for proprietary OpenSSH private key.</summary>
@@ -39,7 +41,7 @@ namespace Org.BouncyCastle.Crypto.Utilities
             {
                 DsaParameters dsaparameters = dsaPrivateKey.Parameters;
 
-                Asn1EncodableVector vec = new Asn1EncodableVector
+                Asn1EncodableVector vec = new Asn1EncodableVector(6)
                 {
                     DerInteger.Zero,
                     new DerInteger(dsaparameters.P),
@@ -47,8 +49,7 @@ namespace Org.BouncyCastle.Crypto.Utilities
                     new DerInteger(dsaparameters.G)
                 };
 
-                // public key = g.modPow(x, p);
-                BigInteger pubKey = dsaparameters.P.ModPow(dsaPrivateKey.X, dsaparameters.P);
+                BigInteger pubKey = DsaKeyPairGenerator.CalculatePublicKey(dsaparameters, dsaPrivateKey.X);
                 vec.Add(new DerInteger(pubKey));
                 vec.Add(new DerInteger(dsaPrivateKey.X));
                 try
@@ -57,7 +58,7 @@ namespace Org.BouncyCastle.Crypto.Utilities
                 }
                 catch (Exception ex)
                 {
-                    throw new InvalidOperationException("unable to encode DSAPrivateKeyParameters " + ex.Message);
+                    throw new InvalidOperationException("unable to encode DSAPrivateKeyParameters", ex);
                 }
             }
             else if (parameters is Ed25519PrivateKeyParameters ed25519PrivateKey)
@@ -119,6 +120,12 @@ namespace Org.BouncyCastle.Crypto.Utilities
          */
         public static AsymmetricKeyParameter ParsePrivateKeyBlob(byte[] blob)
         {
+            // The first byte selects the format (0x30 => legacy ASN.1, otherwise the openssh-key-v1 magic),
+            // so guard against an empty/null blob rather than letting blob[0] throw a raw
+            // IndexOutOfRangeException / NullReferenceException out of this parse entry point.
+            if (Arrays.IsNullOrEmpty(blob))
+                throw new ArgumentException("cannot be null or empty", nameof(blob));
+
             AsymmetricKeyParameter result = null;
 
             if (blob[0] == 0x30)
@@ -162,24 +169,9 @@ namespace Org.BouncyCastle.Crypto.Utilities
                     if (sequence[3] is Asn1TaggedObject && sequence[2] is Asn1TaggedObject)
                     {
                         ECPrivateKeyStructure ecPrivateKey = ECPrivateKeyStructure.GetInstance(sequence);
-
-                        X962Parameters parameters = X962Parameters.GetInstance(ecPrivateKey.Parameters.ToAsn1Object());
-                        if (parameters.IsNamedCurve)
-                        {
-                            result = new ECPrivateKeyParameters(
-                                algorithm: "EC",
-                                d: ecPrivateKey.GetKey(),
-                                publicKeyParamSet: DerObjectIdentifier.GetInstance(parameters.Parameters));
-                        }
-                        else
-                        {
-                            X9ECParameters x9 = X9ECParameters.GetInstance(parameters.Parameters);
-
-                            result = new ECPrivateKeyParameters(
-                                algorithm: "EC",
-                                d: ecPrivateKey.GetKey(),
-                                parameters: new ECDomainParameters(x9));
-                        }
+                        X962Parameters parameters = X962Parameters.GetInstance(ecPrivateKey.Parameters);
+                        ECDomainParameters domainParameters = ECDomainParameters.FromX962Parameters(parameters);
+                        result = new ECPrivateKeyParameters("EC", ecPrivateKey.GetKey(), domainParameters);
                     }
                 }
             }
@@ -284,7 +276,7 @@ namespace Org.BouncyCastle.Crypto.Utilities
         }
 
         /**
-         * allIntegers returns true if the sequence holds only DerInteger types.
+         * AllIntegers returns true if the sequence holds only DerInteger types.
          **/
         private static bool AllIntegers(Asn1Sequence sequence)
         {

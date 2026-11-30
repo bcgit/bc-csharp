@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 
 using Org.BouncyCastle.Asn1;
@@ -7,40 +7,37 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>An entry of the trusted_ca_keys extension of RFC 6066.</summary>
     public sealed class TrustedAuthority
     {
         private readonly short m_identifierType;
         private readonly object m_identifier;
 
+        /// <summary>Create a new <see cref="TrustedAuthority"/>.</summary>
+        /// <param name="identifierType">The identifier type.</param>
+        /// <param name="identifier">The identifier.</param>
         public TrustedAuthority(short identifierType, object identifier)
         {
             if (!IsCorrectType(identifierType, identifier))
-                throw new ArgumentException("not an instance of the correct type", "identifier");
+                throw new ArgumentException("not an instance of the correct type", nameof(identifier));
 
-            this.m_identifierType = identifierType;
-            this.m_identifier = identifier;
+            m_identifierType = identifierType;
+            m_identifier = identifier;
         }
 
-        public short IdentifierType
-        {
-            get { return m_identifierType; }
-        }
+        /// <summary>Gets the identifier type.</summary>
+        public short IdentifierType => m_identifierType;
 
-        public object Identifier
-        {
-            get { return m_identifier; }
-        }
+        /// <summary>Gets the identifier.</summary>
+        public object Identifier => m_identifier;
 
-        public byte[] GetCertSha1Hash()
-        {
-            return Arrays.Clone((byte[])m_identifier);
-        }
+        /// <summary>Return the cert sha 1 hash.</summary>
+        public byte[] GetCertSha1Hash() => Arrays.Clone((byte[])m_identifier);
 
-        public byte[] GetKeySha1Hash()
-        {
-            return Arrays.Clone((byte[])m_identifier);
-        }
+        /// <summary>Return the key sha 1 hash.</summary>
+        public byte[] GetKeySha1Hash() => Arrays.Clone((byte[])m_identifier);
 
+        /// <summary>Gets the X.509 name of the authority, if the identifier type is X.509 name.</summary>
         public X509Name X509Name
         {
             get
@@ -107,10 +104,7 @@ namespace Org.BouncyCastle.Tls
             case Tls.IdentifierType.x509_name:
             {
                 byte[] derEncoding = TlsUtilities.ReadOpaque16(input, 1);
-                Asn1Object asn1 = TlsUtilities.ReadAsn1Object(derEncoding);
-                X509Name x509Name = X509Name.GetInstance(asn1);
-                TlsUtilities.RequireDerEncoding(x509Name, derEncoding);
-                identifier = x509Name;
+                identifier = TlsUtilities.ReadDerEncoding(derEncoding, X509Name.GetOptional);
                 break;
             }
             default:
@@ -139,13 +133,10 @@ namespace Org.BouncyCastle.Tls
             case Tls.IdentifierType.x509_name:
                 return identifier is X509Name;
             default:
-                throw new ArgumentException("unsupported IdentifierType", "identifierType");
+                throw new ArgumentException("unsupported IdentifierType", nameof(identifierType));
             }
         }
 
-        private static bool IsSha1Hash(object identifier)
-        {
-            return identifier is byte[] && ((byte[])identifier).Length == 20;
-        }
+        private static bool IsSha1Hash(object identifier) => identifier is byte[] bytes && bytes.Length == 20;
     }
 }

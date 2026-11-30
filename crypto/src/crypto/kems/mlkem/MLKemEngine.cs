@@ -1,16 +1,16 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
-using Org.BouncyCastle.Pqc.Crypto.SphincsPlus;
+using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Kems.MLKem
 {
-    internal class MLKemEngine
+    internal sealed class MLKemEngine
     {
         private readonly IndCpa m_indCpa;
-        private readonly SecureRandom m_random;
 
         // Constant Parameters
         internal const int N = 256;
@@ -18,15 +18,13 @@ namespace Org.BouncyCastle.Crypto.Kems.MLKem
         internal const int QInv = 62209;
 
         internal const int SymBytes = 32;
-        private const int SharedSecretBytes = 32;
+        internal const int SharedSecretBytes = 32;
 
         internal const int PolyBytes = 384;
 
         internal const int Eta2 = 2;
 
-        internal int IndCpaMsgBytes = SymBytes;
-        internal Symmetric Symmetric { get; private set; }
-
+        internal const int SeedBytes = SymBytes * 2;
 
         // Parameters
         internal int K { get; private set; }
@@ -36,18 +34,11 @@ namespace Org.BouncyCastle.Crypto.Kems.MLKem
         internal int Eta1 { get; private set; }
         internal int IndCpaPublicKeyBytes { get; private set; }
         internal int IndCpaSecretKeyBytes { get; private set; }
-        internal int IndCpaBytes { get; private set; }
-        internal int PublicKeyBytes { get; private set; }
+        internal int PublicKeyBytes => IndCpaPublicKeyBytes;
         internal int SecretKeyBytes { get; private set; }
         internal int CipherTextBytes { get; private set; }
 
-        // Crypto
-        internal int CryptoBytes { get; private set; }
-        internal int CryptoSecretKeyBytes { get; private set; }
-        internal int CryptoPublicKeyBytes { get; private set; }
-        internal int CryptoCipherTextBytes { get; private set; }
-
-        internal MLKemEngine(int k, SecureRandom random)
+        internal MLKemEngine(int k)
         {
             K = k;
             switch (k)
@@ -67,210 +58,247 @@ namespace Org.BouncyCastle.Crypto.Kems.MLKem
                 PolyCompressedBytes = 160;
                 PolyVecCompressedBytes = K * 352;
                 break;
+            default:
+                throw new ArgumentException("K: " + k + " is not supported for ML-KEM", nameof(k));
             }
 
             PolyVecBytes = k * PolyBytes;
             IndCpaPublicKeyBytes = PolyVecBytes + SymBytes;
             IndCpaSecretKeyBytes = PolyVecBytes;
-            IndCpaBytes = PolyVecCompressedBytes + PolyCompressedBytes;
-            PublicKeyBytes = IndCpaPublicKeyBytes;
+            CipherTextBytes = PolyVecCompressedBytes + PolyCompressedBytes;
             SecretKeyBytes = IndCpaSecretKeyBytes + IndCpaPublicKeyBytes + 2 * SymBytes;
-            CipherTextBytes = IndCpaBytes;
-
-            // Define Crypto Params
-            CryptoBytes = SharedSecretBytes;
-            CryptoSecretKeyBytes = SecretKeyBytes;
-            CryptoPublicKeyBytes = PublicKeyBytes;
-            CryptoCipherTextBytes = CipherTextBytes;
-            Symmetric = new Symmetric.ShakeSymmetric();
 
             m_indCpa = new IndCpa(this);
-            m_random = random;
         }
 
-        internal void GenerateKemKeyPair(out byte[] t, out byte[] rho, out byte[] s, out byte[] hpk, out byte[] nonce,
-            out byte[] seed)
+        internal bool CheckDecapKeyHash(byte[] decapKey)
         {
-            byte[] d = new byte[SymBytes];
-            byte[] z = new byte[SymBytes];
-            m_random.NextBytes(d);
-            m_random.NextBytes(z);
+            int k = K, k384 = k * 384, k768 = k * 768;
 
-            GenerateKemKeyPairInternal(d, z, out t, out rho, out s, out hpk, out nonce, out seed);
-        }
-
-        internal void GenerateKemKeyPairInternal(byte[] d, byte[] z, out byte[] t, out byte[] rho, out byte[] s,
-            out byte[] hpk, out byte[] nonce, out byte[] seed)
-        {
-            m_indCpa.GenerateKeyPair(d, out byte[] pk, out s);
-            Debug.Assert(s.Length == IndCpaSecretKeyBytes);
-
-            hpk = new byte[32];
+            byte[] kH = new byte[SymBytes];
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Symmetric.Hash_h(pk.AsSpan(), hpk.AsSpan());
+            H(decapKey.AsSpan(k384, k384 + 32), kH.AsSpan());
 #else
-            Symmetric.Hash_h(pk, 0, pk.Length, hpk, 0);
+            H(decapKey, k384, k384 + 32, kH, 0);
 #endif
 
-            t = Arrays.CopyOfRange(pk, 0, IndCpaPublicKeyBytes - 32);
-            rho = Arrays.CopyOfRange(pk, IndCpaPublicKeyBytes - 32, IndCpaPublicKeyBytes);
-            nonce = z;
-            seed = Arrays.Concatenate(d, z);
+            return Arrays.FixedTimeEquals(SymBytes, kH, 0, decapKey, k768 + 32);
+        }
+
+        internal bool CheckEncapKeyModulus(byte[] encapKey) => PolyVec.CheckModulus(this, t: encapKey) < 0;
+
+        internal byte[] CopyEncapKey(byte[] decapKey) =>
+            Arrays.CopySegment(decapKey, IndCpaSecretKeyBytes, PublicKeyBytes);
+
+        internal void GenerateKemKeyPair(SecureRandom random, out byte[] seed, out byte[] encoding)
+        {
+            seed = SecureRandom.GetNextBytes(random, SymBytes * 2);
+
+            GenerateKemKeyPairInternal(seed, out encoding);
+        }
+
+        internal void GenerateKemKeyPairInternal(byte[] seed, out byte[] encoding)
+        {
+            Debug.Assert(seed.Length == SeedBytes);
+
+            encoding = new byte[SecretKeyBytes];
+
+            m_indCpa.GenerateKeyPair(seed, encoding);
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            H(encoding.AsSpan(IndCpaSecretKeyBytes, IndCpaPublicKeyBytes),
+                encoding.AsSpan(SecretKeyBytes - SymBytes * 2));
+#else
+            H(encoding, IndCpaSecretKeyBytes, IndCpaPublicKeyBytes, encoding, SecretKeyBytes - SymBytes * 2);
+#endif
+
+            Array.Copy(seed, SymBytes, encoding, SecretKeyBytes - SymBytes, SymBytes);
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        internal void KemDecrypt(Span<byte> secret, ReadOnlySpan<byte> encapsulation, byte[] secretKey)
+        internal static void G(ReadOnlySpan<byte> input, Span<byte> output) =>
+            ImplDigest(new Sha3Digest(512), input, output);
+
+        private static void H(ReadOnlySpan<byte> input, Span<byte> output) =>
+            ImplDigest(new Sha3Digest(256), input, output);
+
+        private static void ImplDigest(Sha3Digest digest, ReadOnlySpan<byte> input, Span<byte> output)
         {
-            // TODO do input validation
-            Span<byte> kr = stackalloc byte[2 * SymBytes];
+            digest.BlockUpdate(input);
+            digest.DoFinal(output);
+        }
+
+        internal void KemDecrypt(ReadOnlySpan<byte> decapKey, ReadOnlySpan<byte> encapsulation, Span<byte> secret)
+        {
+            Debug.Assert(decapKey.Length == SecretKeyBytes);
+
+            // TODO Input validation?
             Span<byte> buf = stackalloc byte[2 * SymBytes];
+            m_indCpa.Decrypt(encapsulation, decapKey, buf);
+            decapKey.Slice(SecretKeyBytes - 2 * SymBytes, SymBytes).CopyTo(buf[SymBytes..]);
+
+            Span<byte> kr = stackalloc byte[2 * SymBytes];
+            G(buf, kr);
+
             Span<byte> cmp = stackalloc byte[CipherTextBytes];
-            ReadOnlySpan<byte> pk = secretKey.AsSpan(IndCpaSecretKeyBytes);
-            Span<byte> implicit_rejection = stackalloc byte[SymBytes + CipherTextBytes];
+            ReadOnlySpan<byte> pk = decapKey.Slice(IndCpaSecretKeyBytes, IndCpaPublicKeyBytes);
 
-            m_indCpa.Decrypt(buf, encapsulation, secretKey);
-            secretKey.AsSpan(SecretKeyBytes - 2 * SymBytes, SymBytes).CopyTo(buf[SymBytes..]);
+            m_indCpa.Encrypt(pk, buf[..SymBytes], kr[SymBytes..], cmp);
 
-            Symmetric.Hash_g(buf, kr);
+            int fail = ~FixedTimeEquals(cmp, encapsulation);
 
-            m_indCpa.Encrypt(cmp, buf[..SymBytes], pk, kr[SymBytes..]);
+            // if ciphertexts do not match, “implicitly reject”
+            {
+                Span<byte> implicitRejection = stackalloc byte[SharedSecretBytes];
 
-            bool fail = !Arrays.FixedTimeEquals(cmp, encapsulation);
+                // J(z||c)
+                var xof = new ShakeDigest(256);
+                xof.BlockUpdate(decapKey.Slice(SecretKeyBytes - SymBytes, SymBytes));
+                xof.BlockUpdate(encapsulation);
+                xof.OutputFinal(implicitRejection);
 
-            Symmetric.Hash_h(encapsulation, kr[SymBytes..]);
-            secretKey.AsSpan(SecretKeyBytes - SymBytes, SymBytes).CopyTo(implicit_rejection);
-            encapsulation.CopyTo(implicit_rejection[SymBytes..]);
-            Symmetric.Kdf(implicit_rejection, implicit_rejection);
-
-            CMov(kr, implicit_rejection, SymBytes, fail);
+                CMov(kr, implicitRejection, SharedSecretBytes, fail);
+            }
 
             kr[..SharedSecretBytes].CopyTo(secret);
         }
-
-        internal void KemEncrypt(Span<byte> encapsulation, Span<byte> secret, ReadOnlySpan<byte> pk,
-            ReadOnlySpan<byte> randBytes)
+ 
+        internal void KemEncrypt(ReadOnlySpan<byte> encapKey, ReadOnlySpan<byte> randBytes, Span<byte> encapsulation,
+            Span<byte> secret)
         {
-            //TODO: do input validation elsewhere?
-            // Input validation (6.2 ML-KEM Encaps)
-            // Type Check
-            if (pk.Length != IndCpaPublicKeyBytes)
-                throw new ArgumentException("Input validation Error: Type check failed for ml-kem encapsulation");
+            Debug.Assert(encapKey.Length == PublicKeyBytes);
+            Debug.Assert(randBytes.Length == SymBytes);
 
-            // Modulus Check
-            PolyVec polyVec = new PolyVec(this);
-            byte[] seed = m_indCpa.UnpackPublicKey(polyVec, pk);
-            byte[] ek = m_indCpa.PackPublicKey(polyVec, seed);
-            if (!pk.SequenceEqual(ek))
-                throw new ArgumentException("Input validation: Modulus check failed for ml-kem encapsulation");
-
-            KemEncryptInternal(encapsulation, secret, pk, randBytes);
-        }
-
-        internal void KemEncryptInternal(Span<byte> encapsulation, Span<byte> secret, ReadOnlySpan<byte> pk,
-            ReadOnlySpan<byte> randBytes)
-        {
             Span<byte> buf = stackalloc byte[2 * SymBytes];
             Span<byte> kr = stackalloc byte[2 * SymBytes];
 
             randBytes[..SymBytes].CopyTo(buf);
 
-            Symmetric.Hash_h(pk, buf[SymBytes..]);
+            H(encapKey, buf[SymBytes..]);
 
-            Symmetric.Hash_g(buf, kr);
+            G(buf, kr);
 
-            m_indCpa.Encrypt(encapsulation, buf[..SymBytes], pk, kr[SymBytes..]);
+            m_indCpa.Encrypt(encapKey, buf[..SymBytes], kr[SymBytes..], encapsulation);
 
             kr[..SharedSecretBytes].CopyTo(secret);
         }
 
-        private static void CMov(Span<byte> r, ReadOnlySpan<byte> x, int len, bool b)
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        private static void CMov(Span<byte> r, ReadOnlySpan<byte> x, int xLen, int cond)
         {
-            if (b)
+            Debug.Assert(0 == cond || -1 == cond);
+
+            for (int i = 0; i < xLen; ++i)
             {
-                x[..len].CopyTo(r);
-            }
-            else
-            {
-                r[..len].CopyTo(r);
+                int r_i = r[i], diff = r_i ^ x[i];
+                r_i ^= diff & cond;
+                r[i] = (byte)r_i;
             }
         }
-#else
-        internal void KemDecrypt(byte[] secBuf, int secOff, byte[] encBuf, int encOff, byte[] secretKey)
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        private static int FixedTimeEquals(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
         {
-            //TODO do input validation
-            byte[] buf = new byte[2 * SymBytes], kr = new byte[2 * SymBytes], cmp = new byte[CipherTextBytes];
-            byte[] pk = Arrays.CopyOfRange(secretKey, IndCpaSecretKeyBytes, secretKey.Length);
-            byte[] implicit_rejection = new byte[SymBytes + CipherTextBytes];
-            m_indCpa.Decrypt(buf, encBuf, encOff, secretKey);
-            Array.Copy(secretKey, SecretKeyBytes - 2 * SymBytes, buf, SymBytes, SymBytes);
+            int d = 0;
+            for (int i = 0, len = a.Length; i < len; ++i)
+            {
+                d |= a[i] ^ b[i];
+            }
+            d |= d >> 16;
+            d &= 0xFFFF;
+            return (d - 1) >> 31;
+        }
+#else
+        internal static void G(byte[] input, byte[] output) =>
+            ImplDigest(new Sha3Digest(512), input, 0, input.Length, output, 0);
 
-            Symmetric.Hash_g(buf, kr);
+        private static void H(byte[] inBuf, int inOff, int inLen, byte[] outBuf, int outOff) =>
+            ImplDigest(new Sha3Digest(256), inBuf, inOff, inLen, outBuf, outOff);
 
-            m_indCpa.Encrypt(cmp, 0, Arrays.CopyOf(buf, SymBytes), pk, Arrays.CopyOfRange(kr, SymBytes, kr.Length));
+        private static void ImplDigest(Sha3Digest digest, byte[] inBuf, int inOff, int inLen, byte[] outBuf, int outOff)
+        {
+            digest.BlockUpdate(inBuf, inOff, inLen);
+            digest.DoFinal(outBuf, outOff);
+        }
 
-            bool fail = !Arrays.FixedTimeEquals(cmp.Length, cmp, 0, encBuf, encOff);
+        internal void KemDecrypt(byte[] decapKey, byte[] encBuf, int encOff, byte[] secBuf, int secOff)
+        {
+            Debug.Assert(decapKey.Length == SecretKeyBytes);
 
-            Symmetric.Hash_h(encBuf, encOff, CipherTextBytes, kr, SymBytes);
-            Array.Copy(secretKey, SecretKeyBytes - SymBytes, implicit_rejection, 0, SymBytes);
-            Array.Copy(encBuf, encOff, implicit_rejection, SymBytes, CipherTextBytes);
-            Symmetric.Kdf(implicit_rejection, implicit_rejection);
+            // TODO Input validation?
+            byte[] buf = new byte[2 * SymBytes];
+            m_indCpa.Decrypt(encBuf, encOff, decapKey, buf);
+            Array.Copy(decapKey, SecretKeyBytes - 2 * SymBytes, buf, SymBytes, SymBytes);
 
-            CMov(kr, implicit_rejection, SymBytes, fail);
+            byte[] kr = new byte[2 * SymBytes];
+            G(buf, kr);
+
+            byte[] cmp = new byte[CipherTextBytes];
+            m_indCpa.Encrypt(pk: decapKey, pkOff: IndCpaSecretKeyBytes, buf, 0, kr, SymBytes, cmp, 0);
+
+            int fail = ~FixedTimeEquals(CipherTextBytes, cmp, 0, encBuf, encOff);
+
+            // if ciphertexts do not match, “implicitly reject”
+            {
+                byte[] implicitRejection = new byte[SharedSecretBytes];
+
+                // J(z||c)
+                var xof = new ShakeDigest(256);
+                xof.BlockUpdate(decapKey, SecretKeyBytes - SymBytes, SymBytes);
+                xof.BlockUpdate(encBuf, encOff, CipherTextBytes);
+                xof.OutputFinal(implicitRejection, 0, SharedSecretBytes);
+
+                CMov(kr, implicitRejection, SharedSecretBytes, fail);
+            }
 
             Array.Copy(kr, 0, secBuf, secOff, SharedSecretBytes);
         }
 
-        internal void KemEncrypt(byte[] encBuf, int encOff, byte[] secBuf, int secOff, byte[] pk, byte[] randBytes)
+        internal void KemEncrypt(byte[] encapKey, byte[] randBytes, byte[] encBuf, int encOff, byte[] secBuf,
+            int secOff)
         {
-            //TODO: do input validation elsewhere?
-            // Input validation (6.2 ML-KEM Encaps)
-            // Type Check
-            if (pk.Length != IndCpaPublicKeyBytes)
-                throw new ArgumentException("Input validation Error: Type check failed for ml-kem encapsulation");
+            Debug.Assert(encapKey.Length == PublicKeyBytes);
+            Debug.Assert(randBytes.Length == SymBytes);
 
-            // Modulus Check
-            PolyVec polyVec = new PolyVec(this);
-            byte[] seed = m_indCpa.UnpackPublicKey(polyVec, pk);
-            byte[] ek = m_indCpa.PackPublicKey(polyVec, seed);
-            if (!Arrays.AreEqual(ek, pk))
-                throw new ArgumentException("Input validation: Modulus check failed for ml-kem encapsulation");
-
-            KemEncryptInternal(encBuf, encOff, secBuf, secOff, pk, randBytes);
-        }
-
-        internal void KemEncryptInternal(byte[] encBuf, int encOff, byte[] secBuf, int secOff, byte[] pk, byte[] randBytes)
-        {
             byte[] buf = new byte[2 * SymBytes];
             byte[] kr = new byte[2 * SymBytes];
 
             Array.Copy(randBytes, 0, buf, 0, SymBytes);
 
-            Symmetric.Hash_h(pk, 0, pk.Length, buf, SymBytes);
+            H(encapKey, 0, PublicKeyBytes, buf, SymBytes);
 
-            Symmetric.Hash_g(buf, kr);
+            G(buf, kr);
 
-            m_indCpa.Encrypt(encBuf, encOff, Arrays.CopyOfRange(buf, 0, SymBytes), pk,
-                Arrays.CopyOfRange(kr, SymBytes, 2 * SymBytes));
+            m_indCpa.Encrypt(pk: encapKey, pkOff: 0, buf, 0, kr, SymBytes, encBuf, encOff);
 
             Array.Copy(kr, 0, secBuf, secOff, SharedSecretBytes);
         }
 
-        private static void CMov(byte[] r, byte[] x, int len, bool b)
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        private static void CMov(byte[] r, byte[] x, int xLen, int cond)
         {
-            if (b)
+            Debug.Assert(0 == cond || -1 == cond);
+
+            for (int i = 0; i < xLen; ++i)
             {
-                Array.Copy(x, 0, r, 0, len);
+                int r_i = r[i], diff = r_i ^ x[i];
+                r_i ^= diff & cond;
+                r[i] = (byte)r_i;
             }
-            else
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        private static int FixedTimeEquals(int len, byte[] a, int aOff, byte[] b, int bOff)
+        {
+            int d = 0;
+            for (int i = 0; i < len; ++i)
             {
-                Array.Copy(r, 0, r, 0, len);
+                d |= a[aOff + i] ^ b[bOff + i];
             }
+            d |= d >> 16;
+            d &= 0xFFFF;
+            return (d - 1) >> 31;
         }
 #endif
-
-        internal void RandomBytes(byte[] buf, int len)
-        {
-            m_random.NextBytes(buf, 0, len);
-        }
     }
 }

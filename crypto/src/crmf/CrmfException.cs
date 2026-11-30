@@ -1,30 +1,45 @@
 ﻿using System;
 using System.Runtime.Serialization;
 
+using Org.BouncyCastle.Utilities;
+
 namespace Org.BouncyCastle.Crmf
 {
-	[Serializable]
-	public class CrmfException
+    /// <summary>Exception thrown when a CRMF structure cannot be created or processed.</summary>
+    [Serializable]
+    public class CrmfException
         : Exception
     {
-		public CrmfException()
-			: base()
-		{
-		}
+        /// <summary>Create an exception with no detail message.</summary>
+        public CrmfException()
+            : base()
+        {
+        }
 
-		public CrmfException(string message)
-			: base(message)
-		{
-		}
+        /// <summary>Create an exception with the specified detail message.</summary>
+        /// <param name="message">The detail message.</param>
+        public CrmfException(string message)
+            : base(message)
+        {
+        }
 
-		public CrmfException(string message, Exception innerException)
-			: base(message, innerException)
-		{
-		}
+        /// <summary>Create an exception with the specified detail message and cause.</summary>
+        /// <param name="message">The detail message.</param>
+        /// <param name="innerException">The cause.</param>
+        public CrmfException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
 
-		protected CrmfException(SerializationInfo info, StreamingContext context)
-			: base(info, context)
-		{
-		}
-	}
+        /// <summary>Create a new <see cref="CrmfException"/>.</summary>
+        /// <param name="info">The serialization information.</param>
+        /// <param name="context">The streaming context.</param>
+#if NET8_0_OR_GREATER
+        [Obsolete(Exceptions.SYSLIB0051_Message, DiagnosticId="SYSLIB0051", UrlFormat="https://aka.ms/dotnet-warnings/{0}")]
+#endif
+        protected CrmfException(SerializationInfo info, StreamingContext context)
+            : base(info, context)
+        {
+        }
+    }
 }

@@ -5,7 +5,9 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
 {
-    /// <summary>Credentialed class for generating signatures based on the use of primitives from the BC light-weight API.</summary>
+    /// <summary>
+    /// Credentialed class for generating signatures based on the use of primitives from the BC light-weight API.
+    /// </summary>
     public class BcDefaultTlsCredentialedSigner
         : DefaultTlsCredentialedSigner
     {
@@ -32,6 +34,11 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
                 if (signatureAndHashAlgorithm != null)
                 {
                     int signatureScheme = SignatureScheme.From(signatureAndHashAlgorithm);
+
+                    // RFC 8998
+                    if (SignatureScheme.sm2sig_sm3 == signatureScheme)
+                        return new BcTlsSM2Signer(crypto, ecPrivateKey, signatureScheme);
+
                     if (SignatureScheme.IsECDsa(signatureScheme))
                         return new BcTlsECDsa13Signer(crypto, ecPrivateKey, signatureScheme);
                 }
@@ -58,12 +65,30 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
 
                 throw new ArgumentException("ML-DSA private key of wrong type for signature algorithm");
             }
+            else if (privateKey is SlhDsaPrivateKeyParameters slhDsaPrivateKey)
+            {
+                if (signatureAndHashAlgorithm != null)
+                {
+                    int signatureScheme = SignatureScheme.From(signatureAndHashAlgorithm);
+                    TlsSigner signer = BcTlsSlhDsaSigner.Create(crypto, slhDsaPrivateKey, signatureScheme);
+                    if (signer != null)
+                        return signer;
+                }
+
+                throw new ArgumentException("SLH-DSA private key of wrong type for signature algorithm");
+            }
             else
             {
                 throw new ArgumentException("'privateKey' type not supported: " + privateKey.GetType().FullName);
             }
         }
 
+        /// <summary>Create a new <see cref="BcDefaultTlsCredentialedSigner"/>.</summary>
+        /// <param name="cryptoParams">The crypto params.</param>
+        /// <param name="crypto">The crypto.</param>
+        /// <param name="privateKey">The private key.</param>
+        /// <param name="certificate">The certificate.</param>
+        /// <param name="signatureAndHashAlgorithm">The signature and hash algorithm.</param>
         public BcDefaultTlsCredentialedSigner(TlsCryptoParameters cryptoParams, BcTlsCrypto crypto,
             AsymmetricKeyParameter privateKey, Certificate certificate,
             SignatureAndHashAlgorithm signatureAndHashAlgorithm)

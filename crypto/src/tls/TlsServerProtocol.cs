@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -7,14 +7,19 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>The TLS server protocol: runs a TLS handshake as the server and provides the secured streams.</summary>
     public class TlsServerProtocol
         : TlsProtocol
     {
+        /// <summary>The tls server.</summary>
         protected TlsServer m_tlsServer = null;
         internal TlsServerContextImpl m_tlsServerContext = null;
 
+        /// <summary>The offered cipher suites.</summary>
         protected int[] m_offeredCipherSuites = null;
+        /// <summary>The key exchange.</summary>
         protected TlsKeyExchange m_keyExchange = null;
+        /// <summary>The certificate request.</summary>
         protected CertificateRequest m_certificateRequest = null;
 
         /// <summary>Constructor for non-blocking mode.</summary>
@@ -73,15 +78,18 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
+        /// <inheritdoc/>
         protected override void CleanupHandshake()
         {
             base.CleanupHandshake();
 
-            this.m_offeredCipherSuites = null;
-            this.m_keyExchange = null;
-            this.m_certificateRequest = null;
+            m_offeredCipherSuites = null;
+            m_keyExchange = null;
+            m_certificateRequest = null;
         }
 
+        /// <summary>Determine whether a CertificateVerify message is expected from the client.</summary>
+        /// <returns>true if the message is expected, false otherwise.</returns>
         protected virtual bool ExpectCertificateVerifyMessage()
         {
             if (null == m_certificateRequest)
@@ -142,8 +150,8 @@ namespace Org.BouncyCastle.Tls
                 clientHelloExtensions, clientHelloMessage, m_handshakeHash, afterHelloRetryRequest);
 
             var clientShares = TlsExtensionsUtilities.GetKeyShareClientHello(clientHelloExtensions);
-            KeyShareEntry clientShare = null;
 
+            KeyShareEntry clientShare;
             if (afterHelloRetryRequest)
             {
                 if (m_retryGroup < 0)
@@ -168,7 +176,7 @@ namespace Org.BouncyCastle.Tls
 
                 /*
                  * TODO[tls13] Confirm fields in the ClientHello haven't changed
-                 * 
+                 *
                  * RFC 8446 4.1.2 [..] when the server has responded to its ClientHello with a
                  * HelloRetryRequest [..] the client MUST send the same ClientHello without
                  * modification, except as follows: [key_share, early_data, cookie, pre_shared_key,
@@ -181,9 +189,8 @@ namespace Org.BouncyCastle.Tls
 
                 this.m_retryCookie = null;
 
-                clientShare = TlsUtilities.SelectKeyShare(clientShares, m_retryGroup);
-                if (null == clientShare)
-                    throw new TlsFatalAlert(AlertDescription.illegal_parameter);
+                clientShare = TlsUtilities.GetRetryKeyShare(clientShares, m_retryGroup)
+                    ?? throw new TlsFatalAlert(AlertDescription.illegal_parameter);
             }
             else
             {
@@ -220,7 +227,7 @@ namespace Org.BouncyCastle.Tls
 
                 /*
                  * NOTE: Currently no server support for session resumption
-                 * 
+                 *
                  * If adding support, ensure securityParameters.tlsUnique is set to the localVerifyData, but
                  * ONLY when extended_master_secret has been negotiated (otherwise NULL).
                  */
@@ -254,36 +261,25 @@ namespace Org.BouncyCastle.Tls
 
                 int[] clientSupportedGroups = securityParameters.ClientSupportedGroups;
                 int[] serverSupportedGroups = securityParameters.ServerSupportedGroups;
+                bool useServerOrder = TlsUtilities.PreferLocalSupportedGroups(m_tlsServer);
 
-                clientShare = TlsUtilities.SelectKeyShare(crypto, serverVersion, clientShares, clientSupportedGroups,
-                    serverSupportedGroups);
+                int selectedGroup = TlsUtilities.SelectKeyShareGroup(crypto, serverVersion, clientSupportedGroups,
+                    serverSupportedGroups, useServerOrder);
+
+                if (selectedGroup < 0)
+                    throw new TlsFatalAlert(AlertDescription.handshake_failure);
+
+                securityParameters.m_negotiatedGroup = selectedGroup;
+
+                clientShare = TlsUtilities.FindEarlyKeyShare(clientShares, selectedGroup);
 
                 if (null == clientShare)
                 {
-                    this.m_retryGroup = TlsUtilities.SelectKeyShareGroup(crypto, serverVersion, clientSupportedGroups,
-                        serverSupportedGroups);
-                    if (m_retryGroup < 0)
-                        throw new TlsFatalAlert(AlertDescription.handshake_failure);
+                    this.m_retryGroup = selectedGroup;
 
                     this.m_retryCookie = m_tlsServerContext.NonceGenerator.GenerateNonce(16);
 
                     return Generate13HelloRetryRequest(clientHello);
-                }
-
-                if (clientShare.NamedGroup != serverSupportedGroups[0])
-                {
-                    /*
-                     * TODO[tls13] RFC 8446 4.2.7. As of TLS 1.3, servers are permitted to send the
-                     * "supported_groups" extension to the client. Clients MUST NOT act upon any
-                     * information found in "supported_groups" prior to successful completion of the
-                     * handshake but MAY use the information learned from a successfully completed
-                     * handshake to change what groups they use in their "key_share" extension in
-                     * subsequent connections. If the server has a group it prefers to the ones in the
-                     * "key_share" extension but is still willing to accept the ClientHello, it SHOULD
-                     * send "supported_groups" to update the client's view of its preferences; this
-                     * extension SHOULD contain all groups the server supports, regardless of whether
-                     * they are currently supported by the client.
-                     */
                 }
             }
 
@@ -293,6 +289,25 @@ namespace Org.BouncyCastle.Tls
                 m_tlsServer.GetServerExtensions());
 
             m_tlsServer.GetServerExtensionsForConnection(serverEncryptedExtensions);
+
+            /*
+             * RFC 8446 4.2.7. As of TLS 1.3, servers are permitted to send the "supported_groups" extension to
+             * the client. [..] If the server has a group it prefers to the ones in the "key_share" extension
+             * but is still willing to accept the ClientHello, it SHOULD send "supported_groups" to update the
+             * client's view of its preferences; this extension SHOULD contain all groups the server supports,
+             * regardless of whether they are currently supported by the client.
+             */
+            if (!afterHelloRetryRequest)
+            {
+                int[] serverSupportedGroups = securityParameters.ServerSupportedGroups;
+
+                if (!TlsUtilities.IsNullOrEmpty(serverSupportedGroups) &&
+                    serverSupportedGroups[0] != securityParameters.NegotiatedGroup &&
+                    !serverEncryptedExtensions.ContainsKey(ExtensionType.supported_groups))
+                {
+                    TlsExtensionsUtilities.AddSupportedGroupsExtension(serverEncryptedExtensions, serverSupportedGroups);
+                }
+            }
 
             ProtocolVersion serverLegacyVersion = ProtocolVersion.TLSv12;
             TlsExtensionsUtilities.AddSupportedVersionsExtensionServer(serverHelloExtensions, serverVersion);
@@ -332,9 +347,11 @@ namespace Org.BouncyCastle.Tls
             securityParameters.m_truncatedHmac = false;
 
             /*
-             * TODO[tls13] RFC 8446 4.4.2.1. OCSP Status and SCT Extensions.
-             * 
-             * OCSP information is carried in an extension for a CertificateEntry.
+             * RFC 8446 4.4.2.1. OCSP information is carried in an extension of the CertificateEntry the certificate it
+             * answers for is in, so there is nothing to echo here and nothing to send as a "certificate_status"
+             * message; a version of 1 records only that the client asked, which is what GetCertificateStatus()
+             * consults when the Certificate message is assembled.
+             * "status_request_v2" is not honoured at all - RFC 8446 sec. 4.2.1 leaves it out of TLS 1.3.
              */
             securityParameters.m_statusRequestVersion =
                 clientHelloExtensions.ContainsKey(ExtensionType.status_request) ? 1 : 0;
@@ -353,30 +370,18 @@ namespace Org.BouncyCastle.Tls
 
             TlsSecret sharedSecret;
             {
-                int namedGroup = clientShare.NamedGroup;
+                int negotiatedGroup = securityParameters.NegotiatedGroup;
 
-                TlsAgreement agreement;
-                if (NamedGroup.RefersToAnECDHCurve(namedGroup))
-                {
-                    agreement = crypto.CreateECDomain(new TlsECConfig(namedGroup)).CreateECDH();
-                }
-                else if (NamedGroup.RefersToASpecificFiniteField(namedGroup))
-                {
-                    agreement = crypto.CreateDHDomain(new TlsDHConfig(namedGroup, true)).CreateDH();
-                }
-                else if (NamedGroup.RefersToASpecificKem(namedGroup))
-                {
-                    agreement = crypto.CreateKemDomain(new TlsKemConfig(namedGroup, isServer: true)).CreateKem();
-                }
-                else
-                {
-                    throw new TlsFatalAlert(AlertDescription.internal_error);
-                }
+                if (clientShare.NamedGroup != negotiatedGroup)
+                    throw new TlsFatalAlert(AlertDescription.illegal_parameter);
+
+                TlsAgreement agreement = TlsUtilities.CreateKeyShare(crypto, negotiatedGroup, isServer: true)
+                    ?? throw new TlsFatalAlert(AlertDescription.internal_error);
 
                 agreement.ReceivePeerValue(clientShare.KeyExchange);
 
                 byte[] key_exchange = agreement.GenerateEphemeral();
-                KeyShareEntry serverShare = new KeyShareEntry(namedGroup, key_exchange);
+                KeyShareEntry serverShare = new KeyShareEntry(negotiatedGroup, key_exchange);
                 TlsExtensionsUtilities.AddKeyShareServerHello(serverHelloExtensions, serverShare);
 
                 sharedSecret = agreement.CalculateSecret();
@@ -406,7 +411,7 @@ namespace Org.BouncyCastle.Tls
             this.m_offeredCipherSuites = clientHello.CipherSuites;
 
 
- 
+
             SecurityParameters securityParameters = m_tlsServerContext.SecurityParameters;
 
             m_tlsServerContext.SetClientSupportedVersions(
@@ -427,7 +432,7 @@ namespace Org.BouncyCastle.Tls
                 clientVersion = ProtocolVersion.GetLatestTls(m_tlsServerContext.ClientSupportedVersions);
             }
 
-            // Set the legacy_record_version to use for early alerts 
+            // Set the legacy_record_version to use for early alerts
             m_recordStream.SetWriteVersion(clientVersion);
 
             if (!ProtocolVersion.SERVER_EARLIEST_SUPPORTED_TLS.IsEqualOrEarlierVersionOf(clientVersion))
@@ -488,7 +493,8 @@ namespace Org.BouncyCastle.Tls
 
             this.m_clientExtensions = clientHello.Extensions;
 
-            byte[] clientRenegExtData = TlsUtilities.GetExtensionData(m_clientExtensions, ExtensionType.renegotiation_info);
+            byte[] clientRenegExtData = TlsUtilities.GetExtensionData(m_clientExtensions,
+                ExtensionType.renegotiation_info);
 
             // NOT renegotiating
             {
@@ -525,11 +531,8 @@ namespace Org.BouncyCastle.Tls
                      */
                     securityParameters.m_secureRenegotiation = true;
 
-                    if (!Arrays.FixedTimeEquals(clientRenegExtData,
-                        CreateRenegotiationInfo(TlsUtilities.EmptyBytes)))
-                    {
+                    if (!Arrays.FixedTimeEquals(clientRenegExtData, CreateRenegotiationInfo(TlsUtilities.EmptyBytes)))
                         throw new TlsFatalAlert(AlertDescription.handshake_failure);
-                    }
                 }
             }
 
@@ -653,6 +656,11 @@ namespace Org.BouncyCastle.Tls
                     :   m_tlsServer.GetServerExtensions();
 
                 this.m_serverExtensions = TlsExtensionsUtilities.EnsureExtensionsInitialised(sessionServerExtensions);
+
+                if (resumedSession)
+                {
+                    TlsExtensionsUtilities.RemoveStatusRequestExtensions(m_serverExtensions);
+                }
             }
 
             m_tlsServer.GetServerExtensionsForConnection(m_serverExtensions);
@@ -664,9 +672,7 @@ namespace Org.BouncyCastle.Tls
                  */
                 if (securityParameters.IsSecureRenegotiation)
                 {
-                    byte[] serverRenegExtData = TlsUtilities.GetExtensionData(m_serverExtensions,
-                        ExtensionType.renegotiation_info);
-                    bool noRenegExt = (null == serverRenegExtData);
+                    bool noRenegExt = !TlsUtilities.HasExtension(m_serverExtensions, ExtensionType.renegotiation_info);
 
                     if (noRenegExt)
                     {
@@ -740,6 +746,7 @@ namespace Org.BouncyCastle.Tls
                 securityParameters.CipherSuite, m_serverExtensions);
         }
 
+        /// <inheritdoc/>
         protected override TlsContext Context
         {
             get { return m_tlsServerContext; }
@@ -750,6 +757,7 @@ namespace Org.BouncyCastle.Tls
             get { return m_tlsServerContext; }
         }
 
+        /// <inheritdoc/>
         protected override TlsPeer Peer
         {
             get { return m_tlsServer; }
@@ -763,7 +771,7 @@ namespace Org.BouncyCastle.Tls
 
             /*
              * TODO[tls13] Abbreviated handshakes (PSK resumption)
-             * 
+             *
              * NOTE: No CertificateRequest, Certificate, CertificateVerify messages, but client
              * might now send EndOfEarlyData after receiving server Finished message.
              */
@@ -887,6 +895,7 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
+        /// <inheritdoc/>
         protected override void HandleHandshakeMessage(short type, HandshakeMessageInput buf)
         {
             SecurityParameters securityParameters = m_tlsServerContext.SecurityParameters;
@@ -991,7 +1000,7 @@ namespace Org.BouncyCastle.Tls
                         this.m_connectionState = CS_SERVER_SUPPLEMENTAL_DATA;
                     }
 
-                    this.m_keyExchange = TlsUtilities.InitKeyExchangeServer(m_tlsServerContext, m_tlsServer);
+                    m_keyExchange = TlsUtilities.InitKeyExchangeServer(m_tlsServerContext, m_tlsServer);
 
                     TlsCredentials serverCredentials = null;
 
@@ -1168,7 +1177,7 @@ namespace Org.BouncyCastle.Tls
                             /*
                              * RFC 5246 If no suitable certificate is available, the client MUST send a
                              * certificate message containing no certificates.
-                             * 
+                             *
                              * NOTE: In previous RFCs, this was SHOULD instead of MUST.
                              */
                             throw new TlsFatalAlert(AlertDescription.unexpected_message);
@@ -1281,6 +1290,7 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
+        /// <inheritdoc/>
         protected override void HandleAlertWarningMessage(short alertDescription)
         {
             /*
@@ -1313,9 +1323,6 @@ namespace Org.BouncyCastle.Tls
         /// <exception cref="IOException"/>
         protected virtual void NotifyClientCertificate(Certificate clientCertificate)
         {
-            if (null == m_certificateRequest)
-                throw new TlsFatalAlert(AlertDescription.internal_error);
-
             TlsUtilities.ProcessClientCertificate(m_tlsServerContext, clientCertificate, m_keyExchange, m_tlsServer);
         }
 
@@ -1336,6 +1343,16 @@ namespace Org.BouncyCastle.Tls
             Certificate clientCertificate = Certificate.Parse(options, m_tlsServerContext, buf, null);
 
             AssertEmpty(buf);
+
+            /*
+             * RFC 8446 4.4.2. If this message is in response to a CertificateRequest, the value of
+             * certificate_request_context in that message.
+             */
+            if (!m_certificateRequest.HasCertificateRequestContext(clientCertificate.GetCertificateRequestContext()))
+                throw new TlsFatalAlert(AlertDescription.illegal_parameter);
+
+            TlsUtilities.Check13CertificateEntryExtensions(clientCertificate,
+                m_certificateRequest.CreateExtensions13());
 
             NotifyClientCertificate(clientCertificate);
         }
@@ -1420,6 +1437,8 @@ namespace Org.BouncyCastle.Tls
                 EstablishMasterSecret(m_tlsServerContext, m_keyExchange);
             }
 
+            m_keyExchange = null;
+
             m_recordStream.SetPendingCipher(TlsUtilities.InitCipher(m_tlsServerContext));
 
             if (!ExpectCertificateVerifyMessage())
@@ -1478,22 +1497,28 @@ namespace Org.BouncyCastle.Tls
                     }
                 }
 
-                TlsCredentialedSigner serverCredentials = TlsUtilities.Establish13ServerCredentials(m_tlsServer);
-                if (null == serverCredentials)
-                    throw new TlsFatalAlert(AlertDescription.internal_error);
+                TlsCredentialedSigner serverCredentials = TlsUtilities.Establish13ServerCredentials(m_tlsServer)
+                    ?? throw new TlsFatalAlert(AlertDescription.internal_error);
 
                 // Certificate
                 {
                     /*
-                     * TODO[tls13] Note that we are expecting the TlsServer implementation to take care of
-                     * e.g. adding optional "status_request" extension to each CertificateEntry.
+                     * No CertificateStatus message is sent; TLS 1.3 carries the response in a "status_request"
+                     * extension of the CertificateEntry it answers for, per RFC 8446 sec. 4.4.2.1. The TlsServer
+                     * supplies it through the same GetCertificateStatus() callback either way - see
+                     * TlsUtilities.Add13CertificateStatus for how the two shapes it may return are distributed over the
+                     * entries.
+                     *
+                     * TODO[tls13] RFC 8446 4.4.2.1 also has the SCT extension travelling per entry.
                      */
-                    /*
-                     * No CertificateStatus message is sent; TLS 1.3 uses per-CertificateEntry
-                     * "status_request" extension instead.
-                     */
-
                     Certificate serverCertificate = serverCredentials.Certificate;
+
+                    if (securityParameters.StatusRequestVersion > 0)
+                    {
+                        serverCertificate = TlsUtilities.Add13CertificateStatus(serverCertificate,
+                            m_tlsServer.GetCertificateStatus());
+                    }
+
                     Send13CertificateMessage(serverCertificate);
                     securityParameters.m_tlsServerEndPoint = null;
                     this.m_connectionState = CS_SERVER_CERTIFICATE;

@@ -18,6 +18,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
     {
         private readonly IList<PgpPublicKey> keys;
 
+        /// <summary>Create a new <see cref="PgpPublicKeyRing"/>.</summary>
+        /// <param name="encoding">The encoding.</param>
         public PgpPublicKeyRing(
             byte[] encoding)
             : this(new MemoryStream(encoding, false))
@@ -29,6 +31,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             this.keys = pubKeys;
         }
 
+        /// <summary>Create a new <see cref="PgpPublicKeyRing"/>.</summary>
+        /// <param name="inputStream">The input stream.</param>
         public PgpPublicKeyRing(
             Stream inputStream)
         {
@@ -98,6 +102,24 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return CollectionUtilities.Proxy(keys);
         }
 
+        /// <summary>
+        /// The number of valid seconds from creation time for the given key - zero means no expiry.
+        /// </summary>
+        /// <remarks>
+        /// For a subkey the expiry is derived only from binding signatures that verify against this ring's
+        /// primary key, so (unlike <see cref="PgpPublicKey.GetValidSeconds()"/>) a forged, unverified
+        /// binding packet cannot alter the result. See <see cref="PgpPublicKey.GetValidSeconds(PgpPublicKey)"/>.
+        /// </remarks>
+        /// <param name="pubKey">A key from this ring.</param>
+        public virtual long GetValidSeconds(PgpPublicKey pubKey)
+        {
+            if (pubKey == null)
+                throw new ArgumentNullException(nameof(pubKey));
+
+            return pubKey.GetValidSeconds(GetPublicKey());
+        }
+
+        /// <summary>Return the encoded.</summary>
         public virtual byte[] GetEncoded()
         {
             MemoryStream bOut = new MemoryStream();
@@ -107,6 +129,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return bOut.ToArray();
         }
 
+        /// <summary>Write the encoding of this object.</summary>
+        /// <param name="outStr">The stream to write to.</param>
         public virtual void Encode(
             Stream outStr)
         {
@@ -127,8 +151,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="pubKey">The public key to be inserted.</param>
         /// <returns>A new <c>PgpPublicKeyRing</c></returns>
         public static PgpPublicKeyRing InsertPublicKey(
-            PgpPublicKeyRing	pubRing,
-            PgpPublicKey		pubKey)
+            PgpPublicKeyRing pubRing,
+            PgpPublicKey pubKey)
         {
             var keys = new List<PgpPublicKey>(pubRing.keys);
             bool found = false;
@@ -204,7 +228,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
         internal static PgpPublicKey ReadSubkey(BcpgInputStream bcpgInput)
         {
-            PublicKeyPacket	pk = ReadPublicKeyPacket(bcpgInput);
+            PublicKeyPacket pk = ReadPublicKeyPacket(bcpgInput);
             TrustPacket kTrust = ReadOptionalTrustPacket(bcpgInput);
 
             // PGP 8 actually leaves out the signature.
@@ -226,10 +250,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
          * @return joined key ring
          * @throws PGPException
          */
-        public static PgpPublicKeyRing Join(PgpPublicKeyRing first, PgpPublicKeyRing second)
-        {
-            return Join(first, second, false, false);
-        }
+        public static PgpPublicKeyRing Join(PgpPublicKeyRing first, PgpPublicKeyRing second) =>
+            Join(first, second, joinTrustPackets: false, allowSubkeySigsOnNonSubkey: false);
 
         /**
          * Join two copies of the same certificate.
@@ -253,20 +275,28 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             if (!second.GetPublicKey().HasFingerprint(first.GetPublicKey().GetFingerprint()))
                 throw new ArgumentException("Cannot merge certificates with differing primary keys.");
 
-            var secondKeys = new HashSet<long>();
+            // TODO Could use an insertion-ordered Dictionary implementation
+            // second's keys by ID, in second's order, the first for each ID kept as GetPublicKey(long) would return it
+            var secondKeys = new Dictionary<long, PgpPublicKey>();
+            var secondKeysOrder = new List<PgpPublicKey>();
+
             foreach (var key in second.keys)
             {
-                secondKeys.Add(key.KeyId);
+                if (CollectionUtilities.TryAdd(secondKeys, key.KeyId, key))
+                {
+                    secondKeysOrder.Add(key);
+                }
             }
 
+            var joinedKeys = new HashSet<long>();
             var merged = new List<PgpPublicKey>();
             foreach (var key in first.keys)
             {
-                var copy = second.GetPublicKey(key.KeyId);
-                if (copy != null)
+                long keyId = key.KeyId;
+                if (secondKeys.TryGetValue(keyId, out var copy))
                 {
                     merged.Add(PgpPublicKey.Join(key, copy, joinTrustPackets, allowSubkeySigsOnNonSubkey));
-                    secondKeys.Remove(key.KeyId);
+                    joinedKeys.Add(keyId);
                 }
                 else
                 {
@@ -274,9 +304,12 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
             }
 
-            foreach (var additionalKeyId in secondKeys)
+            foreach (var key in secondKeysOrder)
             {
-                merged.Add(second.GetPublicKey(additionalKeyId));
+                if (!joinedKeys.Contains(key.KeyId))
+                {
+                    merged.Add(key);
+                }
             }
 
             return new PgpPublicKeyRing(merged);

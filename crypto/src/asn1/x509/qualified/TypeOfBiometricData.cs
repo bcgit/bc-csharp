@@ -1,66 +1,82 @@
 using System;
 
-using Org.BouncyCastle.Utilities;
-
 namespace Org.BouncyCastle.Asn1.X509.Qualified
 {
     /**
-    * The TypeOfBiometricData object.
-    * <pre>
-    * TypeOfBiometricData ::= CHOICE {
-    *   predefinedBiometricType   PredefinedBiometricType,
-    *   biometricDataOid          OBJECT IDENTIFIER }
-    *
-    * PredefinedBiometricType ::= INTEGER {
-    *   picture(0),handwritten-signature(1)}
-    *   (picture|handwritten-signature)
-    * </pre>
-    */
+     * The TypeOfBiometricData object.
+     * <pre>
+     * TypeOfBiometricData ::= CHOICE {
+     *   predefinedBiometricType   PredefinedBiometricType,
+     *   biometricDataOid          OBJECT IDENTIFIER }
+     *
+     * PredefinedBiometricType ::= INTEGER {
+     *   picture(0),handwritten-signature(1)}
+     *   (picture|handwritten-signature)
+     * </pre>
+     */
     public class TypeOfBiometricData
         : Asn1Encodable, IAsn1Choice
     {
-        public const int Picture				= 0;
-        public const int HandwrittenSignature	= 1;
+        /// <summary>The <c>Picture</c> constant, with the value <c>0</c>.</summary>
+        public const int Picture = 0;
+        /// <summary>The <c>HandwrittenSignature</c> constant, with the value <c>1</c>.</summary>
+        public const int HandwrittenSignature = 1;
 
-		internal Asn1Encodable obj;
+        /// <summary>Return an <see cref="TypeOfBiometricData"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="TypeOfBiometricData"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="TypeOfBiometricData"/>, or null if <paramref name="obj"/> is null.</returns>
+        public static TypeOfBiometricData GetInstance(object obj) => Asn1Utilities.GetInstanceChoice(obj, GetOptional);
 
-		public static TypeOfBiometricData GetInstance(
-			object obj)
-        {
-            if (obj == null || obj is TypeOfBiometricData)
-            {
-                return (TypeOfBiometricData) obj;
-            }
-
-			if (obj is DerInteger)
-            {
-                DerInteger predefinedBiometricTypeObj = DerInteger.GetInstance(obj);
-                int predefinedBiometricType = predefinedBiometricTypeObj.IntValueExact;
-
-				return new TypeOfBiometricData(predefinedBiometricType);
-            }
-
-			if (obj is DerObjectIdentifier)
-            {
-                DerObjectIdentifier BiometricDataOid = DerObjectIdentifier.GetInstance(obj);
-                return new TypeOfBiometricData(BiometricDataOid);
-            }
-
-			throw new ArgumentException("unknown object in GetInstance: " + Platform.GetTypeName(obj), "obj");
-		}
-
+        /// <summary>Return an <see cref="TypeOfBiometricData"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="TypeOfBiometricData"/>.</returns>
         public static TypeOfBiometricData GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetInstanceChoice(taggedObject, declaredExplicit, GetInstance);
 
+        /// <summary>Return an <see cref="TypeOfBiometricData"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="TypeOfBiometricData"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
+        public static TypeOfBiometricData GetOptional(Asn1Encodable element)
+        {
+            if (element == null)
+                throw new ArgumentNullException(nameof(element));
+
+            if (element is TypeOfBiometricData typeOfBiometricData)
+                return typeOfBiometricData;
+
+            DerInteger predefinedBiometricType = DerInteger.GetOptional(element);
+            if (predefinedBiometricType != null)
+                return new TypeOfBiometricData(predefinedBiometricType.IntValueExact);
+
+            DerObjectIdentifier biometricDataOid = DerObjectIdentifier.GetOptional(element);
+            if (biometricDataOid != null)
+                return new TypeOfBiometricData(biometricDataOid);
+
+            return null;
+        }
+
+        /// <summary>Return an <see cref="TypeOfBiometricData"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="TypeOfBiometricData"/>.</returns>
         public static TypeOfBiometricData GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetTaggedChoice(taggedObject, declaredExplicit, GetInstance);
 
-        public TypeOfBiometricData(
-			int predefinedBiometricType)
+        private readonly Asn1Encodable m_obj;
+
+        /// <summary>Create a new <see cref="TypeOfBiometricData"/>.</summary>
+        /// <param name="predefinedBiometricType">The predefined biometric type.</param>
+        public TypeOfBiometricData(int predefinedBiometricType)
         {
             if (predefinedBiometricType == Picture || predefinedBiometricType == HandwrittenSignature)
             {
-                obj = new DerInteger(predefinedBiometricType);
+                m_obj = DerInteger.ValueOf(predefinedBiometricType);
             }
             else
             {
@@ -68,30 +84,23 @@ namespace Org.BouncyCastle.Asn1.X509.Qualified
             }
         }
 
-		public TypeOfBiometricData(
-			DerObjectIdentifier biometricDataOid)
+        /// <summary>Create a new <see cref="TypeOfBiometricData"/>.</summary>
+        /// <param name="biometricDataOid">The biometric data oid.</param>
+        public TypeOfBiometricData(DerObjectIdentifier biometricDataOid)
         {
-            obj = biometricDataOid;
+            m_obj = biometricDataOid;
         }
 
-		public bool IsPredefined
-		{
-			get { return obj is DerInteger; }
-		}
+        /// <summary>Gets a value indicating whether this is predefined.</summary>
+        public bool IsPredefined => m_obj is DerInteger;
 
-		public int PredefinedBiometricType
-		{
-            get { return ((DerInteger)obj).IntValueExact; }
-		}
+        /// <summary>Gets the predefined biometric type.</summary>
+        public int PredefinedBiometricType => ((DerInteger)m_obj).IntValueExact;
 
-		public DerObjectIdentifier BiometricDataOid
-		{
-			get { return (DerObjectIdentifier) obj; }
-		}
+        /// <summary>Gets the biometric data oid.</summary>
+        public DerObjectIdentifier BiometricDataOid => (DerObjectIdentifier)m_obj;
 
-		public override Asn1Object ToAsn1Object()
-        {
-            return obj.ToAsn1Object();
-        }
+        /// <inheritdoc/>
+        public override Asn1Object ToAsn1Object() => m_obj.ToAsn1Object();
     }
 }

@@ -1,28 +1,27 @@
-﻿using System;
-using System.IO;
+﻿using System.IO;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>A NewSessionTicket message.</summary>
     public sealed class NewSessionTicket
     {
         private readonly long m_ticketLifetimeHint;
         private readonly byte[] m_ticket;
 
+        /// <summary>Create a new <see cref="NewSessionTicket"/>.</summary>
+        /// <param name="ticketLifetimeHint">The ticket lifetime hint.</param>
+        /// <param name="ticket">The ticket.</param>
         public NewSessionTicket(long ticketLifetimeHint, byte[] ticket)
         {
-            this.m_ticketLifetimeHint = ticketLifetimeHint;
-            this.m_ticket = ticket;
+            m_ticketLifetimeHint = ticketLifetimeHint;
+            m_ticket = ticket;
         }
 
-        public long TicketLifetimeHint
-        {
-            get { return m_ticketLifetimeHint; }
-        }
+        /// <summary>Gets the ticket lifetime hint.</summary>
+        public long TicketLifetimeHint => m_ticketLifetimeHint;
 
-        public byte[] Ticket
-        {
-            get { return m_ticket; }
-        }
+        /// <summary>Gets the ticket.</summary>
+        public byte[] Ticket => m_ticket;
 
         /// <summary>Encode this <see cref="NewSessionTicket"/> to a <see cref="Stream"/>.</summary>
         /// <param name="output">the <see cref="Stream"/> to encode to.</param>

@@ -1,445 +1,455 @@
-﻿using System;
+using System;
+
+using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Utilities;
+using Org.BouncyCastle.Math.Raw;
+using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
+    /**
+     * HQC-PKE and HQC-KEM of the HQC specification of 2026-10-12 (Sections 3.6 and 3.7).
+     * <p>
+     * The decapsulation key dkKEM is the 32-byte seedKEM alone. Everything decapsulation needs is re-derived from it -
+     * ctxKEM = XOF.Init(seedKEM || k), seedPKE = GetBytes(32), sigma = GetBytes(k), (ekPKE, dkPKE) =
+     * HQC-PKE.Keygen(seedPKE) - and that derivation costs a key generation, so <see cref="ExpandSecretKey"/> performs
+     * it once into the "expanded key" ekPKE || seedPKE.dk || sigma, which <see cref="HqcPrivateKeyParameters"/> caches
+     * and <see cref="Decaps"/> consumes.
+     * </p>
+     * <p>
+     * NOTE: the specification text writes ctxKEM = XOF.Init(seedKEM), with nothing appended (Section 3.7, Keygen step 3
+     * and Decaps step 2). The reference implementation absorbs seedKEM followed by k (in bytes: 16, 24 or 32) as a
+     * single byte, so a seed reused across parameter sets yields unrelated keys, and the known-answer tests follow the
+     * code. This implementation follows the reference implementation and its known-answer tests.
+     * </p>
+     */
     internal class HqcEngine
     {
-        private int n;
-        private int n1;
-        private int n2;
-        private int k;
-        private int delta;
-        private int w;
-        private int wr;
-        private int we;
-        private int g;
-        private int rejectionThreshold;
-        private int fft;
-        private int mulParam;
+        internal const int SharedSecretBytes = 32;
+        internal const int SeedBytes = 32;
+        private const int SaltBytes = 16;
 
-        private int SEED_SIZE = 40;
-        private byte G_FCT_DOMAIN = 3;
-        private byte K_FCT_DOMAIN = 4;
+        private readonly int m_n;
+        private readonly int m_n1;
+        private readonly int m_k;
+        private readonly int m_delta;
+        private readonly int m_w;
+        private readonly int m_wr;
+        private readonly int m_fft;
+        private readonly int m_mulParam;
+        private readonly int N_BYTE;
+        private readonly int N1N2_BYTE_64;
+        private readonly int N1N2_BYTE;
+        private readonly int[] m_generatorPoly;
+        private readonly int m_nMu;
+        private readonly int m_pkSize;
+        private readonly GF2x m_gf2x;
+        private readonly int m_rejectionThreshold;
+        private readonly int m_cipherTextBytes;
 
-        private int N_BYTE;
-        private int n1n2;
-        private int N_BYTE_64;
-        private int K_BYTE;
-        private int K_BYTE_64;
-        private int N1_BYTE_64;
-        private int N1N2_BYTE_64;
-        private int N1N2_BYTE;
-        private int N1_BYTE;
-        
-        //private int GF_POLY_WT  = 5;
-        //private int GF_POLY_M2 = 4;
-        private int SALT_SIZE_BYTES = 16;
-        //private int SALT_SIZE_64 = 2;
-
-        private int[] generatorPoly;
-        private int SHA512_BYTES = 512 / 8;
-
-        private ulong RED_MASK;
-        private GF2PolynomialCalculator gfCalculator;
-
-        public HqcEngine(int n, int n1, int n2, int k, int g, int delta, int w, int wr, int we, int rejectionThreshold, int fft, int[] generatorPoly)
+        internal HqcEngine(int n, int n1, int n2, int k, int delta, int w, int wr, int fft, int nMu, int pkSize,
+            int[] generatorPoly)
         {
-            this.n = n;
-            this.k = k;
-            this.delta = delta;
-            this.w = w;
-            this.wr = wr;
-            this.we = we;
-            this.n1 = n1;
-            this.n2 = n2;
-            n1n2 = n1 * n2;
-            this.generatorPoly = generatorPoly;
-            this.g = g;
-            this.rejectionThreshold = rejectionThreshold;
-            this.fft = fft;
+            m_n = n;
+            m_k = k;
+            m_delta = delta;
+            m_w = w;
+            m_wr = wr;
+            m_n1 = n1;
+            m_generatorPoly = generatorPoly;
+            m_fft = fft;
+            m_nMu = nMu;
+            m_pkSize = pkSize;
+            m_mulParam = n2 >> 7;
+            this.N_BYTE = Utils.GetByteSizeFromBitSize(n);
+            this.N1N2_BYTE_64 = Utils.GetByte64SizeFromBitSize(n1 * n2);
+            this.N1N2_BYTE = Utils.GetByteSizeFromBitSize(n1 * n2);
+            m_gf2x = new GF2x(n);
+            m_rejectionThreshold = ((1 << 24) / n) * n;
+            m_cipherTextBytes = N_BYTE + N1N2_BYTE + 16;
+        }
 
-            mulParam = (n2 + 127) / 128;
-            N_BYTE = Utils.GetByteSizeFromBitSize(n);
-            K_BYTE = k;
-            N_BYTE_64 = Utils.GetByte64SizeFromBitSize(n);
-            K_BYTE_64 = Utils.GetByteSizeFromBitSize(k);
-            N1_BYTE_64 = Utils.GetByteSizeFromBitSize(n1);
-            N1N2_BYTE_64 = Utils.GetByte64SizeFromBitSize(n1 * n2);
-            N1N2_BYTE = Utils.GetByteSizeFromBitSize(n1 * n2);
-            N1_BYTE = Utils.GetByteSizeFromBitSize(n1);
-            
-            RED_MASK = ((1UL << (n % 64)) - 1);
+        internal int CipherTextBytes => m_cipherTextBytes;
 
-            gfCalculator = new GF2PolynomialCalculator(N_BYTE_64, n, RED_MASK);
+        /** Size of the expanded decapsulation key ekPKE || seedPKE.dk || sigma. */
+        internal int ExpandedKeyBytes => m_pkSize + SeedBytes + m_k;
+
+        /**
+         * HQC-KEM.Keygen: sample seedKEM, which is the decapsulation key, and expand it.
+         *
+         * @param pk      output ekKEM = ekPKE = (seedPKE.ek || s)
+         * @param seedKem output dkKEM = seedKEM
+         * @return the expanded key ekPKE || seedPKE.dk || sigma, for {@link #Decaps}
+         **/
+        internal byte[] GenKeyPair(byte[] pk, byte[] seedKem, SecureRandom secureRandom)
+        {
+            secureRandom.NextBytes(seedKem);
+
+            byte[] expanded = ExpandSecretKey(seedKem);
+            Array.Copy(expanded, 0, pk, 0, m_pkSize);
+            return expanded;
         }
 
         /**
-         * Generate key pairs
-         * - Secret key : (x,y)
-         * - Public key: (h,s)
-         *  @param pk     output pk = (publicSeed||s)
+         * Derive from dkKEM = seedKEM everything HQC-KEM.Decaps needs: seedPKE and sigma from
+         * ctxKEM = XOF.Init(seedKEM || k), then (ekPKE, dkPKE) = HQC-PKE.Keygen(seedPKE) with dkPKE = seedPKE.dk,
+         * (seedPKE.dk, seedPKE.ek) = I(seedPKE), y then x sampled from XOF(seedPKE.dk) by SampleFixedWeightVect$,
+         * h from XOF(seedPKE.ek) and s = x + h.y.
          *
+         * @param seedKem the 32-byte seedKEM
+         * @return ekPKE || seedPKE.dk || sigma
          **/
-        public void GenKeyPair(byte[] pk, byte[] sk, byte[] seed)
+        internal byte[] ExpandSecretKey(byte[] seedKem)
         {
-            // Randomly generate seeds for secret keys and public keys
-            byte[] secretKeySeed = new byte[SEED_SIZE];
-            byte[] sigma = new byte[K_BYTE];
+            byte[] expanded = new byte[ExpandedKeyBytes];
+            byte[] seedPke = new byte[SeedBytes];
+            byte[] keyPairSeed = new byte[SeedBytes << 1];
+            ulong[] y = m_gf2x.Create();
+            ulong[] h = m_gf2x.Create(); // becomes s
 
-            HqcKeccakRandomGenerator randomGenerator = new HqcKeccakRandomGenerator(256);
-            randomGenerator.RandomGeneratorInit(seed, null, seed.Length, 0);
-            randomGenerator.Squeeze(secretKeySeed, 40);
-            randomGenerator.Squeeze(sigma, K_BYTE);
+            // k is absorbed after seedKEM as the reference implementation does; see the class comment
+            var ctxKem = new Shake256RandomGenerator(seedKem, 0, SeedBytes, (byte)m_k);
+            ctxKem.NextBytes(seedPke);
+            ctxKem.NextBytes(expanded, m_pkSize + SeedBytes, m_k); // sigma
 
-            // 1. Randomly generate secret keys x, y
-            HqcKeccakRandomGenerator secretKeySeedExpander = new HqcKeccakRandomGenerator(256);
-            secretKeySeedExpander.SeedExpanderInit(secretKeySeed, secretKeySeed.Length);
+            HashHI(keyPairSeed, 512, seedPke, SeedBytes, 0x02); // (seedPKE.dk, seedPKE.ek) = I(seedPKE)
+            ctxKem.Init(keyPairSeed, 0, SeedBytes); // XOF(seedPKE.dk)
 
-            long[] xLongBytes = new long[N_BYTE_64];
-            long[] yLongBytes = new long[N_BYTE_64];
+            uint[] ySupport = SampleSupport1(ctxKem, m_w);
+            uint[] xSupport = SampleSupport1(ctxKem, m_w);
+            WriteSupportToVector(y, ySupport, m_w);
 
-            GenerateRandomFixedWeight(yLongBytes, secretKeySeedExpander, w);
-            GenerateRandomFixedWeight(xLongBytes, secretKeySeedExpander, w);
+            ctxKem.Init(keyPairSeed, SeedBytes, SeedBytes); // XOF(seedPKE.ek)
+            m_gf2x.Random(ctxKem, h);
+            m_gf2x.Mul(h, y, h); // s = h.y
+            AddSupportTo(h, xSupport, m_w); // s ^= x
 
-            // 2. Randomly generate h
-            byte[] publicKeySeed = new byte[SEED_SIZE];
-            randomGenerator.Squeeze(publicKeySeed, 40);
+            Array.Copy(keyPairSeed, SeedBytes, expanded, 0, SeedBytes); // ekPKE = seedPKE.ek || s
+            Utils.FromUInt64ArrayToByteArray(expanded, SeedBytes, m_pkSize - SeedBytes, h);
+            Array.Copy(keyPairSeed, 0, expanded, m_pkSize, SeedBytes); // dkPKE = seedPKE.dk
 
-            HqcKeccakRandomGenerator randomPublic = new HqcKeccakRandomGenerator(256);
-            randomPublic.SeedExpanderInit(publicKeySeed, publicKeySeed.Length);
-
-            long[] hLongBytes = new long[N_BYTE_64];
-            GeneratePublicKeyH(hLongBytes, randomPublic);
-
-            // 3. Compute s
-            long[] s = new long[N_BYTE_64];
-            gfCalculator.MultLongs(s, yLongBytes, hLongBytes);
-            GF2PolynomialCalculator.AddLongs(s, s, xLongBytes);
-            byte[] sBytes = new byte[N_BYTE];
-            Utils.FromLongArrayToByteArray(sBytes, s);
-
-            byte[] tmpPk = Arrays.Concatenate(publicKeySeed, sBytes);
-            byte[] tmpSk = Arrays.ConcatenateAll(secretKeySeed, sigma, tmpPk);
-
-            Array.Copy(tmpPk, 0, pk, 0, tmpPk.Length);
-            Array.Copy(tmpSk, 0, sk, 0, tmpSk.Length);
+            Arrays.ZeroMemory(seedPke);
+            Arrays.ZeroMemory(keyPairSeed);
+            Arrays.ZeroMemory(ySupport);
+            Arrays.ZeroMemory(xSupport);
+            m_gf2x.Clear(y);
+            m_gf2x.Clear(h);
+            return expanded;
         }
 
         /**
-         * HQC Encapsulation
-         * - Input: pk, seed
-         * - Output: c = (u,v,d), K
+         * HQC Encapsulation - Input: pk, seed - Output: c = (u,v,d), K
          *
-         * @param u    u
-         * @param v    v
-         * @param d    d
-         * @param K    session key
-         * @param pk   public key
-         * @param seed seed
+         * @param u u
+         * @param v v
+         * @param kTheta session key
+         * @param pk public key
          **/
-        public void Encaps(byte[] u, byte[] v, byte[] K, byte[] pk, byte[] seed, byte[] salt)
+        internal void Encaps(byte[] u, byte[] v, byte[] kTheta, byte[] pk, byte[] salt, SecureRandom secureRandom)
         {
             // 1. Randomly generate m
-            byte[] m = new byte[K_BYTE];
+            byte[] m = new byte[m_k];
+            byte[] hashEkKem = new byte[SeedBytes];
+            ulong[] u64 = m_gf2x.Create();
+            ulong[] v64 = new ulong[N1N2_BYTE_64];
 
-            // TODO: no way to gen m without seed and gen skseed, pkseed. In reference implementation they use the same
-            byte[] secretKeySeed = new byte[SEED_SIZE];
-            HqcKeccakRandomGenerator randomGenerator = new HqcKeccakRandomGenerator(256);
-            randomGenerator.RandomGeneratorInit(seed, null, seed.Length, 0);
-            randomGenerator.Squeeze(secretKeySeed, 40);
+            secureRandom.NextBytes(m);
+            secureRandom.NextBytes(salt);
 
-            byte[] sigma = new byte[K_BYTE];
-            randomGenerator.Squeeze(sigma, K_BYTE);
-
-            byte[] publicKeySeed = new byte[SEED_SIZE];
-            randomGenerator.Squeeze(publicKeySeed, 40);
-
-            // gen m
-            randomGenerator.Squeeze(m, K_BYTE);
-
-            // 2. Generate theta
-            byte[] theta = new byte[SHA512_BYTES];
-            byte[] tmp = new byte[K_BYTE + (SALT_SIZE_BYTES * 2) + SALT_SIZE_BYTES];
-            randomGenerator.Squeeze(salt, SALT_SIZE_BYTES);
-
-            Array.Copy(m, 0, tmp, 0, m.Length);
-            Array.Copy(pk, 0, tmp, K_BYTE, SALT_SIZE_BYTES * 2);
-            Array.Copy(salt, 0, tmp, K_BYTE + (SALT_SIZE_BYTES * 2), SALT_SIZE_BYTES);
-            HqcKeccakRandomGenerator shakeDigest = new HqcKeccakRandomGenerator(256);
-            shakeDigest.SHAKE256_512_ds(theta, tmp, tmp.Length, new[] { G_FCT_DOMAIN });
-
-            // 3. Generate ciphertext c = (u,v)
-            // Extract public keys
-            long[] h = new long[N_BYTE_64];
-            byte[] s = new byte[N_BYTE];
-            ExtractPublicKeys(h, s, pk);
-
-            long[] vTmp = new long[N1N2_BYTE_64];
-            Encrypt(u, vTmp, h, s, m, theta);
-            Utils.FromLongArrayToByteArray(v, vTmp);
-
-
-            // 5. Compute session key K
-            byte[] hashInputK = Arrays.ConcatenateAll(m, u, v);
-            shakeDigest.SHAKE256_512_ds(K, hashInputK, hashInputK.Length, new[] { K_FCT_DOMAIN });
+            HashHI(hashEkKem, 256, pk, pk.Length, 0x01);
+            HashGJ(kTheta, 512, hashEkKem, m, 0, m.Length, salt, 0, SaltBytes, 0x00);
+            PkeEncrypt(u64, v64, pk, m, kTheta, SeedBytes);
+            Utils.FromUInt64ArrayToByteArray(u, 0, u.Length, u64);
+            Utils.FromUInt64ArrayToByteArray(v, 0, v.Length, v64);
+            m_gf2x.Clear(u64);
+            Nat.Zero64(v64.Length, v64);
+            Arrays.ZeroMemory(m);
+            Arrays.Clear(hashEkKem);
         }
 
         /**
-         * HQC Decapsulation
-         * - Input: ct, sk
-         * - Output: ss
+         * HQC Decapsulation - Input: ct, expanded sk - Output: ss
          *
          * @param ss session key
          * @param ct ciphertext
-         * @param sk secret key
+         * @param sk the expanded decapsulation key ekPKE || seedPKE.dk || sigma from {@link #ExpandSecretKey}
          * @return 0 if decapsulation is successful, -1 otherwise
          **/
-        public int Decaps(byte[] ss, byte[] ct, byte[] sk)
+        internal int Decaps(byte[] ss, byte[] ct, byte[] sk)
         {
-            //Extract Y and Public Keys from sk
-            long[] x = new long[N_BYTE_64];
-            long[] y = new long[N_BYTE_64];
-            byte[] pk = new byte[40 + N_BYTE];
-            byte[] sigma = new byte[K_BYTE];
-            ExtractKeysFromSecretKeys(y, sigma, pk, sk);
+            // Recompute y from seedPKE.dk; ekPKE and sigma are read from sk in place
+            ulong[] u64 = m_gf2x.Create();
+            ulong[] v64 = new ulong[N1N2_BYTE_64]; // ciphertext v: an n1*n2-bit codeword, not a ring element
+            ulong[] cKemPrimeU64 = m_gf2x.Create(); // tmpLong
+            ulong[] cKemPrimeV64 = m_gf2x.Create(); // re-encryption v scratch
+            byte[] hashEkKem = new byte[SeedBytes];
+            byte[] kThetaPrime = new byte[32 + SeedBytes];
+            byte[] mPrime = new byte[m_k];
+            byte[] kBar = new byte[32];
+            byte[] tmp = new byte[m_n1];
+
+            Shake256RandomGenerator generator = new Shake256RandomGenerator(sk, m_pkSize, SeedBytes);
+            uint[] ySupport = SampleSupport1(generator, m_w);
+            WriteSupportToVector(cKemPrimeV64, ySupport, m_w); // cKemPrimeV64 holds dense y for the multiply
 
             // Extract u, v, d from ciphertext
-            byte[] u = new byte[N_BYTE];
-            byte[] v = new byte[N1N2_BYTE];
-            byte[] salt = new byte[SALT_SIZE_BYTES];
-            ExtractCiphertexts(u, v, salt, ct);
+            Utils.FromByteArrayToUInt64Array(u64, ct, 0, N_BYTE);
+            Utils.FromByteArrayToUInt64Array(v64, ct, N_BYTE, N1N2_BYTE);
 
-            // 1. Decrypt -> m'
-            byte[] mPrimeBytes = new byte[k];
-            int result = Decrypt(mPrimeBytes, mPrimeBytes, sigma, u, v, y);
+            // cKemPrimeU64 is tmpLong
+            m_gf2x.Mul(cKemPrimeV64, u64, cKemPrimeU64);
+            VectTruncate(cKemPrimeU64);
+            Nat.XorTo64(N1N2_BYTE_64, v64, cKemPrimeU64); // cKemPrimeU64 ^= v over the codeword limbs
 
-            // 2. Compute theta'
-            byte[] theta = new byte[SHA512_BYTES];
-            byte[] tmp = new byte[K_BYTE + (SALT_SIZE_BYTES * 2) + SALT_SIZE_BYTES];
-            Array.Copy(mPrimeBytes, 0, tmp, 0, mPrimeBytes.Length);
-            Array.Copy(pk, 0, tmp, K_BYTE, SALT_SIZE_BYTES * 2);
-            Array.Copy(salt, 0, tmp, K_BYTE + (SALT_SIZE_BYTES * 2), SALT_SIZE_BYTES);
-            HqcKeccakRandomGenerator shakeDigest = new HqcKeccakRandomGenerator(256);
-            shakeDigest.SHAKE256_512_ds(theta, tmp, tmp.Length, new[] { G_FCT_DOMAIN });
+            ReedMuller.Decode(tmp, cKemPrimeU64, m_n1, m_mulParam);
+            ReedSolomon.Decode(mPrime, tmp, m_n1, m_fft, m_delta, m_k, m_generatorPoly.Length);
 
-            // 3. Compute c' = Enc(pk, m', theta')
-            // Extract public keys
-            long[] h = new long[N_BYTE_64];
-            byte[] s = new byte[N_BYTE];
-            ExtractPublicKeys(h, s, pk);
+            // Compute shared key K_prime and ciphertext cKemPrime
+            HashHI(hashEkKem, 256, sk, m_pkSize, 0x01);
+            HashGJ(kThetaPrime, 512, hashEkKem, mPrime, 0, mPrime.Length, ct, N_BYTE + N1N2_BYTE, SaltBytes, 0x00);
+            Array.Copy(kThetaPrime, 0, ss, 0, 32);
+            m_gf2x.Clear(cKemPrimeV64); // clear y before reusing cKemPrimeV64 for the re-encryption v
+            PkeEncrypt(cKemPrimeU64, cKemPrimeV64, sk, mPrime, kThetaPrime, 32);
+            HashGJ(kBar, 256, hashEkKem, sk, m_pkSize + SeedBytes, m_k, ct, 0, ct.Length, 0x03);
 
-            byte[] u2Bytes = new byte[N_BYTE];
-            byte[] v2Bytes = new byte[N1N2_BYTE];
-            long[] vTmp = new long[N1N2_BYTE_64];
-            Encrypt(u2Bytes, vTmp, h, s, mPrimeBytes, theta);
-            Utils.FromLongArrayToByteArray(v2Bytes, vTmp);
+            // u is a full ring element; v is an n1*n2-bit codeword, so compare it over just the codeword
+            // limbs (cKemPrimeV64's higher limbs are unused re-encryption scratch).
+            int result = (int)(m_gf2x.EqualTo(u64, cKemPrimeU64) & Nat.EqualTo64(N1N2_BYTE_64, v64, cKemPrimeV64));
 
-
-            // 5. Compute session key KPrime
-            byte[] hashInputK = new byte[K_BYTE + N_BYTE + N1N2_BYTE];
-
-            // Compare u, v, d
-            if (!Arrays.FixedTimeEquals(u, u2Bytes))
+            // On re-encryption failure the implicit-rejection secret kBar must replace the *entire*
+            // shared secret. Bounding this by m_k would leave ss[m_k..] holding K' = G(H(pk)||m'||salt),
+            // which depends on the decrypted m' - an FO/IND-CCA break for the parameter sets with
+            // m_k < SharedSecretBytes (HQC-128: 16, HQC-192: 24).
+            for (int i = 0; i < SharedSecretBytes; i++)
             {
-                result = 1;
+                ss[i] = (byte)((ss[i] & result) ^ (kBar[i] & ~result));
             }
 
-            if (!Arrays.FixedTimeEquals(v, v2Bytes))
-            {
-                result = 1;
-            }
-
-            result -= 1;
-
-            for (int i = 0; i < K_BYTE; i++)
-            {
-                hashInputK[i] = (byte)(((mPrimeBytes[i] & result) ^ (sigma[i] & ~result)) & 0xff);
-            }
-
-            Array.Copy(u, 0, hashInputK, K_BYTE, N_BYTE);
-            Array.Copy(v, 0, hashInputK, K_BYTE + N_BYTE, N1N2_BYTE);
-            shakeDigest.SHAKE256_512_ds(ss, hashInputK, hashInputK.Length, new[] { K_FCT_DOMAIN });
-            return -result;;
+            m_gf2x.Clear(u64);
+            Nat.Zero64(v64.Length, v64);
+            m_gf2x.Clear(cKemPrimeU64);
+            m_gf2x.Clear(cKemPrimeV64);
+            Arrays.ZeroMemory(ySupport);
+            Arrays.Clear(hashEkKem);
+            Arrays.ZeroMemory(kThetaPrime);
+            Arrays.ZeroMemory(mPrime);
+            Arrays.ZeroMemory(kBar);
+            Arrays.ZeroMemory(tmp);
+            return -result;
         }
 
-        internal int GetSessionKeySize()
+        private void PkeEncrypt(ulong[] u, ulong[] v, byte[] ekPke, byte[] m, byte[] theta, int thetaOff)
         {
-            return SHA512_BYTES;
+            ulong[] r2Dense = m_gf2x.Create();
+            ulong[] tmp = m_gf2x.Create(); // s, h1, h
+            byte[] res = new byte[m_n1];
+
+            ReedSolomon.Encode(res, m, m_n1, m_k, m_generatorPoly);
+            ReedMuller.Encode(v, res, m_n1, m_mulParam);
+
+            var randomGenerator = new Shake256RandomGenerator(ekPke, 0, SeedBytes);
+            m_gf2x.Random(randomGenerator, tmp);
+
+            randomGenerator.Init(theta, thetaOff, SeedBytes);
+            uint[] r2Support = SampleSupport2(randomGenerator, m_wr);
+            WriteSupportToVector(r2Dense, r2Support, m_wr);
+            m_gf2x.Mul(tmp, r2Dense, u);
+            Utils.FromByteArrayToUInt64Array(tmp, ekPke, SeedBytes, m_pkSize - SeedBytes);
+            m_gf2x.Mul(tmp, r2Dense, tmp);
+            uint[] eSupport = SampleSupport2(randomGenerator, m_wr);
+            AddSupportTo(tmp, eSupport, m_wr); // tmp ^= e
+            VectTruncate(tmp);
+            Nat.XorTo64(N1N2_BYTE_64, tmp, v);
+
+            uint[] r1Support = SampleSupport2(randomGenerator, m_wr);
+            AddSupportTo(u, r1Support, m_wr); // u ^= r1
+            Arrays.ZeroMemory(r2Support);
+            Arrays.ZeroMemory(eSupport);
+            Arrays.ZeroMemory(r1Support);
+            m_gf2x.Clear(r2Dense);
+            m_gf2x.Clear(tmp);
+            Arrays.ZeroMemory(res);
+        }
+
+        private int BarrettReduce(int x)
+        {
+            int q = (int)((ulong)((long)x * m_nMu) >> 32);
+            int r = x - m_n - q * m_n;
+            return r + ((r >> 31) & m_n);
         }
 
         /**
-         * HQC Encryption
-         * - Input: (h,s, m)
-         * - Output: (u,v) = c
-         *
-         * @param h public key
-         * @param s public key
-         * @param m message
-         * @param u ciphertext
-         * @param v ciphertext
-         **/
-        private void Encrypt(byte[] u, long[] v, long[] h, byte[] s, byte[] m, byte[] theta)
+         * SampleSupport1: rejection-sample <paramref name="weight"/> distinct positions in [0, n) into
+         * <paramref name="support"/>, squeezing one 3-byte little-endian candidate at a time from the XOF and keeping
+         * it when it lies below rejection_threshold_n (so that reduction modulo n is unbiased) and is not already in
+         * the support.
+         * <p>
+         * NOTE: this runs on secret data at both of its call sites - it samples the secret key supports y and x in
+         * {@link #ExpandSecretKey}, which also happens on every decapsulation of a key whose expansion is not cached,
+         * where the same seed produces the same draw sequence every time and so any timing variation is a fixed,
+         * repeatedly measurable function of the private key. The work done on each candidate is therefore branch-free
+         * and fixed-count: the duplicate scan visits every slot with no early exit, and an accepted candidate is
+         * written by masking across all slots rather than by indexing with the secret running count. Do not
+         * "optimise" any of that back into a break, a continue, or a {@code support[count]} store.
+         * </p>
+         * <p>
+         * The number of candidates drawn before <paramref name="weight"/> are accepted is data-dependent, which is
+         * inherent to the specified sampler (the reference implementation's loop is the same shape) and cannot be
+         * removed without changing the bytes consumed from the XOF, and therefore the key.
+         * </p>
+         */
+        private void GenerateRandomSupport(uint[] support, int weight, Shake256RandomGenerator random)
         {
-            // Randomly generate e, r1, r2
-            HqcKeccakRandomGenerator randomGenerator = new HqcKeccakRandomGenerator(256);
-            randomGenerator.SeedExpanderInit(theta, SEED_SIZE);
-            long[] e = new long[N_BYTE_64];
-            long[] r1 = new long[N_BYTE_64];
-            long[] r2 = new long[N_BYTE_64];
-            GenerateRandomFixedWeight(r2, randomGenerator, wr);
-            GenerateRandomFixedWeight(e, randomGenerator, we);
-            GenerateRandomFixedWeight(r1, randomGenerator, wr);
+            byte[] randBytes = new byte[3];
 
-            // Calculate u
-            long[] uLong = new long[N_BYTE_64];
-            gfCalculator.MultLongs(uLong, r2, h);
-            GF2PolynomialCalculator.AddLongs(uLong, uLong, r1);
-            Utils.FromLongArrayToByteArray(u, uLong);
-
-            // Calculate v
-            // encode m
-            byte[] res = new byte[n1];
-            long[] vLong = new long[N1N2_BYTE_64];
-            long[] tmpVLong = new long[N_BYTE_64];
-            ReedSolomon.Encode(res, m, K_BYTE * 8, n1, k, g, generatorPoly);
-            ReedMuller.Encode(vLong, res, n1, mulParam);
-            Array.Copy(vLong, 0, tmpVLong, 0, vLong.Length);
-
-            //Compute v
-            long[] sLong = new long[N_BYTE_64];
-            Utils.FromByteArrayToLongArray(sLong, s);
-
-            long[] tmpLong = new long[N_BYTE_64];
-            gfCalculator.MultLongs(tmpLong, r2, sLong);
-            GF2PolynomialCalculator.AddLongs(tmpLong, tmpLong, tmpVLong);
-            GF2PolynomialCalculator.AddLongs(tmpLong, tmpLong, e);
-
-            Utils.ResizeArray(v, n1n2, tmpLong, n, N1N2_BYTE_64, N1N2_BYTE_64);
-        }
-
-        private int Decrypt(byte[] output, byte[] m, byte[] sigma, byte[] u, byte[] v, long[] y)
-        {
-            long[] uLongs = new long[N_BYTE_64];
-            Utils.FromByteArrayToLongArray(uLongs, u);
-
-            long[] vLongs = new long[N1N2_BYTE_64];
-            Utils.FromByteArrayToLongArray(vLongs, v);
-
-            long[] tmpV = new long[N_BYTE_64];
-            Array.Copy(vLongs, 0, tmpV, 0, vLongs.Length);
-
-            long[] tmpLong = new long[N_BYTE_64];
-            gfCalculator.MultLongs(tmpLong, y, uLongs);
-            GF2PolynomialCalculator.AddLongs(tmpLong, tmpLong, tmpV);
-
-            // Decode res
-            byte[] tmp = new byte[n1];
-            ReedMuller.Decode(tmp, tmpLong, n1, mulParam);
-            ReedSolomon.Decode(m, tmp, n1, fft, delta, k, g);
-
-            Array.Copy(m, 0, output, 0, output.Length);
-            return 0;
-        }
-
-        private void GenerateRandomFixedWeight(long[] output, HqcKeccakRandomGenerator random, int weight)
-        {
-            uint[] rand_u32 = new uint[wr];
-            byte[] rand_bytes = new byte[wr * 4];
-            int[] support = new int[wr];
-            int[] index_tab = new int[wr];
-            long[] bit_tab = new long[wr];
-
-            random.ExpandSeed(rand_bytes, 4 * weight);
-            Pack.LE_To_UInt32(rand_bytes, 0, rand_u32, 0, rand_u32.Length);
-
-            for (int i = 0; i < weight; i++)
+            int count = 0;
+            while (count < weight)
             {
-                support[i] = (int) (i + ((rand_u32[i]&0xFFFFFFFFL) % (n - i)));
-            }
+                random.NextBytes(randBytes);
 
-            for (int i = (weight - 1); i >= 0; i--)
-            {
-                int found = 0;
-                for (int j = i + 1; j < weight; j++)
+                int candidate = randBytes[0] | (randBytes[1] << 8) | (randBytes[2] << 16);
+
+                // in range for an unbiased reduction
+                int accept = (candidate - m_rejectionThreshold) >> 31;
+                int reduced = BarrettReduce(candidate);
+
+                // drop a repeat: every slot is compared, the not-yet-filled ones counting as non-matching, so
+                // neither the trip count nor the exit depends on the values
+                for (int t = 0; t < weight; ++t)
                 {
-                    if (support[j] == support[i])
-                    {
-                        found |= 1;
-                    }
+                    int live = (t - count) >> 31;
+                    accept &= CDiff(reduced, (int)support[t]) | ~live;
                 }
 
-                int mask = -found;
-                support[i] = (mask & i) ^ (~mask & support[i]);
+                // store at index count without using count as an index
+                for (int t = 0; t < weight; ++t)
+                {
+                    int hit = accept & ~CDiff(t, count);
+                    support[t] = (support[t] & ~(uint)hit) | ((uint)reduced & (uint)hit);
+                }
+
+                count -= accept; // accept is 0 or -1
             }
 
+            Arrays.ZeroMemory(randBytes);
+        }
+
+        /**
+         * Constant-time materialisation of a fixed-weight sparse vector (given as its support
+         * indices) into a dense ulong[] target, every word of which is overwritten. Branchless mask-OR
+         * over every (i, j) pair, so neither timing nor cache-access patterns leak the secret support.
+         */
+        private void WriteSupportToVector(ulong[] v, uint[] support, int weight)
+        {
+            int[] indexTab = new int[m_wr];
+            ulong[] bitTab = new ulong[m_wr];
             for (int i = 0; i < weight; i++)
             {
-                index_tab[i] = (int)((uint)support[i] >> 6);
-                int pos = support[i] & 0x3f;
-                bit_tab[i] = (1L) << pos;
+                indexTab[i] = (int)(support[i] >> 6);
+                bitTab[i] = 1UL << ((int)support[i] & 0x3F);
             }
-            long val = 0;
-            for (int i = 0; i < N_BYTE_64; i++)
+            for (int i = 0; i < v.Length; i++)
             {
-                val = 0;
+                ulong val = 0;
                 for (int j = 0; j < weight; j++)
                 {
-                    int tmp = i - index_tab[j];
-                    int val1 = 1 ^ ((int)((uint)(tmp | -tmp) >> 31));
-                    long mask = -val1;
-                    val |= (bit_tab[j] & mask);
+                    int tmp = i - indexTab[j];
+                    long mask = ~((tmp | -tmp) >> 31);
+                    val |= bitTab[j] & (ulong)mask;
                 }
-                output[i] |= val;
+                v[i] = val;
             }
-        }
-        
-        void GeneratePublicKeyH(long[] output, HqcKeccakRandomGenerator random)
-        {
-            byte[] randBytes = new byte[N_BYTE];
-            random.ExpandSeed(randBytes, N_BYTE);
-            long[] tmp = new long[N_BYTE_64];
-            Utils.FromByteArrayToLongArray(tmp, randBytes);
-            tmp[N_BYTE_64 - 1] &= Utils.BitMask((ulong)n, 64);
-            Array.Copy(tmp, 0, output, 0, output.Length);
+
+            // indexTab and bitTab are the secret support positions
+            Arrays.ZeroMemory(indexTab, 0, indexTab.Length);
+            Arrays.ZeroMemory(bitTab);
         }
 
-        private void ExtractPublicKeys(long[] h, byte[] s, byte[] pk)
+        /**
+         * Constant-time XOR of a fixed-weight sparse vector (given as its support indices) into a
+         * dense ulong[] target. Equivalent to materialising the sparse vector to a dense ulong[] and
+         * then XORing it into <paramref name="v"/>, but in a single pass without the dense intermediate.
+         * The (i, j) iteration pattern matches <see cref="WriteSupportToVector"/>'s constant-time
+         * branchless mask-OR, so timing and cache-access do not leak the secret support indices.
+         */
+        private void AddSupportTo(ulong[] v, uint[] support, int weight)
         {
-            byte[] publicKeySeed = new byte[SEED_SIZE];
-            Array.Copy(pk, 0, publicKeySeed, 0, publicKeySeed.Length);
+            int[] indexTab = new int[m_wr];
+            ulong[] bitTab = new ulong[m_wr];
+            for (int i = 0; i < weight; i++)
+            {
+                indexTab[i] = (int)(support[i] >> 6);
+                bitTab[i] = 1UL << ((int)support[i] & 0x3F);
+            }
+            for (int i = 0; i < v.Length; i++)
+            {
+                ulong val = v[i];
+                for (int j = 0; j < weight; j++)
+                {
+                    int tmp = i - indexTab[j];
+                    long mask = ~((tmp | -tmp) >> 31);
+                    val ^= bitTab[j] & (ulong)mask;
+                }
+                v[i] = val;
+            }
 
-            HqcKeccakRandomGenerator randomPublic = new HqcKeccakRandomGenerator(256);
-            randomPublic.SeedExpanderInit(publicKeySeed, publicKeySeed.Length);
-
-            long[] hLongBytes = new long[N_BYTE_64];
-            GeneratePublicKeyH(hLongBytes, randomPublic);
-
-            Array.Copy(hLongBytes, 0, h, 0, h.Length);
-            Array.Copy(pk, 40, s, 0, s.Length);
+            // indexTab and bitTab are the secret support positions
+            Arrays.ZeroMemory(indexTab, 0, indexTab.Length);
+            Arrays.ZeroMemory(bitTab);
         }
 
-        private void ExtractKeysFromSecretKeys(long[] y, byte[] sigma, byte[] pk, byte[] sk)
+        private uint[] SampleSupport1(Shake256RandomGenerator random, int weight)
         {
-            byte[] secretKeySeed = new byte[SEED_SIZE];
-            Array.Copy(sk, 0, secretKeySeed, 0, secretKeySeed.Length);
-            Array.Copy(sk, SEED_SIZE, sigma, 0, K_BYTE);
-
-            // Randomly generate secret keys x, y
-            HqcKeccakRandomGenerator secretKeySeedExpander = new HqcKeccakRandomGenerator(256);
-            secretKeySeedExpander.SeedExpanderInit(secretKeySeed, secretKeySeed.Length);
-            
-            GenerateRandomFixedWeight(y, secretKeySeedExpander, w);
-
-            Array.Copy(sk, SEED_SIZE + K_BYTE, pk, 0, pk.Length);
+            uint[] support = new uint[m_wr];
+            GenerateRandomSupport(support, weight, random);
+            return support;
         }
 
-        private static void ExtractCiphertexts(byte[] u, byte[] v, byte[] salt, byte[] ct)
+        private uint[] SampleSupport2(Shake256RandomGenerator generator, int weight)
         {
-            Array.Copy(ct, 0, u, 0, u.Length);
-            Array.Copy(ct, u.Length, v, 0, v.Length);
-            Array.Copy(ct, u.Length + v.Length, salt, 0, salt.Length);
+            byte[] rand = new byte[m_wr << 2];
+            generator.XofGetBytes(rand, rand.Length);
+
+            uint[] support = new uint[m_wr];
+            Pack.LE_To_UInt32(rand, 0, support);
+            Arrays.ZeroMemory(rand);
+
+            int i = weight;
+            while (--i >= 0)
+            {
+                int support_i = i + (int)(((long)support[i] * (m_n - i)) >> 32);
+                int notFound = -1;
+                for (int j = i + 1; j < weight; ++j)
+                {
+                    notFound &= CDiff(support_i, (int)support[j]);
+                }
+                support[i] = (uint)((~notFound & i) ^ (notFound & support_i));
+            }
+            return support;
+        }
+
+        private void VectTruncate(ulong[] v) => Arrays.Fill(v, N1N2_BYTE_64, (m_n + 63) >> 6, 0UL);
+
+        private static int CDiff(int v1, int v2) => ((v1 - v2) | (v2 - v1)) >> 31;
+
+        private static void HashGJ(byte[] output, int bitLength, byte[] hashEkKem, byte[] mOrSigma, int mOrSigmaOff,
+            int mOrSigmaLen, byte[] saltOrCt, int saltOrCtOff, int saltOrCtOffLen, byte domain)
+        {
+            Sha3Digest digest = new Sha3Digest(bitLength);
+            digest.BlockUpdate(hashEkKem, 0, hashEkKem.Length);
+            digest.BlockUpdate(mOrSigma, mOrSigmaOff, mOrSigmaLen);
+            digest.BlockUpdate(saltOrCt, saltOrCtOff, saltOrCtOffLen);
+            digest.Update(domain);
+            digest.DoFinal(output, 0);
+        }
+
+        private static void HashHI(byte[] output, int bitLength, byte[] input, int inLen, byte domain)
+        {
+            Sha3Digest digest = new Sha3Digest(bitLength);
+            digest.BlockUpdate(input, 0, inLen);
+            digest.Update(domain);
+            digest.DoFinal(output, 0);
         }
     }
 }

@@ -8,6 +8,7 @@ using Org.BouncyCastle.Asn1.CryptoPro;
 using Org.BouncyCastle.Asn1.Eac;
 using Org.BouncyCastle.Asn1.EdEC;
 using Org.BouncyCastle.Asn1.GM;
+using Org.BouncyCastle.Asn1.Iana;
 using Org.BouncyCastle.Asn1.Isara;
 using Org.BouncyCastle.Asn1.Misc;
 using Org.BouncyCastle.Asn1.Nist;
@@ -21,6 +22,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Org.BouncyCastle.Operators.Utilities
 {
+    /// <summary>The default finder of signature algorithm identifiers.</summary>
     public class DefaultSignatureAlgorithmFinder
         : ISignatureAlgorithmFinder
     {
@@ -73,12 +75,19 @@ namespace Org.BouncyCastle.Operators.Utilities
             return new RsassaPssParameters(
                 hashAlgID,
                 new AlgorithmIdentifier(PkcsObjectIdentifiers.IdMgf1, hashAlgID),
-                new DerInteger(saltSize),
-                DerInteger.One);
+                DerInteger.ValueOf(saltSize),
+                RsassaPssParameters.DefaultTrailerField);
         }
 
         static DefaultSignatureAlgorithmFinder()
         {
+            /*
+             * TODO[api] Remove this entry. Nothing in the library can sign or verify id-alg-composite - the
+             * legacy generic composite scheme - so Find("COMPOSITE") returns an AlgorithmIdentifier for an
+             * algorithm with no implementation behind it. Composite ML-DSA
+             * (draft-ietf-lamps-pq-composite-sigs) is a different scheme and is registered by its own names
+             * and OIDs below. Removing this now would change observable behaviour for existing callers.
+             */
             AddAlgorithm("COMPOSITE", MiscObjectIdentifiers.id_alg_composite);
 
             AddAlgorithm("MD2WITHRSAENCRYPTION", PkcsObjectIdentifiers.MD2WithRsaEncryption);
@@ -113,6 +122,9 @@ namespace Org.BouncyCastle.Operators.Utilities
             AddAlgorithm("SHA-512(256)WITHRSAENCRYPTION", PkcsObjectIdentifiers.Sha512_256WithRSAEncryption);
             AddAlgorithm("SHA512(256)WITHRSA", PkcsObjectIdentifiers.Sha512_256WithRSAEncryption);
             AddAlgorithm("SHA-512(256)WITHRSA", PkcsObjectIdentifiers.Sha512_256WithRSAEncryption);
+            AddAlgorithm("RIPEMD128WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            AddAlgorithm("RIPEMD160WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
+            AddAlgorithm("RIPEMD256WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             AddAlgorithm("SHA1WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             AddAlgorithm("SHA224WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
             AddAlgorithm("SHA256WITHRSAANDMGF1", PkcsObjectIdentifiers.IdRsassaPss);
@@ -240,13 +252,13 @@ namespace Org.BouncyCastle.Operators.Utilities
 
             AddAlgorithm("LMS", PkcsObjectIdentifiers.IdAlgHssLmsHashsig);
 
-            AddAlgorithm("XMSS", IsaraObjectIdentifiers.id_alg_xmss);
+            AddAlgorithm("XMSS", IanaObjectIdentifiers.id_alg_xmss_hashsig);   // RFC 9802
             AddAlgorithm("XMSS-SHA256", BCObjectIdentifiers.xmss_SHA256);
             AddAlgorithm("XMSS-SHA512", BCObjectIdentifiers.xmss_SHA512);
             AddAlgorithm("XMSS-SHAKE128", BCObjectIdentifiers.xmss_SHAKE128);
             AddAlgorithm("XMSS-SHAKE256", BCObjectIdentifiers.xmss_SHAKE256);
 
-            AddAlgorithm("XMSSMT", IsaraObjectIdentifiers.id_alg_xmssmt);
+            AddAlgorithm("XMSSMT", IanaObjectIdentifiers.id_alg_xmssmt_hashsig);   // RFC 9802
             AddAlgorithm("XMSSMT-SHA256", BCObjectIdentifiers.xmss_mt_SHA256);
             AddAlgorithm("XMSSMT-SHA512", BCObjectIdentifiers.xmss_mt_SHA512);
             AddAlgorithm("XMSSMT-SHAKE128", BCObjectIdentifiers.xmss_mt_SHAKE128);
@@ -300,7 +312,7 @@ namespace Org.BouncyCastle.Operators.Utilities
             NoParams.Add(NistObjectIdentifiers.IdEcdsaWithSha3_384);
             NoParams.Add(NistObjectIdentifiers.IdEcdsaWithSha3_512);
 
-            //NoParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA1);
+            NoParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA1);
             NoParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA224);
             NoParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA256);
             NoParams.Add(BsiObjectIdentifiers.ecdsa_plain_SHA384);
@@ -399,6 +411,8 @@ namespace Org.BouncyCastle.Operators.Utilities
 
             NoParams.Add(IsaraObjectIdentifiers.id_alg_xmss);
             NoParams.Add(IsaraObjectIdentifiers.id_alg_xmssmt);
+            NoParams.Add(IanaObjectIdentifiers.id_alg_xmss_hashsig);
+            NoParams.Add(IanaObjectIdentifiers.id_alg_xmssmt_hashsig);
 
             //
             // qTESLA
@@ -444,31 +458,40 @@ namespace Org.BouncyCastle.Operators.Utilities
             //
             // explicit params
             //
-            AlgorithmIdentifier sha1AlgID = new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1, DerNull.Instance);
+            var ripeMD128AlgID = new AlgorithmIdentifier(TeleTrusTObjectIdentifiers.RipeMD128, DerNull.Instance);
+            AddParameters("RIPEMD128WITHRSAANDMGF1", CreatePssParams(ripeMD128AlgID, 16));
+
+            var ripeMD160AlgID = new AlgorithmIdentifier(TeleTrusTObjectIdentifiers.RipeMD160, DerNull.Instance);
+            AddParameters("RIPEMD160WITHRSAANDMGF1", CreatePssParams(ripeMD160AlgID, 20));
+
+            var ripeMD256AlgID = new AlgorithmIdentifier(TeleTrusTObjectIdentifiers.RipeMD256, DerNull.Instance);
+            AddParameters("RIPEMD256WITHRSAANDMGF1", CreatePssParams(ripeMD256AlgID, 32));
+
+            var sha1AlgID = new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1, DerNull.Instance);
             AddParameters("SHA1WITHRSAANDMGF1", CreatePssParams(sha1AlgID, 20));
 
-            AlgorithmIdentifier sha224AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha224, DerNull.Instance);
+            var sha224AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha224, DerNull.Instance);
             AddParameters("SHA224WITHRSAANDMGF1", CreatePssParams(sha224AlgID, 28));
 
-            AlgorithmIdentifier sha256AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha256, DerNull.Instance);
+            var sha256AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha256, DerNull.Instance);
             AddParameters("SHA256WITHRSAANDMGF1", CreatePssParams(sha256AlgID, 32));
 
-            AlgorithmIdentifier sha384AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha384, DerNull.Instance);
+            var sha384AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha384, DerNull.Instance);
             AddParameters("SHA384WITHRSAANDMGF1", CreatePssParams(sha384AlgID, 48));
 
-            AlgorithmIdentifier sha512AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha512, DerNull.Instance);
+            var sha512AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha512, DerNull.Instance);
             AddParameters("SHA512WITHRSAANDMGF1", CreatePssParams(sha512AlgID, 64));
 
-            AlgorithmIdentifier sha3_224AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_224, DerNull.Instance);
+            var sha3_224AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_224, DerNull.Instance);
             AddParameters("SHA3-224WITHRSAANDMGF1", CreatePssParams(sha3_224AlgID, 28));
 
-            AlgorithmIdentifier sha3_256AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_256, DerNull.Instance);
+            var sha3_256AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_256, DerNull.Instance);
             AddParameters("SHA3-256WITHRSAANDMGF1", CreatePssParams(sha3_256AlgID, 32));
 
-            AlgorithmIdentifier sha3_384AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_384, DerNull.Instance);
+            var sha3_384AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_384, DerNull.Instance);
             AddParameters("SHA3-384WITHRSAANDMGF1", CreatePssParams(sha3_384AlgID, 48));
 
-            AlgorithmIdentifier sha3_512AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_512, DerNull.Instance);
+            var sha3_512AlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha3_512, DerNull.Instance);
             AddParameters("SHA3-512WITHRSAANDMGF1", CreatePssParams(sha3_512AlgID, 64));
 
             //
@@ -565,7 +588,7 @@ namespace Org.BouncyCastle.Operators.Utilities
              * EdDSA
              */
             AddAlgorithm("Ed25519", EdECObjectIdentifiers.id_Ed25519, digestOid: null, isNoParams: true);
-            //AddAlgorithm("Ed448", EdECObjectIdentifiers.id_Ed448, digestOid: null, isNoParams: true);
+            AddAlgorithm("Ed448", EdECObjectIdentifiers.id_Ed448, digestOid: null, isNoParams: true);
 
             /*
              * ML-DSA
@@ -581,6 +604,14 @@ namespace Org.BouncyCastle.Operators.Utilities
             foreach (SlhDsaParameters slhDsa in SlhDsaParameters.ByName.Values)
             {
                 AddAlgorithm(slhDsa.Name, slhDsa.Oid, slhDsa.PreHashOid, isNoParams: true);
+            }
+
+            /*
+             * Composite ML-DSA
+             */
+            foreach (CompositeMLDsaParameters compositeMLDsa in CompositeMLDsaParameters.ByName.Values)
+            {
+                AddAlgorithm(compositeMLDsa.Name, compositeMLDsa.Oid, digestOid: null, isNoParams: true);
             }
         }
 

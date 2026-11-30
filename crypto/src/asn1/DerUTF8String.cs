@@ -5,9 +5,7 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Asn1
 {
-    /**
-     * Der UTF8String object.
-     */
+    /// <summary>UTF8String ASN.1 type</summary>
     public class DerUtf8String
         : DerStringBase
     {
@@ -23,11 +21,11 @@ namespace Org.BouncyCastle.Asn1
             }
         }
 
-		/**
-         * return an UTF8 string from the passed in object.
-         *
-         * @exception ArgumentException if the object cannot be converted.
-         */
+        /// <summary>Return an <see cref="DerUtf8String"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="DerUtf8String"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="DerUtf8String"/>, or null if <paramref name="obj"/> is null.</returns>
         public static DerUtf8String GetInstance(object obj)
         {
             if (obj == null)
@@ -49,25 +47,26 @@ namespace Org.BouncyCastle.Asn1
                 }
                 catch (IOException e)
                 {
-                    throw new ArgumentException("failed to construct UTF8 string from byte[]: " + e.Message);
+                    throw new ArgumentException("failed to construct UTF8 string from byte[]", nameof(obj), e);
                 }
             }
 
-            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj));
+            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
-        /**
-         * return a UTF8 string from a tagged object.
-         *
-         * @param taggedObject the tagged object holding the object we want
-         * @param declaredExplicit true if the object is meant to be explicitly tagged false otherwise.
-         * @exception ArgumentException if the tagged object cannot be converted.
-         */
-        public static DerUtf8String GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit)
-        {
-            return (DerUtf8String)Meta.Instance.GetContextInstance(taggedObject, declaredExplicit);
-        }
+        /// <summary>Return an <see cref="DerUtf8String"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerUtf8String"/>.</returns>
+        public static DerUtf8String GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
+            (DerUtf8String)Meta.Instance.GetContextTagged(taggedObject, declaredExplicit);
 
+        /// <summary>Return an <see cref="DerUtf8String"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="DerUtf8String"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static DerUtf8String GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -79,18 +78,24 @@ namespace Org.BouncyCastle.Asn1
             return null;
         }
 
-        public static DerUtf8String GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit)
-        {
-            return (DerUtf8String)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
-        }
+        /// <summary>Return an <see cref="DerUtf8String"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerUtf8String"/>.</returns>
+        public static DerUtf8String GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
+            (DerUtf8String)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
 
         private readonly byte[] m_contents;
 
+        /// <summary>Create a new <see cref="DerUtf8String"/>.</summary>
+        /// <param name="str">The str.</param>
         public DerUtf8String(string str)
             : this(Strings.ToUtf8ByteArray(str), false)
         {
         }
 
+        /// <summary>Create a new <see cref="DerUtf8String"/>.</summary>
+        /// <param name="contents">The contents.</param>
         public DerUtf8String(byte[] contents)
             : this(contents, true)
         {
@@ -99,51 +104,37 @@ namespace Org.BouncyCastle.Asn1
         internal DerUtf8String(byte[] contents, bool clone)
         {
             if (null == contents)
-                throw new ArgumentNullException("contents");
+                throw new ArgumentNullException(nameof(contents));
 
             m_contents = clone ? Arrays.Clone(contents) : contents;
         }
 
-        public override string GetString()
-        {
-            return Strings.FromUtf8ByteArray(m_contents);
-        }
+        /// <inheritdoc/>
+        public override string GetString() => Strings.FromUtf8ByteArray(m_contents);
 
-		protected override bool Asn1Equals(Asn1Object asn1Object)
-		{
-			DerUtf8String that = asn1Object as DerUtf8String;
+        /// <inheritdoc/>
+        protected override bool Asn1Equals(Asn1Object asn1Object)
+        {
+            DerUtf8String that = asn1Object as DerUtf8String;
             return null != that
                 && Arrays.AreEqual(this.m_contents, that.m_contents);
         }
 
-        protected override int Asn1GetHashCode()
-        {
-            return Arrays.GetHashCode(m_contents);
-        }
+        /// <inheritdoc/>
+        protected override int Asn1GetHashCode() => Arrays.GetHashCode(m_contents);
 
-        internal override IAsn1Encoding GetEncoding(int encoding)
-        {
-            return new PrimitiveEncoding(Asn1Tags.Universal, Asn1Tags.Utf8String, m_contents);
-        }
+        internal override IAsn1Encoding GetEncoding(int encoding) =>
+            new PrimitiveEncoding(Asn1Tags.Universal, Asn1Tags.Utf8String, m_contents);
 
-        internal override IAsn1Encoding GetEncodingImplicit(int encoding, int tagClass, int tagNo)
-        {
-            return new PrimitiveEncoding(tagClass, tagNo, m_contents);
-        }
+        internal override IAsn1Encoding GetEncodingImplicit(int encoding, int tagClass, int tagNo) =>
+            new PrimitiveEncoding(tagClass, tagNo, m_contents);
 
-        internal sealed override DerEncoding GetEncodingDer()
-        {
-            return new PrimitiveDerEncoding(Asn1Tags.Universal, Asn1Tags.Utf8String, m_contents);
-        }
+        internal sealed override DerEncoding GetEncodingDer() =>
+            new PrimitiveDerEncoding(Asn1Tags.Universal, Asn1Tags.Utf8String, m_contents);
 
-        internal sealed override DerEncoding GetEncodingDerImplicit(int tagClass, int tagNo)
-        {
-            return new PrimitiveDerEncoding(tagClass, tagNo, m_contents);
-        }
+        internal sealed override DerEncoding GetEncodingDerImplicit(int tagClass, int tagNo) =>
+            new PrimitiveDerEncoding(tagClass, tagNo, m_contents);
 
-        internal static DerUtf8String CreatePrimitive(byte[] contents)
-        {
-            return new DerUtf8String(contents, false);
-        }
+        internal static DerUtf8String CreatePrimitive(byte[] contents) => new DerUtf8String(contents, false);
     }
 }

@@ -2,9 +2,15 @@ using System;
 
 namespace Org.BouncyCastle.Asn1.Cms
 {
+    /// <summary>The ContentInfo structure of RFC 5652: a content type and the content.</summary>
     public class ContentInfo
         : Asn1Encodable
     {
+        /// <summary>Return an <see cref="ContentInfo"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="ContentInfo"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="ContentInfo"/>, or null if <paramref name="obj"/> is null.</returns>
         public static ContentInfo GetInstance(object obj)
         {
             if (obj == null)
@@ -14,9 +20,36 @@ namespace Org.BouncyCastle.Asn1.Cms
             return new ContentInfo(Asn1Sequence.GetInstance(obj));
         }
 
+        /// <summary>Return an <see cref="ContentInfo"/> from a tagged object.</summary>
+        /// <param name="obj">The tagged object.</param>
+        /// <param name="isExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="ContentInfo"/>.</returns>
         public static ContentInfo GetInstance(Asn1TaggedObject obj, bool isExplicit) =>
             new ContentInfo(Asn1Sequence.GetInstance(obj, isExplicit));
 
+        /// <summary>Return an <see cref="ContentInfo"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>The <see cref="ContentInfo"/>, or null if <paramref name="element"/> is of another type.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
+        public static ContentInfo GetOptional(Asn1Encodable element)
+        {
+            if (element == null)
+                throw new ArgumentNullException(nameof(element));
+
+            if (element is ContentInfo contentInfo)
+                return contentInfo;
+
+            Asn1Sequence asn1Sequence = Asn1Sequence.GetOptional(element);
+            if (asn1Sequence != null)
+                return new ContentInfo(asn1Sequence);
+
+            return null;
+        }
+
+        /// <summary>Return an <see cref="ContentInfo"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="ContentInfo"/>.</returns>
         public static ContentInfo GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new ContentInfo(Asn1Sequence.GetTagged(taggedObject, declaredExplicit));
 
@@ -27,24 +60,24 @@ namespace Org.BouncyCastle.Asn1.Cms
 
         private ContentInfo(Asn1Sequence seq)
         {
-            int count = seq.Count;
+            int count = seq.Count, pos = 0;
             if (count < 1 || count > 2)
                 throw new ArgumentException("Bad sequence size: " + count, nameof(seq));
 
-            m_contentType = DerObjectIdentifier.GetInstance(seq[0]);
+            m_contentType = Asn1Utilities.Read(seq, ref pos, DerObjectIdentifier.GetInstance);
+            // TODO[asn1] Asn1Utilities helper method for this type of situation
+            m_content = Asn1Utilities.ReadOptionalContextTagged(seq, ref pos, 0, true,
+                (taggedObject, declaredExplicit) => taggedObject.GetExplicitBaseObject());
 
-            if (seq.Count > 1)
-            {
-                m_content = Asn1TaggedObject.GetInstance(seq[1], Asn1Tags.ContextSpecific, 0).GetExplicitBaseObject();
-            }
-            else
-            {
-                m_content = null;
-            }
+            if (pos != count)
+                throw new ArgumentException("Unexpected elements in sequence", nameof(seq));
 
             m_isDefiniteLength = IsDLSequence(seq);
         }
 
+        /// <summary>Create a new <see cref="ContentInfo"/>.</summary>
+        /// <param name="contentType">The content type.</param>
+        /// <param name="content">The content.</param>
         public ContentInfo(DerObjectIdentifier contentType, Asn1Encodable content)
         {
             m_contentType = contentType ?? throw new ArgumentNullException(nameof(contentType));
@@ -53,8 +86,10 @@ namespace Org.BouncyCastle.Asn1.Cms
             m_isDefiniteLength = IsDLContent(content);
         }
 
+        /// <summary>Gets the content type.</summary>
         public DerObjectIdentifier ContentType => m_contentType;
 
+        /// <summary>Gets the content.</summary>
         public Asn1Encodable Content => m_content;
 
         internal bool IsDefiniteLength => m_isDefiniteLength;

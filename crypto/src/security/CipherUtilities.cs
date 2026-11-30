@@ -24,8 +24,21 @@ using Org.BouncyCastle.Utilities.Collections;
 
 namespace Org.BouncyCastle.Security
 {
+    /// <summary>
+    /// Factory for <see cref="IBufferedCipher"/> instances, resolved from a textual algorithm name (with optional
+    /// mode/padding components) or from an ASN.1 algorithm OID.
+    /// </summary>
     /// <remarks>
-    ///  Cipher Utility class contains methods that can not be specifically grouped into other classes.
+    /// <para>
+    /// Algorithm strings follow the JCA-style <c>ALGORITHM[/MODE[/PADDING]]</c> convention (for example
+    /// <c>"AES/CBC/PKCS7Padding"</c> or <c>"DESEDE/ECB/NoPadding"</c>). Aliases for common algorithm names and
+    /// many standard ASN.1 OIDs are recognised. When the input cannot be resolved, a
+    /// <see cref="SecurityUtilityException"/> is thrown.
+    /// </para>
+    /// <para>
+    /// The returned <see cref="IBufferedCipher"/> is uninitialised; the caller must invoke
+    /// <see cref="IBufferedCipher.Init"/> before processing data.
+    /// </para>
     /// </remarks>
     public static class CipherUtilities
     {
@@ -69,6 +82,8 @@ namespace Org.BouncyCastle.Security
             TWOFISH,
             VMPC,
             VMPC_KSA3,
+            XCHACHA20,
+            XCHACHA20_POLY1305,
             XTEA,
         };
 
@@ -259,12 +274,9 @@ namespace Org.BouncyCastle.Security
 
             AlgorithmOidMap[KisaObjectIdentifiers.IdSeedCbc] = "SEED/CBC/PKCS7PADDING";
 
-            /*
-             * TODO[api] Incorrect version of cryptlib_algorithm_blowfish_CBC
-             * Remove at major version update and delete bad test data "pbes2.bf-cbc.key"
-             */
-            AlgorithmOidMap[new DerObjectIdentifier("1.3.6.1.4.1.3029.1.2")] = "BLOWFISH/CBC";
             AlgorithmOidMap[MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC] = "BLOWFISH/CBC";
+            // Keep the legacy OID: OpenSSL wrote bf-cbc with it, and still reads it (openssl/openssl#25289)
+            AlgorithmOidMap[MiscObjectIdentifiers.cryptlib_algorithm_blowfish_CBC_legacy] = "BLOWFISH/CBC";
 
             AlgorithmMap["CHACHA20"] = "CHACHA7539";
             AlgorithmOidMap[PkcsObjectIdentifiers.IdAlgAeadChaCha20Poly1305] = "CHACHA20-POLY1305";
@@ -295,11 +307,25 @@ namespace Org.BouncyCastle.Security
 #endif
         }
 
+        /// <summary>
+        /// Returns the canonical algorithm name registered for the given ASN.1 OID, or <c>null</c> if the OID
+        /// is not mapped to a known cipher.
+        /// </summary>
+        /// <param name="oid">An ASN.1 algorithm identifier.</param>
+        /// <returns>The canonical algorithm name (suitable for passing to <see cref="GetCipher(string)"/>),
+        /// or <c>null</c>.</returns>
         public static string GetAlgorithmName(DerObjectIdentifier oid)
         {
             return CollectionUtilities.GetValueOrNull(AlgorithmOidMap, oid);
         }
 
+        /// <summary>
+        /// Resolve and instantiate an <see cref="IBufferedCipher"/> for the given ASN.1 algorithm OID.
+        /// </summary>
+        /// <param name="oid">The algorithm OID to look up.</param>
+        /// <returns>A new, uninitialised <see cref="IBufferedCipher"/>.</returns>
+        /// <exception cref="ArgumentNullException">If <paramref name="oid"/> is <c>null</c>.</exception>
+        /// <exception cref="SecurityUtilityException">If the OID does not map to a known cipher.</exception>
         public static IBufferedCipher GetCipher(DerObjectIdentifier oid)
         {
             if (oid == null)
@@ -315,6 +341,16 @@ namespace Org.BouncyCastle.Security
             throw new SecurityUtilityException("Cipher OID not recognised.");
         }
 
+        /// <summary>
+        /// Resolve and instantiate an <see cref="IBufferedCipher"/> for the given algorithm specification.
+        /// </summary>
+        /// <param name="algorithm">A JCA-style cipher name of the form <c>ALGORITHM[/MODE[/PADDING]]</c>
+        /// (e.g. <c>"AES/CBC/PKCS7Padding"</c>). Aliases such as <c>"DESede"</c> or <c>"3DES"</c> are
+        /// also accepted.</param>
+        /// <returns>A new, uninitialised <see cref="IBufferedCipher"/>.</returns>
+        /// <exception cref="ArgumentNullException">If <paramref name="algorithm"/> is <c>null</c>.</exception>
+        /// <exception cref="SecurityUtilityException">If the algorithm, mode, or padding component is not
+        /// recognised.</exception>
         public static IBufferedCipher GetCipher(string algorithm)
         {
             if (algorithm == null)
@@ -531,6 +567,12 @@ namespace Org.BouncyCastle.Security
             case CipherAlgorithm.VMPC_KSA3:
                 streamCipher = new VmpcKsa3Engine();
                 break;
+            case CipherAlgorithm.XCHACHA20:
+                streamCipher = new XChaCha20Engine();
+                break;
+            case CipherAlgorithm.XCHACHA20_POLY1305:
+                aeadCipher = new XChaCha20Poly1305();
+                break;
             case CipherAlgorithm.XTEA:
                 blockCipher = new XteaEngine();
                 break;
@@ -690,10 +732,7 @@ namespace Org.BouncyCastle.Security
                     break;
                 case CipherMode.CFB:
                 {
-                    int bits = (di < 0)
-                        ?	8 * blockCipher.GetBlockSize()
-                        :	int.Parse(mode.Substring(di));
-    
+                    int bits = di < 0 ? 8 * blockCipher.GetBlockSize() : int.Parse(mode.Substring(di));
                     blockCipherMode = new CfbBlockCipher(blockCipher, bits);
                     break;
                 }
@@ -718,10 +757,7 @@ namespace Org.BouncyCastle.Security
                     break;
                 case CipherMode.OFB:
                 {
-                    int bits = (di < 0)
-                        ?	8 * blockCipher.GetBlockSize()
-                        :	int.Parse(mode.Substring(di));
-    
+                    int bits = di < 0 ? 8 * blockCipher.GetBlockSize() : int.Parse(mode.Substring(di));
                     blockCipherMode = new OfbBlockCipher(blockCipher, bits);
                     break;
                 }

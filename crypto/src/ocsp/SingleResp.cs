@@ -6,65 +6,54 @@ using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Ocsp
 {
-	public class SingleResp
-		: X509ExtensionBase
-	{
-		internal readonly SingleResponse resp;
+    /// <summary>The status of a single certificate within a basic OCSP response.</summary>
+    public class SingleResp
+        : X509ExtensionBase
+    {
+        internal readonly SingleResponse m_resp;
 
-		public SingleResp(
-			SingleResponse resp)
-		{
-			this.resp = resp;
-		}
+        /// <summary>Create from an ASN.1 SingleResponse structure.</summary>
+        /// <param name="resp">The ASN.1 structure.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="resp"/> is null.</exception>
+        public SingleResp(SingleResponse resp)
+        {
+            m_resp = resp ?? throw new ArgumentNullException(nameof(resp));
+        }
 
-		public CertificateID GetCertID()
-		{
-			return new CertificateID(resp.CertId);
-		}
+        /// <summary>Return the identifier of the certificate this response is about.</summary>
+        public CertificateID GetCertID() => new CertificateID(m_resp.CertId);
 
-		/**
-		 * Return the status object for the response - null indicates good.
-		 *
-		 * @return the status object for the response, null if it is good.
-		 */
-		public object GetCertStatus()
-		{
-			CertStatus s = resp.CertStatus;
+        /// <summary>Return the status object for the response - null indicates good.</summary>
+        /// <returns>
+        /// null if the certificate is good, a <see cref="RevokedStatus"/> if it has been revoked, otherwise an
+        /// <see cref="UnknownStatus"/>.
+        /// </returns>
+        public object GetCertStatus()
+        {
+            CertStatus s = m_resp.CertStatus;
 
-			if (s.TagNo == 0)
-			{
-				return null;            // good
-			}
+            if (s.TagNo == 0)
+                return null; // good
 
-			if (s.TagNo == 1)
-			{
-				return new RevokedStatus(RevokedInfo.GetInstance(s.Status));
-			}
+            if (s.TagNo == 1)
+                return new RevokedStatus(RevokedInfo.GetInstance(s.Status));
 
-			return new UnknownStatus();
-		}
+            return new UnknownStatus();
+        }
 
-		public DateTime ThisUpdate
-		{
-			get { return resp.ThisUpdate.ToDateTime(); }
-		}
+        /// <summary>Gets the time at which the status being indicated is known to be correct.</summary>
+        public DateTime ThisUpdate => m_resp.ThisUpdate.ToDateTime();
 
-		/**
-		* return the NextUpdate value - note: this is an optional field so may
-		* be returned as null.
-		*
-		* @return nextUpdate, or null if not present.
-		*/
-		public DateTime? NextUpdate => resp.NextUpdate?.ToDateTime();
+        /// <summary>Return the NextUpdate value.</summary>
+        /// <remarks>
+        /// This is an optional field so may be returned as null.
+        /// </remarks>
+        public DateTime? NextUpdate => m_resp.NextUpdate?.ToDateTime();
 
-		public X509Extensions SingleExtensions
-		{
-			get { return resp.SingleExtensions; }
-		}
+        /// <summary>Gets the extensions specific to this response, or null if there are none.</summary>
+        public X509Extensions SingleExtensions => m_resp.SingleExtensions;
 
-		protected override X509Extensions GetX509Extensions()
-		{
-			return SingleExtensions;
-		}
-	}
+        /// <inheritdoc/>
+        protected override X509Extensions GetX509Extensions() => SingleExtensions;
+    }
 }

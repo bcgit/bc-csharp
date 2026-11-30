@@ -5,27 +5,35 @@ using Org.BouncyCastle.Math.EC.Rfc7748;
 namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
 {
     /// <summary>Support class for X25519 using the BC light-weight library.</summary>
+    // TODO[api] Make sealed
     public class BcX25519
         : TlsAgreement
     {
+        /// <summary>The crypto.</summary>
         protected readonly BcTlsCrypto m_crypto;
+        /// <summary>The private key.</summary>
         protected readonly byte[] m_privateKey = new byte[X25519.ScalarSize];
+        /// <summary>The peer public key.</summary>
         protected readonly byte[] m_peerPublicKey = new byte[X25519.PointSize];
 
+        /// <summary>Create a new <see cref="BcX25519"/>.</summary>
+        /// <param name="crypto">The crypto.</param>
         public BcX25519(BcTlsCrypto crypto)
         {
-            this.m_crypto = crypto;
+            m_crypto = crypto;
         }
 
+        /// <inheritdoc/>
         public virtual byte[] GenerateEphemeral()
         {
-            m_crypto.SecureRandom.NextBytes(m_privateKey);
+            X25519.GeneratePrivateKey(m_crypto.SecureRandom, m_privateKey);
 
             byte[] publicKey = new byte[X25519.PointSize];
-            X25519.ScalarMultBase(m_privateKey, 0, publicKey, 0);
+            X25519.GeneratePublicKey(m_privateKey, 0, publicKey, 0);
             return publicKey;
         }
 
+        /// <inheritdoc/>
         public virtual void ReceivePeerValue(byte[] peerValue)
         {
             if (peerValue == null || peerValue.Length != X25519.PointSize)
@@ -34,6 +42,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             Array.Copy(peerValue, 0, m_peerPublicKey, 0, X25519.PointSize);
         }
 
+        /// <inheritdoc/>
         public virtual TlsSecret CalculateSecret()
         {
             try

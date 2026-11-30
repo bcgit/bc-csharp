@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 
 using Org.BouncyCastle.Asn1;
@@ -8,186 +7,167 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Cms
 {
-	/**
-	* Parsing class for an CMS Authenticated Data object from an input stream.
-	* <p>
-	* Note: that because we are in a streaming mode only one recipient can be tried and it is important
-	* that the methods on the parser are called in the appropriate order.
-	* </p>
-	* <p>
-	* Example of use - assuming the first recipient matches the private key we have.
-	* <pre>
-	*      CMSAuthenticatedDataParser     ad = new CMSAuthenticatedDataParser(inputStream);
-	*
-	*      RecipientInformationStore  recipients = ad.getRecipientInfos();
-	*
-	*      Collection  c = recipients.getRecipients();
-	*      Iterator    it = c.iterator();
-	*
-	*      if (it.hasNext())
-	*      {
-	*          RecipientInformation   recipient = (RecipientInformation)it.next();
-	*
-	*          CMSTypedStream recData = recipient.getContentStream(privateKey, "BC");
-	*
-	*          processDataStream(recData.getContentStream());
-	*
-	*          if (!Arrays.equals(ad.getMac(), recipient.getMac())
-	*          {
-	*              System.err.println("Data corrupted!!!!");
-	*          }
-	*      }
-	*  </pre>
-	*  Note: this class does not introduce buffering - if you are processing large files you should create
-	*  the parser with:
-	*  <pre>
-	*          CMSAuthenticatedDataParser     ep = new CMSAuthenticatedDataParser(new BufferedInputStream(inputStream, bufSize));
-	*  </pre>
-	*  where bufSize is a suitably large buffer size.
-	* </p>
-	*/
-	public class CmsAuthenticatedDataParser
-		: CmsContentInfoParser
-	{
-		internal RecipientInformationStore	_recipientInfoStore;
-		internal AuthenticatedDataParser	authData;
+    /// <summary>
+    /// Streaming parser for CMS AuthenticatedData messages, the counterpart to <see cref="CmsAuthenticatedData"/>.
+    /// In streaming mode only one recipient can be tried and parser methods must be called in order.
+    /// </summary>
+    /// <remarks>
+    /// The constructor reads only enough of the supplied stream to expose CMS structure metadata (originator
+    /// info, recipient infos, MAC algorithm). Encapsulated content is drained lazily via
+    /// <see cref="RecipientInformation.GetContentStream(Org.BouncyCastle.Crypto.ICipherParameters)"/>.
+    /// The MAC is available from <see cref="GetMac()"/> once the content stream has been read to end-of-file.
+    /// <para>The supplied stream is not closed automatically. Dispose this parser to close the underlying stream,
+    /// or close it yourself.</para>
+    /// <para>This class does not introduce buffering. For large inputs, pass a buffered stream with a suitably
+    /// large buffer size.</para>
+    /// <para>Example:</para>
+    /// <code>
+    /// CmsAuthenticatedDataParser ad = new CmsAuthenticatedDataParser(inputStream);
+    /// RecipientInformationStore recipients = ad.GetRecipientInfos();
+    /// foreach (RecipientInformation recipient in recipients)
+    /// {
+    ///     using CmsTypedStream recData = recipient.GetContentStream(privateKey);
+    ///     ProcessDataStream(recData.ContentStream);
+    ///     if (!Arrays.FixedTimeEquals(ad.GetMac(), recipient.GetMac()))
+    ///     {
+    ///         // MAC mismatch
+    ///     }
+    /// }
+    /// </code>
+    /// </remarks>
+    public class CmsAuthenticatedDataParser
+        : CmsContentInfoParser
+    {
+        internal RecipientInformationStore _recipientInfoStore;
+        internal AuthenticatedDataParser authData;
 
-		private AlgorithmIdentifier			macAlg;
-		private byte[]						mac;
-		private Asn1.Cms.AttributeTable		authAttrs;
-		private Asn1.Cms.AttributeTable		unauthAttrs;
+        private AlgorithmIdentifier macAlg;
+        private byte[] mac;
+        private Asn1.Cms.AttributeTable authAttrs;
+        private Asn1.Cms.AttributeTable unauthAttrs;
 
-		private bool authAttrNotRead;
-		private bool unauthAttrNotRead;
+        private bool authAttrNotRead;
+        private bool unauthAttrNotRead;
+        private OriginatorInformation m_originatorInformation;
 
-		public CmsAuthenticatedDataParser(
-			byte[] envelopedData)
-			: this(new MemoryStream(envelopedData, false))
-		{
-		}
+        /// <summary>Creates a parser from an encoded AuthenticatedData message.</summary>
+        /// <param name="envelopedData">The DER-encoded CMS ContentInfo bytes.</param>
+        // TODO[api] Rename parameter to 'authenticatedData'
+        public CmsAuthenticatedDataParser(byte[] envelopedData)
+            : this(new MemoryStream(envelopedData, false))
+        {
+        }
 
-		public CmsAuthenticatedDataParser(
-			Stream envelopedData)
-			: base(envelopedData)
-		{
-			this.authAttrNotRead = true;
-			this.authData = new AuthenticatedDataParser(
-				(Asn1SequenceParser)contentInfo.GetContent(Asn1Tags.Sequence));
+        /// <summary>Creates a parser from an encoded AuthenticatedData message.</summary>
+        /// <param name="envelopedData">The stream containing the DER-encoded CMS ContentInfo.</param>
+        /// <exception cref="System.ArgumentNullException"><paramref name="envelopedData"/> is null.</exception>
+        /// <exception cref="CmsException">The stream cannot be parsed as CMS ContentInfo.</exception>
+        // TODO[api] Rename parameter to 'authenticatedData'
+        public CmsAuthenticatedDataParser(Stream envelopedData)
+            : base(envelopedData)
+        {
+            this.authAttrNotRead = true;
+            this.unauthAttrNotRead = true;
 
-			// TODO Validate version?
-			//DerInteger version = this.authData.getVersion();
+            Asn1SequenceParser content = (Asn1SequenceParser)contentInfo.GetContent(Asn1Tags.Sequence)
+                ?? throw new CmsException("Missing content.");
 
-			//
-			// read the recipients
-			//
-			Asn1Set recipientInfos = Asn1Set.GetInstance(authData.GetRecipientInfos().ToAsn1Object());
+            this.authData = new AuthenticatedDataParser(content);
 
-			this.macAlg = authData.GetMacAlgorithm();
+            // TODO Validate version?
+            //DerInteger version = this.authData.getVersion();
 
-			//
-			// read the authenticated content info
-			//
-			ContentInfoParser data = authData.GetEnapsulatedContentInfo();
-			CmsReadable readable = new CmsProcessableInputStream(
-				((Asn1OctetStringParser)data.GetContent(Asn1Tags.OctetString)).GetOctetStream());
-			CmsSecureReadable secureReadable = new CmsEnvelopedHelper.CmsAuthenticatedSecureReadable(
-				this.macAlg, readable);
+            var originatorInfo = authData.GetOriginatorInfo();
+            m_originatorInformation = originatorInfo == null ? null : new OriginatorInformation(originatorInfo);
 
-			//
-			// build the RecipientInformationStore
-			//
-			this._recipientInfoStore = CmsEnvelopedHelper.BuildRecipientInformationStore(
-				recipientInfos, secureReadable);
-		}
+            //
+            // read the recipients
+            //
+            Asn1Set recipientInfos = Asn1Set.GetInstance(authData.GetRecipientInfos().ToAsn1Object());
 
-		public AlgorithmIdentifier MacAlgorithmID
-		{
-			get { return macAlg; }
-		}
+            this.macAlg = authData.GetMacAlgorithm();
 
-		/**
-		* return the object identifier for the mac algorithm.
-		*/
-		public string MacAlgOid
-		{
-            get { return macAlg.Algorithm.Id; }
-		}
+            //
+            // read the authenticated content info
+            //
+            ContentInfoParser data = authData.GetEnapsulatedContentInfo();
+            CmsReadable readable = new CmsProcessableInputStream(
+                ((Asn1OctetStringParser)data.GetContent(Asn1Tags.OctetString)).GetOctetStream());
+            CmsSecureReadable secureReadable = new CmsEnvelopedHelper.CmsAuthenticatedSecureReadable(
+                this.macAlg, readable);
 
+            //
+            // build the RecipientInformationStore
+            //
+            this._recipientInfoStore = CmsEnvelopedHelper.BuildRecipientInformationStore(
+                recipientInfos, secureReadable);
+        }
 
-		/**
-		 * return the ASN.1 encoded encryption algorithm parameters, or null if
-		 * there aren't any.
-		 */
-		public Asn1Object MacAlgParams
-		{
-			get
-			{
-				Asn1Encodable ae = macAlg.Parameters;
+        /// <summary>Gets originator certificates and CRLs carried in the message, or null if absent.</summary>
+        public OriginatorInformation OriginatorInformation => m_originatorInformation;
 
-				return ae == null ? null : ae.ToAsn1Object();
-			}
-		}
+        /// <summary>Gets the MAC algorithm identifier.</summary>
+        public AlgorithmIdentifier MacAlgorithmID => macAlg;
 
-		/**
-		* return a store of the intended recipients for this message
-		*/
-		public RecipientInformationStore GetRecipientInfos()
-		{
-			return _recipientInfoStore;
-		}
+        /// <summary>Return the object identifier for the MAC algorithm.</summary>
+        public string MacAlgOid => macAlg.Algorithm.GetID();
 
-		public byte[] GetMac()
-		{
-			if (mac == null)
-			{
-				GetAuthAttrs();
-				mac = authData.GetMac().GetOctets();
-			}
-			return Arrays.Clone(mac);
-		}
+        /// <summary>Return the ASN.1 encoded MAC algorithm parameters, or null if there aren't any.</summary>
+        public Asn1Object MacAlgParams => macAlg.Parameters?.ToAsn1Object();
 
-		/**
-		* return a table of the unauthenticated attributes indexed by
-		* the OID of the attribute.
-		* @exception java.io.IOException
-		*/
-		public Asn1.Cms.AttributeTable GetAuthAttrs()
-		{
-			if (authAttrs == null && authAttrNotRead)
-			{
-				Asn1SetParser s = authData.GetAuthAttrs();
+        /// <summary>Returns a store of the intended recipients for this message.</summary>
+        public RecipientInformationStore GetRecipientInfos() => _recipientInfoStore;
 
-				authAttrNotRead = false;
+        /// <summary>
+        /// Returns a copy of the message authentication code. Call after the encapsulated content stream has been
+        /// read to end-of-file.
+        /// </summary>
+        public byte[] GetMac()
+        {
+            if (mac == null)
+            {
+                GetAuthAttrs();
+                mac = authData.GetMac().GetOctets();
+            }
+            return Arrays.Clone(mac);
+        }
 
-				if (s != null)
-				{
+        /// <summary>Returns a table of authenticated attributes indexed by attribute OID, or null if absent.</summary>
+        public Asn1.Cms.AttributeTable GetAuthAttrs()
+        {
+            if (authAttrs == null && authAttrNotRead)
+            {
+                Asn1SetParser s = authData.GetAuthAttrs();
+
+                authAttrNotRead = false;
+
+                if (s != null)
+                {
                     authAttrs = CmsUtilities.ParseAttributeTable(s);
-				}
-			}
+                }
+            }
 
-			return authAttrs;
-		}
+            return authAttrs;
+        }
 
-		/**
-		* return a table of the unauthenticated attributes indexed by
-		* the OID of the attribute.
-		* @exception java.io.IOException
-		*/
-		public Asn1.Cms.AttributeTable GetUnauthAttrs()
-		{
-			if (unauthAttrs == null && unauthAttrNotRead)
-			{
-				Asn1SetParser s = authData.GetUnauthAttrs();
+        /// <summary>
+        /// Returns a table of unauthenticated attributes indexed by attribute OID, or null if absent.
+        /// </summary>
+        public Asn1.Cms.AttributeTable GetUnauthAttrs()
+        {
+            if (unauthAttrs == null && unauthAttrNotRead)
+            {
+                Asn1SetParser s = authData.GetUnauthAttrs();
 
-				unauthAttrNotRead = false;
+                unauthAttrNotRead = false;
 
-				if (s != null)
-				{
-					unauthAttrs = CmsUtilities.ParseAttributeTable(s);
-				}
-			}
+                if (s != null)
+                {
+                    unauthAttrs = CmsUtilities.ParseAttributeTable(s);
+                }
+            }
 
-			return unauthAttrs;
-		}
+            return unauthAttrs;
+        }
     }
 }

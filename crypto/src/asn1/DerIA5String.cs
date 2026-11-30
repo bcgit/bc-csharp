@@ -49,11 +49,11 @@ namespace Org.BouncyCastle.Asn1
                 }
                 catch (IOException e)
                 {
-                    throw new ArgumentException("failed to construct IA5 string from byte[]: " + e.Message);
+                    throw new ArgumentException("failed to construct IA5 string from byte[]", nameof(obj), e);
                 }
             }
 
-            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj));
+            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
         /**
@@ -65,9 +65,13 @@ namespace Org.BouncyCastle.Asn1
          */
         public static DerIA5String GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
-            return (DerIA5String)Meta.Instance.GetContextInstance(taggedObject, declaredExplicit);
+            return (DerIA5String)Meta.Instance.GetContextTagged(taggedObject, declaredExplicit);
         }
 
+        /// <summary>Return an <see cref="DerIA5String"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>The <see cref="DerIA5String"/>, or null if <paramref name="element"/> is of another type.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static DerIA5String GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -79,6 +83,10 @@ namespace Org.BouncyCastle.Asn1
             return null;
         }
 
+        /// <summary>Return an <see cref="DerIA5String"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerIA5String"/>.</returns>
         public static DerIA5String GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
             return (DerIA5String)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
@@ -86,29 +94,33 @@ namespace Org.BouncyCastle.Asn1
 
         private readonly byte[] m_contents;
 
-		public DerIA5String(string str)
-			: this(str, false)
-		{
-		}
+        /// <summary>Create a new <see cref="DerIA5String"/>.</summary>
+        /// <param name="str">The str.</param>
+        public DerIA5String(string str)
+            : this(str, false)
+        {
+        }
 
-		/**
-		* Constructor with optional validation.
-		*
-		* @param string the base string to wrap.
-		* @param validate whether or not to check the string.
-		* @throws ArgumentException if validate is true and the string
-		* contains characters that should not be in an IA5String.
-		*/
-		public DerIA5String(string str, bool validate)
-		{
-			if (str == null)
-				throw new ArgumentNullException("str");
-			if (validate && !IsIA5String(str))
-				throw new ArgumentException("string contains illegal characters", "str");
+        /**
+         * Constructor with optional validation.
+         *
+         * @param string the base string to wrap.
+         * @param validate whether or not to check the string.
+         * @throws ArgumentException if validate is true and the string
+         * contains characters that should not be in an IA5String.
+         */
+        public DerIA5String(string str, bool validate)
+        {
+            if (str == null)
+                throw new ArgumentNullException("str");
+            if (validate && !IsIA5String(str))
+                throw new ArgumentException("string contains illegal characters", "str");
 
-			m_contents = Strings.ToAsciiByteArray(str);
-		}
+            m_contents = Strings.ToAsciiByteArray(str);
+        }
 
+        /// <summary>Create a new <see cref="DerIA5String"/>.</summary>
+        /// <param name="contents">The contents.</param>
         public DerIA5String(byte[] contents)
             : this(contents, true)
         {
@@ -117,17 +129,19 @@ namespace Org.BouncyCastle.Asn1
         internal DerIA5String(byte[] contents, bool clone)
         {
             if (null == contents)
-                throw new ArgumentNullException("contents");
+                throw new ArgumentNullException(nameof(contents));
 
             m_contents = clone ? Arrays.Clone(contents) : contents;
         }
 
+        /// <inheritdoc/>
         public override string GetString()
         {
             return Strings.FromAsciiByteArray(m_contents);
         }
 
-		public byte[] GetOctets()
+        /// <summary>Return the octets.</summary>
+        public byte[] GetOctets()
         {
             return Arrays.Clone(m_contents);
         }
@@ -152,6 +166,7 @@ namespace Org.BouncyCastle.Asn1
             return new PrimitiveDerEncoding(tagClass, tagNo, m_contents);
         }
 
+        /// <inheritdoc/>
         protected override bool Asn1Equals(Asn1Object asn1Object)
         {
             DerIA5String that = asn1Object as DerIA5String;
@@ -159,27 +174,28 @@ namespace Org.BouncyCastle.Asn1
                 && Arrays.AreEqual(this.m_contents, that.m_contents);
         }
 
+        /// <inheritdoc/>
         protected override int Asn1GetHashCode()
         {
             return Arrays.GetHashCode(m_contents);
         }
 
         /**
-		 * return true if the passed in String can be represented without
-		 * loss as an IA5String, false otherwise.
-		 *
-		 * @return true if in printable set, false otherwise.
-		 */
+         * return true if the passed in String can be represented without
+         * loss as an IA5String, false otherwise.
+         *
+         * @return true if in printable set, false otherwise.
+         */
         public static bool IsIA5String(string str)
-		{
-			foreach (char ch in str)
-			{
-				if (ch > 0x007f)
-					return false;
-			}
+        {
+            foreach (char ch in str)
+            {
+                if (ch > 0x007f)
+                    return false;
+            }
 
-			return true;
-		}
+            return true;
+        }
 
         internal static DerIA5String CreatePrimitive(byte[] contents)
         {

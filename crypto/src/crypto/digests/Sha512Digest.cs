@@ -5,47 +5,47 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Digests
 {
-    /**
-     * Draft FIPS 180-2 implementation of SHA-512. <b>Note:</b> As this is
-     * based on a draft this implementation is subject to change.
-     *
-     * <pre>
-     *         block  word  digest
-     * SHA-1   512    32    160
-     * SHA-256 512    32    256
-     * SHA-384 1024   64    384
-     * SHA-512 1024   64    512
-     * </pre>
-     */
+    /// <summary>Implementation of SHA-512 as defined in FIPS 180-2.</summary>
+    /// <remarks>
+    /// <pre>
+    ///         block  word  digest
+    /// SHA-1   512    32    160
+    /// SHA-256 512    32    256
+    /// SHA-384 1024   64    384
+    /// SHA-512 1024   64    512
+    /// </pre>
+    /// </remarks>
     public class Sha512Digest
         : LongDigest
     {
         private const int DigestLength = 64;
 
+        /// <summary>Initializes a new instance of <see cref="Sha512Digest"/>.</summary>
         public Sha512Digest()
         {
         }
 
-        /**
-         * Copy constructor.  This will copy the state of the provided
-         * message digest.
-         */
+        /// <summary>Initializes a new instance of <see cref="Sha512Digest"/> from an existing one.</summary>
+        /// <param name="t">The digest to copy from.</param>
         public Sha512Digest(
             Sha512Digest t)
             : base(t)
         {
         }
 
+        /// <inheritdoc/>
         public override string AlgorithmName
         {
             get { return "SHA-512"; }
         }
 
+        /// <inheritdoc/>
         public override int GetDigestSize()
         {
             return DigestLength;
         }
 
+        /// <inheritdoc/>
         public override int DoFinal(
             byte[]  output,
             int     outOff)
@@ -68,6 +68,7 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public override int DoFinal(Span<byte> output)
         {
             Finish();
@@ -107,17 +108,19 @@ namespace Org.BouncyCastle.Crypto.Digests
             H7 = 0x1f83d9abfb41bd6b;
             H8 = 0x5be0cd19137e2179;
         }
-		
-		public override IMemoable Copy()
-		{
-			return new Sha512Digest(this);
-		}
 
-		public override void Reset(IMemoable other)
-		{
-			Sha512Digest d = (Sha512Digest)other;
+        /// <inheritdoc/>
+        public override IMemoable Copy()
+        {
+            return new Sha512Digest(this);
+        }
 
-			CopyIn(d);
-		}
+        /// <inheritdoc/>
+        public override void Reset(IMemoable other)
+        {
+            Sha512Digest d = (Sha512Digest)other;
+
+            CopyIn(d);
+        }
     }
 }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -8,6 +10,7 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Asn1
 {
+    /// <summary>ASN.1 OBJECT IDENTIFIER type.</summary>
     public class DerObjectIdentifier
         : Asn1Object
     {
@@ -19,9 +22,34 @@ namespace Org.BouncyCastle.Asn1
 
             internal override Asn1Object FromImplicitPrimitive(DerOctetString octetString)
             {
-                return CreatePrimitive(octetString.GetOctets(), false);
+                return CreatePrimitive(octetString.GetOctets(), clone: false);
             }
         }
+
+        private sealed class ArcOrderComparer
+            : IComparer<DerObjectIdentifier>
+        {
+            public int Compare(DerObjectIdentifier x, DerObjectIdentifier y)
+            {
+                if (ReferenceEquals(x, y))
+                    return 0;
+                if (x == null)
+                    return -1;
+                if (y == null)
+                    return 1;
+
+                return Asn1RelativeOid.CompareContents(x.m_contents, y.m_contents);
+            }
+        }
+
+        /// <summary>
+        /// Orders OIDs numerically arc by arc, with a proper prefix before its extensions (e.g. 1.2 &lt; 1.2.3 &lt;
+        /// 1.2.10 &lt; 1.10). A null reference sorts first.
+        /// </summary>
+        /// <remarks>
+        /// Works directly on the contents octets, so never forces the (decimal) string form.
+        /// </remarks>
+        internal static IComparer<DerObjectIdentifier> ArcComparer { get; } = new ArcOrderComparer();
 
         /// <summary>Implementation limit on the length of the contents octets for an Object Identifier.</summary>
         /// <remarks>
@@ -33,19 +61,17 @@ namespace Org.BouncyCastle.Asn1
         private const int MaxContentsLength = 4096;
         private const int MaxIdentifierLength = MaxContentsLength * 4 + 1;
 
-        public static DerObjectIdentifier FromContents(byte[] contents)
-        {
-            if (contents == null)
-                throw new ArgumentNullException(nameof(contents));
+        /// <summary>Create an object identifier from the contents octets of its encoding.</summary>
+        /// <param name="contents">The contents octets.</param>
+        /// <returns>The object identifier.</returns>
+        public static DerObjectIdentifier FromContents(byte[] contents) =>
+            CreatePrimitive(contents ?? throw new ArgumentNullException(nameof(contents)), clone: true);
 
-            return CreatePrimitive(contents, true);
-        }
-
-        /**
-         * return an OID from the passed in object
-         *
-         * @exception ArgumentException if the object cannot be converted.
-         */
+        /// <summary>Return an <see cref="DerObjectIdentifier"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="DerObjectIdentifier"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="DerObjectIdentifier"/>, or null if <paramref name="obj"/> is null.</returns>
         public static DerObjectIdentifier GetInstance(object obj)
         {
             if (obj == null)
@@ -67,18 +93,22 @@ namespace Org.BouncyCastle.Asn1
                 }
                 catch (IOException e)
                 {
-                    throw new ArgumentException("failed to construct object identifier from byte[]: " + e.Message);
+                    throw new ArgumentException("failed to construct object identifier from byte[]", nameof(obj), e);
                 }
             }
 
-            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), "obj");
+            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
+        /// <summary>Return an <see cref="DerObjectIdentifier"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerObjectIdentifier"/>.</returns>
         public static DerObjectIdentifier GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
             /*
              * TODO[api] This block is for backward compatibility, but should be removed.
-             * 
+             *
              * - see https://github.com/bcgit/bc-java/issues/1015
              */
             if (!declaredExplicit && !taggedObject.IsParsed() && taggedObject.HasContextTag())
@@ -88,9 +118,15 @@ namespace Org.BouncyCastle.Asn1
                     return FromContents(Asn1OctetString.GetInstance(baseObject).GetOctets());
             }
 
-            return (DerObjectIdentifier)Meta.Instance.GetContextInstance(taggedObject, declaredExplicit);
+            return (DerObjectIdentifier)Meta.Instance.GetContextTagged(taggedObject, declaredExplicit);
         }
 
+        /// <summary>Return an <see cref="DerObjectIdentifier"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="DerObjectIdentifier"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static DerObjectIdentifier GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -102,11 +138,19 @@ namespace Org.BouncyCastle.Asn1
             return null;
         }
 
+        /// <summary>Return an <see cref="DerObjectIdentifier"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerObjectIdentifier"/>.</returns>
         public static DerObjectIdentifier GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
             return (DerObjectIdentifier)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
         }
 
+        /// <summary>Try to create an object identifier from its string form.</summary>
+        /// <param name="identifier">The dotted-decimal string.</param>
+        /// <param name="oid">On success, the object identifier.</param>
+        /// <returns>true if the string was valid, false otherwise.</returns>
         public static bool TryFromID(string identifier, out DerObjectIdentifier oid)
         {
             if (identifier == null)
@@ -132,6 +176,8 @@ namespace Org.BouncyCastle.Asn1
         private readonly byte[] m_contents;
         private string m_identifier;
 
+        /// <summary>Create a new <see cref="DerObjectIdentifier"/>.</summary>
+        /// <param name="identifier">The identifier.</param>
         public DerObjectIdentifier(string identifier)
         {
             CheckIdentifier(identifier);
@@ -149,6 +195,9 @@ namespace Org.BouncyCastle.Asn1
             m_identifier = identifier;
         }
 
+        /// <summary>Create an object identifier by appending a branch to this one.</summary>
+        /// <param name="branchID">The dotted-decimal branch to append.</param>
+        /// <returns>The new object identifier.</returns>
         public virtual DerObjectIdentifier Branch(string branchID)
         {
             Asn1RelativeOid.CheckIdentifier(branchID);
@@ -180,20 +229,20 @@ namespace Org.BouncyCastle.Asn1
             return new DerObjectIdentifier(contents, identifier);
         }
 
+        /// <summary>Return the ID.</summary>
         public string GetID()
         {
             return Objects.EnsureSingletonInitialized(ref m_identifier, m_contents, ParseContents);
         }
 
+        /// <summary>Gets the id.</summary>
         // TODO[api]
         //[Obsolete("Use 'GetID' instead")]
         public string Id => GetID();
 
-        /**
-         * Return  true if this oid is an extension of the passed in branch, stem.
-         * @param stem the arc or branch that is a possible parent.
-         * @return  true if the branch is on the passed in stem, false otherwise.
-         */
+        /// <summary>Return  true if this oid is an extension of the passed in branch, stem.</summary>
+        /// <param name="stem">The arc or branch that is a possible parent.</param>
+        /// <returns>true if the branch is on the passed in stem, false otherwise.</returns>
         public virtual bool On(DerObjectIdentifier stem)
         {
             byte[] contents = m_contents, stemContents = stem.m_contents;
@@ -203,14 +252,17 @@ namespace Org.BouncyCastle.Asn1
                 && Arrays.AreEqual(contents, 0, stemLength, stemContents, 0, stemLength);
         }
 
+        /// <inheritdoc/>
         public override string ToString() => GetID();
 
+        /// <inheritdoc/>
         protected override bool Asn1Equals(Asn1Object asn1Object)
         {
             return asn1Object is DerObjectIdentifier that
                 && Arrays.AreEqual(this.m_contents, that.m_contents);
         }
 
+        /// <inheritdoc/>
         protected override int Asn1GetHashCode()
         {
             return Arrays.GetHashCode(m_contents);
@@ -236,10 +288,11 @@ namespace Org.BouncyCastle.Asn1
             return new PrimitiveDerEncoding(tagClass, tagNo, m_contents);
         }
 
-        internal static void CheckContentsLength(int contentsLength)
+        private static int CheckContentsLength(int contentsLength)
         {
             if (contentsLength > MaxContentsLength)
                 throw new ArgumentException("exceeded OID contents length limit");
+            return contentsLength;
         }
 
         internal static void CheckIdentifier(string identifier)
@@ -252,29 +305,52 @@ namespace Org.BouncyCastle.Asn1
                 throw new FormatException("string " + identifier + " not a valid OID");
         }
 
-        internal static DerObjectIdentifier CreatePrimitive(byte[] contents, bool clone)
-        {
-            CheckContentsLength(contents.Length);
+        private static bool ContentsEquals(byte[] a, byte[] b, int bLen) => Arrays.AreEqual(a, 0, a.Length, b, 0, bLen);
 
-            uint index = (uint)Arrays.GetHashCode(contents);
+        internal static DerObjectIdentifier CreatePrimitive(DefiniteLengthInputStream defIn, byte[] tmp)
+        {
+            int contentsLength = CheckContentsLength(defIn.Remaining);
+
+            bool useTmp = contentsLength <= tmp.Length;
+            if (useTmp)
+            {
+                defIn.ReadAllIntoByteArray(tmp);
+            }
+            else
+            {
+                tmp = defIn.ToArray();
+            }
+
+            return CreatePrimitive(contents: tmp, contentsLength, clone: useTmp);
+        }
+
+        private static DerObjectIdentifier CreatePrimitive(byte[] contents, bool clone) =>
+            CreatePrimitive(contents, CheckContentsLength(contents.Length), clone);
+
+        private static DerObjectIdentifier CreatePrimitive(byte[] contents, int contentsLength, bool clone)
+        {
+            Debug.Assert(clone || contents.Length == contentsLength);
+
+            uint index = (uint)Arrays.GetHashCode(contents, 0, contentsLength);
 
             index ^= index >> 20;
             index ^= index >> 10;
             index &= 1023;
 
             var originalEntry = Volatile.Read(ref Cache[index]);
-            if (originalEntry != null && Arrays.AreEqual(contents, originalEntry.m_contents))
+            if (originalEntry != null && ContentsEquals(originalEntry.m_contents, contents, contentsLength))
                 return originalEntry;
 
-            if (!Asn1RelativeOid.IsValidContents(contents))
+            if (!Asn1RelativeOid.IsValidContents(contents, contentsLength))
                 throw new ArgumentException("invalid OID contents", nameof(contents));
 
-            var newEntry = new DerObjectIdentifier(clone ? Arrays.Clone(contents) : contents, identifier: null);
+            var newContents = clone ? Arrays.CopySegment(contents, 0, contentsLength) : contents;
+            var newEntry = new DerObjectIdentifier(newContents, identifier: null);
 
             var exchangedEntry = Interlocked.CompareExchange(ref Cache[index], newEntry, originalEntry);
             if (exchangedEntry != originalEntry)
             {
-                if (exchangedEntry != null && Arrays.AreEqual(contents, exchangedEntry.m_contents))
+                if (exchangedEntry != null && ContentsEquals(exchangedEntry.m_contents, contents, contentsLength))
                     return exchangedEntry;
             }
 
@@ -380,38 +456,84 @@ namespace Org.BouncyCastle.Asn1
             return objId.ToString();
         }
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         private static byte[] ParseIdentifier(string identifier)
         {
-            MemoryStream bOut = new MemoryStream();
-            OidTokenizer tok = new OidTokenizer(identifier);
+            int contentsLimit = identifier.Length / 2;
+            Span<byte> buf = contentsLimit <= 1024
+                ? stackalloc byte[contentsLimit]
+                : new byte[contentsLimit];
 
-            string token = tok.NextToken();
-            int first = int.Parse(token) * 40;
+            uint extra = (uint)(identifier[0] - '0') * 40U;
 
-            token = tok.NextToken();
-            if (token.Length <= 18)
+            int i = 2, j = 2, off = 0;
+            while (++j < identifier.Length)
             {
-                Asn1RelativeOid.WriteField(bOut, first + long.Parse(token));
+                if (identifier[j] == '.')
+                {
+                    WriteField(buf, ref off, identifier, i, j, extra);
+                    extra = 0U;
+                    i = j + 1;
+                    j = i;
+                }
+            }
+            WriteField(buf, ref off, identifier, i, j, extra);
+
+            return buf[..off].ToArray();
+        }
+
+        private static void WriteField(Span<byte> buf, ref int off, string identifier, int from, int to, uint extra)
+        {
+            int length = to - from;
+            if (length <= 19)
+            {
+                var fieldValue = ulong.Parse(identifier.AsSpan(from, length)) + extra;
+                Asn1RelativeOid.WriteField(buf, ref off, fieldValue);
             }
             else
             {
-                Asn1RelativeOid.WriteField(bOut, new BigInteger(token).Add(BigInteger.ValueOf(first)));
+                var fieldValue = new BigInteger(identifier.Substring(from, length)).Add(BigInteger.ValueOf(extra));
+                Asn1RelativeOid.WriteField(buf, ref off, fieldValue);
             }
-
-            while (tok.HasMoreTokens)
-            {
-                token = tok.NextToken();
-                if (token.Length <= 18)
-                {
-                    Asn1RelativeOid.WriteField(bOut, long.Parse(token));
-                }
-                else
-                {
-                    Asn1RelativeOid.WriteField(bOut, new BigInteger(token));
-                }
-            }
-
-            return bOut.ToArray();
         }
+#else
+        private static byte[] ParseIdentifier(string identifier)
+        {
+            int contentsLimit = identifier.Length / 2;
+            MemoryStream buf = new MemoryStream(capacity: contentsLimit);
+
+            uint extra = (uint)(identifier[0] - '0') * 40U;
+
+            int i = 2, j = 2;
+            while (++j < identifier.Length)
+            {
+                if (identifier[j] == '.')
+                {
+                    WriteField(buf, identifier, i, j, extra);
+                    extra = 0U;
+                    i = j + 1;
+                    j = i;
+                }
+            }
+            WriteField(buf, identifier, i, j, extra);
+
+            return buf.ToArray();
+        }
+
+        private static void WriteField(MemoryStream buf, string identifier, int from, int to, uint extra)
+        {
+            string token = identifier.Substring(from, to - from);
+            if (token.Length <= 19)
+            {
+                var fieldValue = ulong.Parse(token) + extra;
+                Asn1RelativeOid.WriteField(buf, fieldValue);
+            }
+            else
+            {
+                var fieldValue = new BigInteger(token).Add(BigInteger.ValueOf(extra));
+                Asn1RelativeOid.WriteField(buf, fieldValue);
+            }
+        }
+#endif
     }
 }

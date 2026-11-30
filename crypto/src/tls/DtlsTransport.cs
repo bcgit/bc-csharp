@@ -1,12 +1,17 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 
+using Org.BouncyCastle.Utilities;
+
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>Flags describing the properties of a DTLS record.</summary>
     [Flags]
     public enum DtlsRecordFlags
     {
+        /// <summary>No flags are set.</summary>
         None = 0,
 
         /// <summary>The record is newer (by epoch and sequence number) than any record received previously.</summary>
@@ -16,18 +21,21 @@ namespace Org.BouncyCastle.Tls
         UsesConnectionID = 2,
     }
 
+    /// <summary>A callback that is notified of the properties of a DTLS record.</summary>
+    /// <param name="flags">The flags describing the record.</param>
     public delegate void DtlsRecordCallback(DtlsRecordFlags flags);
 
+    /// <summary>
+    /// A DTLS connection established by <see cref="DtlsClientProtocol"/> or <see cref="DtlsServerProtocol"/>.
+    /// </summary>
     public class DtlsTransport
         : DatagramTransport
     {
         private readonly DtlsRecordLayer m_recordLayer;
-        private readonly bool m_ignoreCorruptRecords;
 
-        internal DtlsTransport(DtlsRecordLayer recordLayer, bool ignoreCorruptRecords)
+        internal DtlsTransport(DtlsRecordLayer recordLayer)
         {
             m_recordLayer = recordLayer;
-            m_ignoreCorruptRecords = ignoreCorruptRecords;
         }
 
         /// <exception cref="IOException"/>
@@ -49,15 +57,13 @@ namespace Org.BouncyCastle.Tls
         }
 
         // TODO[api] Add to DatagramTransport (with a default null parameter)
+        /// <remarks>
+        /// A <paramref name="waitMillis"/> of zero is interpreted as an infinite timeout.
+        /// </remarks>
         /// <exception cref="IOException"/>
         public virtual int Receive(byte[] buf, int off, int len, int waitMillis, DtlsRecordCallback recordCallback)
         {
-            if (null == buf)
-                throw new ArgumentNullException("buf");
-            if (off < 0 || off >= buf.Length)
-                throw new ArgumentException("invalid offset: " + off, "off");
-            if (len < 0 || len > buf.Length - off)
-                throw new ArgumentException("invalid length: " + len, "len");
+            Arrays.ValidateSegment(buf, off, len);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             return Receive(buf.AsSpan(off, len), waitMillis, recordCallback);
@@ -69,11 +75,13 @@ namespace Org.BouncyCastle.Tls
             {
                 return m_recordLayer.Receive(buf, off, len, waitMillis, recordCallback);
             }
+            catch (TlsFatalAlertReceived)
+            {
+                Debug.Assert(m_recordLayer.IsFailed);
+                throw;
+            }
             catch (TlsFatalAlert fatalAlert)
             {
-                if (m_ignoreCorruptRecords && AlertDescription.bad_record_mac == fatalAlert.AlertDescription)
-                    return -1;
-
                 m_recordLayer.Fail(fatalAlert.AlertDescription);
                 throw;
             }
@@ -111,12 +119,7 @@ namespace Org.BouncyCastle.Tls
         /// <exception cref="IOException"/>
         public virtual int ReceivePending(byte[] buf, int off, int len, DtlsRecordCallback recordCallback = null)
         {
-            if (null == buf)
-                throw new ArgumentNullException("buf");
-            if (off < 0 || off >= buf.Length)
-                throw new ArgumentException("invalid offset: " + off, "off");
-            if (len < 0 || len > buf.Length - off)
-                throw new ArgumentException("invalid length: " + len, "len");
+            Arrays.ValidateSegment(buf, off, len);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             return ReceivePending(buf.AsSpan(off, len), recordCallback);
@@ -125,11 +128,13 @@ namespace Org.BouncyCastle.Tls
             {
                 return m_recordLayer.ReceivePending(buf, off, len, recordCallback);
             }
+            catch (TlsFatalAlertReceived)
+            {
+                Debug.Assert(m_recordLayer.IsFailed);
+                throw;
+            }
             catch (TlsFatalAlert fatalAlert)
             {
-                if (m_ignoreCorruptRecords && AlertDescription.bad_record_mac == fatalAlert.AlertDescription)
-                    return -1;
-
                 m_recordLayer.Fail(fatalAlert.AlertDescription);
                 throw;
             }
@@ -171,6 +176,9 @@ namespace Org.BouncyCastle.Tls
         }
 
         // TODO[api] Add to DatagramTransport (with a default null parameter)
+        /// <remarks>
+        /// A <paramref name="waitMillis"/> of zero is interpreted as an infinite timeout.
+        /// </remarks>
         /// <exception cref="IOException"/>
         public virtual int Receive(Span<byte> buffer, int waitMillis, DtlsRecordCallback recordCallback)
         {
@@ -181,11 +189,13 @@ namespace Org.BouncyCastle.Tls
             {
                 return m_recordLayer.Receive(buffer, waitMillis, recordCallback);
             }
+            catch (TlsFatalAlertReceived)
+            {
+                Debug.Assert(m_recordLayer.IsFailed);
+                throw;
+            }
             catch (TlsFatalAlert fatalAlert)
             {
-                if (m_ignoreCorruptRecords && AlertDescription.bad_record_mac == fatalAlert.AlertDescription)
-                    return -1;
-
                 m_recordLayer.Fail(fatalAlert.AlertDescription);
                 throw;
             }
@@ -226,11 +236,13 @@ namespace Org.BouncyCastle.Tls
             {
                 return m_recordLayer.ReceivePending(buffer, recordCallback);
             }
+            catch (TlsFatalAlertReceived)
+            {
+                Debug.Assert(m_recordLayer.IsFailed);
+                throw;
+            }
             catch (TlsFatalAlert fatalAlert)
             {
-                if (m_ignoreCorruptRecords && AlertDescription.bad_record_mac == fatalAlert.AlertDescription)
-                    return -1;
-
                 m_recordLayer.Fail(fatalAlert.AlertDescription);
                 throw;
             }
@@ -267,12 +279,7 @@ namespace Org.BouncyCastle.Tls
         /// <exception cref="IOException"/>
         public virtual void Send(byte[] buf, int off, int len)
         {
-            if (null == buf)
-                throw new ArgumentNullException("buf");
-            if (off < 0 || off >= buf.Length)
-                throw new ArgumentException("invalid offset: " + off, "off");
-            if (len < 0 || len > buf.Length - off)
-                throw new ArgumentException("invalid length: " + len, "len");
+            Arrays.ValidateSegment(buf, off, len);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Send(buf.AsSpan(off, len));
@@ -317,6 +324,7 @@ namespace Org.BouncyCastle.Tls
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual void Send(ReadOnlySpan<byte> buffer)
         {
             try

@@ -14,7 +14,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.Tests
     public class JPakeUtilitiesTest
         : SimpleTest
     {
-        private static readonly BigInteger Ten = BigInteger.ValueOf(10);
+        private static readonly BigInteger Ten = BigInteger.Ten;
 
         public override void PerformTest()
         {
@@ -38,6 +38,37 @@ namespace Org.BouncyCastle.Crypto.Agreement.Tests
             string resultText = Perform().ToString();
 
             Assert.AreEqual(Name + ": Okay", resultText);
+        }
+
+        /// <summary>
+        /// The scalar arithmetic mod q runs in fixed time on operands in [0, q); direct callers may still pass values
+        /// outside that range, which are reduced first as before.
+        /// </summary>
+        [Test]
+        public void TestScalarArithmetic()
+        {
+            JPakePrimeOrderGroup pg1 = JPakePrimeOrderGroups.SUN_JCE_1024;
+            BigInteger p = pg1.P, q = pg1.Q, g = pg1.G;
+
+            SecureRandom random = new SecureRandom();
+            IDigest digest = new Sha256Digest();
+
+            BigInteger x2 = JPakeUtilities.GenerateX2(q, random);
+            BigInteger s = JPakeUtilities.CalculateS(q, "password".ToCharArray());
+            BigInteger expected = x2.Multiply(s).Mod(q);
+
+            Assert.AreEqual(expected, JPakeUtilities.CalculateX2s(q, x2, s));
+            Assert.AreEqual(expected, JPakeUtilities.CalculateX2s(q, x2.Add(q), s.Subtract(q)));
+
+            foreach (BigInteger x in new BigInteger[]{ x2, x2.Add(q), x2.Subtract(q) })
+            {
+                BigInteger gx = g.ModPow(x, p);
+                BigInteger[] zkp = JPakeUtilities.CalculateZeroKnowledgeProof(p, q, g, gx, x, "participantId", digest,
+                    random);
+
+                // throws if the proof does not hold
+                JPakeUtilities.ValidateZeroKnowledgeProof(p, q, g, gx, zkp, "participantId", digest);
+            }
         }
 
         public void TestValidateGx4()
@@ -117,10 +148,10 @@ namespace Org.BouncyCastle.Crypto.Agreement.Tests
             BigInteger x3 = JPakeUtilities.GenerateX1(pg1.Q, random);
             BigInteger x4 = JPakeUtilities.GenerateX2(pg1.Q, random);
 
-            BigInteger gx1 = JPakeUtilities.CalculateGx(pg1.P, pg1.G, x1);
-            BigInteger gx2 = JPakeUtilities.CalculateGx(pg1.P, pg1.G, x2);
-            BigInteger gx3 = JPakeUtilities.CalculateGx(pg1.P, pg1.G, x3);
-            BigInteger gx4 = JPakeUtilities.CalculateGx(pg1.P, pg1.G, x4);
+            BigInteger gx1 = JPakeUtilities.CalculateGx(pg1.P, pg1.Q, pg1.G, x1, random);
+            BigInteger gx2 = JPakeUtilities.CalculateGx(pg1.P, pg1.Q, pg1.G, x2, random);
+            BigInteger gx3 = JPakeUtilities.CalculateGx(pg1.P, pg1.Q, pg1.G, x3, random);
+            BigInteger gx4 = JPakeUtilities.CalculateGx(pg1.P, pg1.Q, pg1.G, x4, random);
 
             BigInteger gB = JPakeUtilities.CalculateGA(pg1.P, gx3, gx1, gx2);
 
@@ -186,7 +217,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.Tests
             IDigest digest1 = new Sha256Digest();
 
             BigInteger x1 = JPakeUtilities.GenerateX1(pg1.Q, random);
-            BigInteger gx1 = JPakeUtilities.CalculateGx(pg1.P, pg1.G, x1);
+            BigInteger gx1 = JPakeUtilities.CalculateGx(pg1.P, pg1.Q, pg1.G, x1, random);
             string participantId1 = "participant1";
 
             BigInteger[] zkp1 = JPakeUtilities.CalculateZeroKnowledgeProof(pg1.P, pg1.Q, pg1.G, gx1, x1, participantId1, digest1, random);
@@ -235,7 +266,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.Tests
 
             // wrong gx
             BigInteger x2 = JPakeUtilities.GenerateX2(pg1.Q, random);
-            BigInteger gx2 = JPakeUtilities.CalculateGx(pg1.P, pg1.G, x2);
+            BigInteger gx2 = JPakeUtilities.CalculateGx(pg1.P, pg1.Q, pg1.G, x2, random);
             try
             {
                 JPakeUtilities.ValidateZeroKnowledgeProof(pg1.P, pg1.Q, pg1.G, gx2, zkp1, participantId1, digest1);

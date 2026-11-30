@@ -8,27 +8,36 @@ using Org.BouncyCastle.Asn1.EdEC;
 using Org.BouncyCastle.Asn1.Gnu;
 using Org.BouncyCastle.Asn1.Oiw;
 using Org.BouncyCastle.Asn1.Pkcs;
-using Org.BouncyCastle.Asn1.Rosstandart;
 using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Kems.MLKem;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Pkcs;
 using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Security
 {
+    /// <summary>Factory for private keys, creating the appropriate key parameters from a PKCS#8 encoding.</summary>
     public static class PrivateKeyFactory
     {
+        /// <summary>Create a private key from an encoded PrivateKeyInfo.</summary>
+        /// <param name="privateKeyInfoData">The encoded PrivateKeyInfo.</param>
         public static AsymmetricKeyParameter CreateKey(byte[] privateKeyInfoData) =>
             CreateKey(PrivateKeyInfo.GetInstance(privateKeyInfoData));
 
+        /// <summary>Create a private key from an encoded PrivateKeyInfo read from a stream.</summary>
+        /// <param name="inStr">The stream to read from.</param>
         public static AsymmetricKeyParameter CreateKey(Stream inStr) =>
             CreateKey(PrivateKeyInfo.GetInstance(Asn1Object.FromStream(inStr)));
 
+        /// <summary>Create a private key from a PrivateKeyInfo.</summary>
+        /// <param name="keyInfo">The PrivateKeyInfo.</param>
+        /// <exception cref="SecurityUtilityException">The key algorithm is not recognised.</exception>
+        /// <exception cref="ArgumentException">The key data is invalid for its algorithm.</exception>
         public static AsymmetricKeyParameter CreateKey(PrivateKeyInfo keyInfo)
         {
             AlgorithmIdentifier algID = keyInfo.PrivateKeyAlgorithm;
@@ -53,7 +62,7 @@ namespace Org.BouncyCastle.Security
                     keyStructure.Coefficient);
             }
             // TODO?
-            //			else if (algOid.Equals(X9ObjectIdentifiers.DHPublicNumber))
+            //else if (algOid.Equals(X9ObjectIdentifiers.DHPublicNumber))
             else if (algOid.Equals(PkcsObjectIdentifiers.DhKeyAgreement))
             {
                 DHParameter para = DHParameter.GetInstance(algID.Parameters);
@@ -88,119 +97,58 @@ namespace Org.BouncyCastle.Security
 
                 return new DsaPrivateKeyParameters(derX.Value, parameters);
             }
+            /*
+             * TODO id-ecDH (SecObjectIdentifiers.ecdh) and/or id-ecMQV (SecObjectIdentifiers.ecmqv) could be supported
+             * if we could properly restrict usage of the resulting key.
+             */
             else if (algOid.Equals(X9ObjectIdentifiers.IdECPublicKey))
             {
+                /*
+                 * TODO Consistency checks in case parameters and/or public key are specified at both the
+                 * PrivateKeyInfo and ECPrivateKey levels?
+                 */
                 ECPrivateKeyStructure ecPrivateKey = ECPrivateKeyStructure.GetInstance(keyInfo.ParsePrivateKey());
-
-                X962Parameters parameters = X962Parameters.GetInstance(algID.Parameters.ToAsn1Object());
-                if (parameters.IsNamedCurve)
-                {
-                    return new ECPrivateKeyParameters(
-                        algorithm: "EC",
-                        d: ecPrivateKey.GetKey(),
-                        publicKeyParamSet: DerObjectIdentifier.GetInstance(parameters.Parameters));
-                }
-
-                X9ECParameters x9 = X9ECParameters.GetInstance(parameters.Parameters);
-                return new ECPrivateKeyParameters(
-                    algorithm: "EC",
-                    d: ecPrivateKey.GetKey(),
-                    parameters: new ECDomainParameters(x9));
+                X962Parameters parameters = X962Parameters.GetInstance(algID.Parameters);
+                ECDomainParameters domainParameters = ECDomainParameters.FromX962Parameters(parameters);
+                return new ECPrivateKeyParameters("EC", ecPrivateKey.GetKey(), domainParameters);
             }
-            else if (algOid.Equals(CryptoProObjectIdentifiers.GostR3410x2001) ||
-                     algOid.Equals(RosstandartObjectIdentifiers.id_tc26_gost_3410_12_512) ||
-                     algOid.Equals(RosstandartObjectIdentifiers.id_tc26_gost_3410_12_256))
+            else if (ECGost3410Utilities.IsKeyAlgorithmOid(algOid))
             {
-                Asn1Object p = algID.Parameters.ToAsn1Object();
-                Gost3410PublicKeyAlgParameters gostParams = Gost3410PublicKeyAlgParameters.GetInstance(p);
+                var ecGost3410Parameters = ECGost3410Utilities.CreateECGost3410Parameters(algID);
 
-                ECGost3410Parameters ecSpec;
                 BigInteger d;
 
-                if (p is Asn1Sequence seq && (seq.Count == 2 || seq.Count == 3))
+                /*
+                 * TODO[ecgost3410] The raw and ASN.1 forms are ambiguous:
+                 * 1. If we check for raw first, then we might mistake a short ASN.1 encoding for raw.
+                 * 2. If we check for ASN.1 first, we might accidentally parse a raw key successfully.
+                 */
+                int fieldSize = ECGost3410Utilities.GetFieldElementEncodingLength(ecGost3410Parameters);
+                if ((fieldSize == 32 || fieldSize == 64) && keyInfo.PrivateKeyLength == fieldSize)
                 {
-                    X9ECParameters ecP = ECGost3410NamedCurves.GetByOid(gostParams.PublicKeyParamSet);
-                    if (ecP == null)
-                        throw new ArgumentException("Unrecognized curve OID for GostR3410x2001 private key");
-
-                    ecSpec = new ECGost3410Parameters(
-                        new ECNamedDomainParameters(gostParams.PublicKeyParamSet, ecP),
-                        gostParams.PublicKeyParamSet,
-                        gostParams.DigestParamSet,
-                        gostParams.EncryptionParamSet);
-
-                    int privateKeyLength = keyInfo.PrivateKeyLength;
-
-                    if (privateKeyLength == 32 || privateKeyLength == 64)
-                    {
-                        d = new BigInteger(1, keyInfo.PrivateKey.GetOctets(), bigEndian: false);
-                    }
-                    else
-                    {
-                        Asn1Object privKey = keyInfo.ParsePrivateKey();
-                        if (privKey is DerInteger derInteger)
-                        {
-                            d = derInteger.PositiveValue;
-                        }
-                        else
-                        {
-                            byte[] dVal = Asn1OctetString.GetInstance(privKey).GetOctets();
-                            d = new BigInteger(1, dVal, bigEndian: false);
-                        }
-                    }
+                    d = new BigInteger(1, keyInfo.PrivateKey.GetOctets(), bigEndian: false);
                 }
                 else
                 {
-                    X962Parameters x962Parameters = X962Parameters.GetInstance(p);
+                    Asn1Object privateKey = keyInfo.ParsePrivateKey();
 
-                    if (x962Parameters.IsNamedCurve)
+                    if (DerInteger.GetOptional(privateKey) is DerInteger integer)
                     {
-                        DerObjectIdentifier oid = DerObjectIdentifier.GetInstance(x962Parameters.Parameters);
-                        X9ECParameters ecP = ECNamedCurveTable.GetByOid(oid);
-                        if (ecP == null)
-                            throw new ArgumentException("Unrecognized curve OID for GostR3410x2001 private key");
-
-                        ecSpec = new ECGost3410Parameters(
-                            new ECNamedDomainParameters(oid, ecP),
-                            gostParams.PublicKeyParamSet,
-                            gostParams.DigestParamSet,
-                            gostParams.EncryptionParamSet);
+                        d = integer.PositiveValue;
                     }
-                    else if (x962Parameters.IsImplicitlyCA)
+                    else if (Asn1OctetString.GetOptional(privateKey) is Asn1OctetString octetString)
                     {
-                        ecSpec = null;
+                        d = new BigInteger(1, octetString.GetOctets(), bigEndian: false);
                     }
                     else
                     {
-                        X9ECParameters ecP = X9ECParameters.GetInstance(x962Parameters.Parameters);
-
-                        ecSpec = new ECGost3410Parameters(
-                            new ECNamedDomainParameters(algOid, ecP),
-                            gostParams.PublicKeyParamSet,
-                            gostParams.DigestParamSet,
-                            gostParams.EncryptionParamSet);
-                    }
-
-                    Asn1Object privKey = keyInfo.ParsePrivateKey();
-                    if (privKey is DerInteger derD)
-                    {
-                        d = derD.Value;
-                    }
-                    else
-                    {
-                        ECPrivateKeyStructure ec = ECPrivateKeyStructure.GetInstance(privKey);
-
-                        d = ec.GetKey();
+                        d = ECPrivateKeyStructure.GetInstance(privateKey).GetKey();
                     }
                 }
 
-                return new ECPrivateKeyParameters(
-                    d,
-                    new ECGost3410Parameters(
-                        ecSpec,
-                        gostParams.PublicKeyParamSet,
-                        gostParams.DigestParamSet,
-                        gostParams.EncryptionParamSet));
+                string algorithm = ECGost3410Utilities.GetAlgorithmName(algOid, ecGost3410Parameters);
+
+                return new ECPrivateKeyParameters(algorithm, d, ecGost3410Parameters);
             }
             else if (algOid.Equals(CryptoProObjectIdentifiers.GostR3410x94))
             {
@@ -246,93 +194,6 @@ namespace Org.BouncyCastle.Security
             {
                 return new Ed448PrivateKeyParameters(GetRawKey(keyInfo));
             }
-            else if (algOid.Equals(RosstandartObjectIdentifiers.id_tc26_gost_3410_12_256)
-                ||   algOid.Equals(RosstandartObjectIdentifiers.id_tc26_gost_3410_12_512)
-                ||   algOid.Equals(RosstandartObjectIdentifiers.id_tc26_agreement_gost_3410_12_256)
-                ||   algOid.Equals(RosstandartObjectIdentifiers.id_tc26_agreement_gost_3410_12_512))
-            {
-                Gost3410PublicKeyAlgParameters gostParams = Gost3410PublicKeyAlgParameters.GetInstance(
-                    keyInfo.PrivateKeyAlgorithm.Parameters);
-                ECGost3410Parameters ecSpec;
-                BigInteger d;
-                Asn1Object p = keyInfo.PrivateKeyAlgorithm.Parameters.ToAsn1Object();
-                if (p is Asn1Sequence && (Asn1Sequence.GetInstance(p).Count == 2 || Asn1Sequence.GetInstance(p).Count == 3))
-                {
-                    X9ECParameters ecP = ECGost3410NamedCurves.GetByOid(gostParams.PublicKeyParamSet);
-
-                    ecSpec = new ECGost3410Parameters(
-                        new ECNamedDomainParameters(
-                            gostParams.PublicKeyParamSet, ecP),
-                            gostParams.PublicKeyParamSet,
-                            gostParams.DigestParamSet,
-                            gostParams.EncryptionParamSet);
-
-                    int privateKeyLength = keyInfo.PrivateKeyLength;
-
-                    if (privateKeyLength == 32 || privateKeyLength == 64)
-                    {
-                        d = new BigInteger(1, keyInfo.PrivateKey.GetOctets(), bigEndian: false);
-                    }
-                    else
-                    {
-                        Asn1Encodable privKey = keyInfo.ParsePrivateKey();
-                        if (privKey is DerInteger)
-                        {
-                            d = DerInteger.GetInstance(privKey).PositiveValue;
-                        }
-                        else
-                        {
-                            byte[] dVal = Asn1OctetString.GetInstance(privKey).GetOctets();
-                            d = new BigInteger(1, dVal, bigEndian: false);
-                        }
-                    }
-                }
-                else
-                {
-                    X962Parameters parameters = X962Parameters.GetInstance(keyInfo.PrivateKeyAlgorithm.Parameters);
-
-                    if (parameters.IsNamedCurve)
-                    {
-                        DerObjectIdentifier oid = DerObjectIdentifier.GetInstance(parameters.Parameters);
-                        X9ECParameters ecP = ECKeyPairGenerator.FindECCurveByOid(oid);
-
-                        ecSpec = new ECGost3410Parameters(new ECNamedDomainParameters(oid, ecP),
-                            gostParams.PublicKeyParamSet, gostParams.DigestParamSet,
-                            gostParams.EncryptionParamSet);
-                    }
-                    else if (parameters.IsImplicitlyCA)
-                    {
-                        ecSpec = null;
-                    }
-                    else
-                    {
-                        X9ECParameters ecP = X9ECParameters.GetInstance(parameters.Parameters);
-                        ecSpec = new ECGost3410Parameters(new ECNamedDomainParameters(algOid, ecP),
-                            gostParams.PublicKeyParamSet, gostParams.DigestParamSet,
-                            gostParams.EncryptionParamSet);
-                    }
-
-                    Asn1Encodable privKey = keyInfo.ParsePrivateKey();
-                    if (privKey is DerInteger)
-                    {
-                        DerInteger derD = DerInteger.GetInstance(privKey);
-                        d = derD.Value;
-                    }
-                    else
-                    {
-                        ECPrivateKeyStructure ec = ECPrivateKeyStructure.GetInstance(privKey);
-                        d = ec.GetKey();
-                    }
-                }
-
-                return new ECPrivateKeyParameters(
-                    d,
-                    new ECGost3410Parameters(
-                        ecSpec,
-                        gostParams.PublicKeyParamSet,
-                        gostParams.DigestParamSet,
-                        gostParams.EncryptionParamSet));
-            }
             else if (MLDsaParameters.ByOid.TryGetValue(algOid, out MLDsaParameters mlDsaParameters))
             {
                 // NOTE: We ignore the publicKey field since the private key already includes the public key
@@ -361,7 +222,7 @@ namespace Org.BouncyCastle.Security
                         // SeedOnly is a [CONTEXT 0] IMPLICIT OCTET STRING
                         if (taggedSeedOnly.HasContextTag(0))
                         {
-                            var seed = Asn1OctetString.GetInstance(taggedSeedOnly, declaredExplicit: false).GetOctets();
+                            var seed = Asn1OctetString.GetTagged(taggedSeedOnly, declaredExplicit: false).GetOctets();
                             return MLDsaPrivateKeyParameters.FromSeed(mlDsaParameters, seed);
                         }
                     }
@@ -382,6 +243,12 @@ namespace Org.BouncyCastle.Security
                             var fromSeed = MLDsaPrivateKeyParameters.FromSeed(mlDsaParameters, seed,
                                 preferredFormat: MLDsaPrivateKeyParameters.Format.SeedAndEncoding);
 
+                            /*
+                             * RFC 9881 8.2. When receiving a private key that contains both the seed and the
+                             * expandedKey, the recipient SHOULD perform a seed consistency check to ensure that the
+                             * sender properly generated the private key. [..] If the check is done and the seed and the
+                             * expandedKey are not consistent, the recipient MUST reject the private key as malformed.
+                             */
                             if (!Arrays.FixedTimeEquals(fromSeed.GetEncoded(), encoding))
                                 throw new ArgumentException("inconsistent " + mlDsaParameters.Name + " private key");
 
@@ -396,6 +263,13 @@ namespace Org.BouncyCastle.Security
 
                 throw new ArgumentException("invalid " + mlDsaParameters.Name + " private key");
             }
+            else if (CompositeMLDsaParameters.ByOid.TryGetValue(algOid,
+                out CompositeMLDsaParameters compositeMLDsaParameters))
+            {
+                // NOTE: We ignore the publicKey field since both components are recoverable from the private key
+                return CompositeMLDsaPrivateKeyParameters.FromEncoding(compositeMLDsaParameters,
+                    keyInfo.PrivateKey.GetOctets());
+            }
             else if (MLKemParameters.ByOid.TryGetValue(algOid, out MLKemParameters mlKemParameters))
             {
                 // NOTE: We ignore the publicKey field since the private key already includes the public key
@@ -406,12 +280,10 @@ namespace Org.BouncyCastle.Security
 
                 // TODO[api] Eventually remove legacy support for raw octets
                 {
-                    var parameterSet = mlKemParameters.ParameterSet;
-
-                    if (length == parameterSet.SeedLength)
+                    if (length == MLKemEngine.SeedBytes)
                         return MLKemPrivateKeyParameters.FromSeed(mlKemParameters, seed: privateKey.GetOctets());
 
-                    if (length == parameterSet.PrivateKeyLength)
+                    if (length == mlKemParameters.ParameterSet.Engine.SecretKeyBytes)
                         return MLKemPrivateKeyParameters.FromEncoding(mlKemParameters, encoding: privateKey.GetOctets());
                 }
 
@@ -424,7 +296,7 @@ namespace Org.BouncyCastle.Security
                         // SeedOnly is a [CONTEXT 0] IMPLICIT OCTET STRING
                         if (taggedSeedOnly.HasContextTag(0))
                         {
-                            var seed = Asn1OctetString.GetInstance(taggedSeedOnly, declaredExplicit: false).GetOctets();
+                            var seed = Asn1OctetString.GetTagged(taggedSeedOnly, declaredExplicit: false).GetOctets();
                             return MLKemPrivateKeyParameters.FromSeed(mlKemParameters, seed);
                         }
                     }
@@ -511,18 +383,35 @@ namespace Org.BouncyCastle.Security
         }
 #endif
 
+        /// <summary>Decrypt and create a private key from an EncryptedPrivateKeyInfo.</summary>
+        /// <param name="passPhrase">The password.</param>
+        /// <param name="encInfo">The encrypted private key info.</param>
         public static AsymmetricKeyParameter DecryptKey(char[] passPhrase, EncryptedPrivateKeyInfo encInfo) =>
             CreateKey(PrivateKeyInfoFactory.CreatePrivateKeyInfo(passPhrase, encInfo));
 
+        /// <summary>Decrypt and create a private key from an encoded EncryptedPrivateKeyInfo.</summary>
+        /// <param name="passPhrase">The password.</param>
+        /// <param name="encryptedPrivateKeyInfoData">The encoded encrypted private key info.</param>
         public static AsymmetricKeyParameter DecryptKey(char[] passPhrase, byte[] encryptedPrivateKeyInfoData) =>
             DecryptKey(passPhrase, EncryptedPrivateKeyInfo.GetInstance(encryptedPrivateKeyInfoData));
 
+        /// <summary>Decrypt and create a private key from an encoded EncryptedPrivateKeyInfo read from a stream.
+        /// </summary>
+        /// <param name="passPhrase">The password.</param>
+        /// <param name="encryptedPrivateKeyInfoStream">The stream to read from.</param>
         public static AsymmetricKeyParameter DecryptKey(char[] passPhrase, Stream encryptedPrivateKeyInfoStream)
         {
             return DecryptKey(passPhrase,
                 EncryptedPrivateKeyInfo.GetInstance(Asn1Object.FromStream(encryptedPrivateKeyInfoStream)));
         }
 
+        /// <summary>Encrypt a private key with a password-based encryption algorithm.</summary>
+        /// <param name="algorithm">The object identifier of the algorithm.</param>
+        /// <param name="passPhrase">The password.</param>
+        /// <param name="salt">The salt.</param>
+        /// <param name="iterationCount">The iteration count.</param>
+        /// <param name="key">The private key.</param>
+        /// <returns>The encoded EncryptedPrivateKeyInfo.</returns>
         public static byte[] EncryptKey(
             DerObjectIdentifier algorithm,
             char[] passPhrase,
@@ -534,6 +423,13 @@ namespace Org.BouncyCastle.Security
                 algorithm, passPhrase, salt, iterationCount, key).GetEncoded();
         }
 
+        /// <summary>Encrypt a private key with a password-based encryption algorithm.</summary>
+        /// <param name="algorithm">The name or object identifier (as a string) of the algorithm.</param>
+        /// <param name="passPhrase">The password.</param>
+        /// <param name="salt">The salt.</param>
+        /// <param name="iterationCount">The iteration count.</param>
+        /// <param name="key">The private key.</param>
+        /// <returns>The encoded EncryptedPrivateKeyInfo.</returns>
         public static byte[] EncryptKey(
             string algorithm,
             char[] passPhrase,

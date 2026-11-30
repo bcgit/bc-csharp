@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -7,19 +7,27 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>The TLS client protocol: runs a TLS handshake as the client and provides the secured streams.</summary>
     public class TlsClientProtocol
         : TlsProtocol
     {
+        /// <summary>The tls client.</summary>
         protected TlsClient m_tlsClient = null;
         internal TlsClientContextImpl m_tlsClientContext = null;
 
+        /// <summary>The client agreements.</summary>
         protected IDictionary<int, TlsAgreement> m_clientAgreements = null;
         internal OfferedPsks.BindersConfig m_clientBinders = null;
+        /// <summary>The client hello.</summary>
         protected ClientHello m_clientHello = null;
+        /// <summary>The key exchange.</summary>
         protected TlsKeyExchange m_keyExchange = null;
+        /// <summary>The authentication.</summary>
         protected TlsAuthentication m_authentication = null;
 
+        /// <summary>The certificate status.</summary>
         protected CertificateStatus m_certificateStatus = null;
+        /// <summary>The certificate request.</summary>
         protected CertificateRequest m_certificateRequest = null;
 
         /// <summary>Constructor for non-blocking mode.</summary>
@@ -60,7 +68,7 @@ namespace Org.BouncyCastle.Tls
         public virtual void Connect(TlsClient tlsClient)
         {
             if (tlsClient == null)
-                throw new ArgumentNullException("tlsClient");
+                throw new ArgumentNullException(nameof(tlsClient));
             if (m_tlsClient != null)
                 throw new InvalidOperationException("'Connect' can only be called once");
 
@@ -78,6 +86,7 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
+        /// <inheritdoc/>
         protected override void BeginHandshake()
         {
             base.BeginHandshake();
@@ -86,20 +95,22 @@ namespace Org.BouncyCastle.Tls
             this.m_connectionState = CS_CLIENT_HELLO;
         }
 
+        /// <inheritdoc/>
         protected override void CleanupHandshake()
         {
             base.CleanupHandshake();
 
-            this.m_clientAgreements = null;
-            this.m_clientBinders = null;
-            this.m_clientHello = null;
-            this.m_keyExchange = null;
-            this.m_authentication = null;
+            m_clientAgreements = null;
+            m_clientBinders = null;
+            m_clientHello = null;
+            m_keyExchange = null;
+            m_authentication = null;
 
-            this.m_certificateStatus = null;
-            this.m_certificateRequest = null;
+            m_certificateStatus = null;
+            m_certificateRequest = null;
         }
 
+        /// <inheritdoc/>
         protected override TlsContext Context
         {
             get { return m_tlsClientContext; }
@@ -110,6 +121,7 @@ namespace Org.BouncyCastle.Tls
             get { return m_tlsClientContext; }
         }
 
+        /// <inheritdoc/>
         protected override TlsPeer Peer
         {
             get { return m_tlsClient; }
@@ -328,6 +340,7 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
+        /// <inheritdoc/>
         protected override void HandleHandshakeMessage(short type, HandshakeMessageInput buf)
         {
             SecurityParameters securityParameters = m_tlsClientContext.SecurityParameters;
@@ -380,8 +393,7 @@ namespace Org.BouncyCastle.Tls
                      * NOTE: Certificate processing (including authentication) is delayed to allow for a
                      * possible CertificateStatus message.
                      */
-                    m_authentication = TlsUtilities.ReceiveServerCertificate(m_tlsClientContext, m_tlsClient, buf,
-                        m_serverExtensions);
+                    m_authentication = TlsUtilities.ReceiveServerCertificate(m_tlsClientContext, m_tlsClient, buf);
                     break;
                 }
                 default:
@@ -453,22 +465,34 @@ namespace Org.BouncyCastle.Tls
                     {
                         Process13HelloRetryRequest(serverHello);
                         m_handshakeHash.NotifyPrfDetermined();
-                        m_handshakeHash.SealHashAlgorithms();
+
                         TlsUtilities.AdjustTranscriptForRetry(m_handshakeHash);
+
                         buf.UpdateHash(m_handshakeHash);
                         this.m_connectionState = CS_SERVER_HELLO_RETRY_REQUEST;
 
                         Send13ClientHelloRetry();
                         this.m_connectionState = CS_CLIENT_HELLO_RETRY;
+
+                        /*
+                         * PSK binders (if any) when retrying ClientHello currently require handshakeHash buffering
+                         */
+                        m_handshakeHash.SealHashAlgorithms();
                     }
                     else
                     {
                         ProcessServerHello(serverHello);
                         m_handshakeHash.NotifyPrfDetermined();
+
                         if (TlsUtilities.IsTlsV13(securityParameters.NegotiatedVersion))
                         {
                             m_handshakeHash.SealHashAlgorithms();
                         }
+                        else
+                        {
+                            // For pre-1.3 wait until ServerHelloDone is received
+                        }
+
                         buf.UpdateHash(m_handshakeHash);
                         this.m_connectionState = CS_SERVER_HELLO;
 
@@ -546,12 +570,15 @@ namespace Org.BouncyCastle.Tls
                         {
                             clientAuthCertificate = clientAuthCredentials.Certificate;
 
-                            if (clientAuthCredentials is TlsCredentialedSigner)
+                            if (clientAuthCredentials is TlsCredentialedSigner credentialedSigner)
                             {
-                                clientAuthSigner = (TlsCredentialedSigner)clientAuthCredentials;
+                                clientAuthSigner = credentialedSigner;
                                 clientAuthAlgorithm = TlsUtilities.GetSignatureAndHashAlgorithm(
                                     securityParameters.NegotiatedVersion, clientAuthSigner);
                                 clientAuthStreamSigner = clientAuthSigner.GetStreamSigner();
+
+                                TlsUtilities.Verify12SignatureAlgorithm(clientAuthAlgorithm,
+                                    AlertDescription.internal_error);
 
                                 if (ProtocolVersion.TLSv12.Equals(securityParameters.NegotiatedVersion))
                                 {
@@ -580,7 +607,7 @@ namespace Org.BouncyCastle.Tls
                     }
                     else
                     {
-                        m_keyExchange.ProcessClientCredentials(clientAuthCredentials);                    
+                        m_keyExchange.ProcessClientCredentials(clientAuthCredentials);
                     }
 
                     var clientSupplementalData = m_tlsClient.GetClientSupplementalData();
@@ -593,7 +620,7 @@ namespace Org.BouncyCastle.Tls
                     if (m_certificateRequest != null)
                     {
                         SendCertificateMessage(clientAuthCertificate, null);
-                        this.m_connectionState = CS_CLIENT_CERTIFICATE;                    
+                        this.m_connectionState = CS_CLIENT_CERTIFICATE;
                     }
 
                     SendClientKeyExchange();
@@ -613,6 +640,8 @@ namespace Org.BouncyCastle.Tls
                         // NOTE: For (D)TLS, session hash potentially needed for extended_master_secret
                         EstablishMasterSecret(m_tlsClientContext, m_keyExchange);
                     }
+
+                    m_keyExchange = null;
 
                     m_recordStream.SetPendingCipher(TlsUtilities.InitCipher(m_tlsClientContext));
 
@@ -775,9 +804,9 @@ namespace Org.BouncyCastle.Tls
         protected virtual void HandleSupplementalData(IList<SupplementalDataEntry> serverSupplementalData)
         {
             m_tlsClient.ProcessServerSupplementalData(serverSupplementalData);
-            this.m_connectionState = CS_SERVER_SUPPLEMENTAL_DATA;
+            m_connectionState = CS_SERVER_SUPPLEMENTAL_DATA;
 
-            this.m_keyExchange = TlsUtilities.InitKeyExchangeClient(m_tlsClientContext, m_tlsClient);
+            m_keyExchange = TlsUtilities.InitKeyExchangeClient(m_tlsClientContext, m_tlsClient);
         }
 
         /// <exception cref="IOException"/>
@@ -808,7 +837,7 @@ namespace Org.BouncyCastle.Tls
 
             var extensions = helloRetryRequest.Extensions;
             if (null == extensions)
-                throw new TlsFatalAlert(AlertDescription.illegal_parameter);
+                throw new TlsFatalAlert(AlertDescription.illegal_parameter, "no extensions found");
 
             TlsUtilities.CheckExtensionData13(extensions, HandshakeType.hello_retry_request,
                 AlertDescription.illegal_parameter);
@@ -820,25 +849,37 @@ namespace Org.BouncyCastle.Tls
                  * "cookie" extension in the HelloRetryRequest. Upon receiving such an extension, an
                  * endpoint MUST abort the handshake with an "unsupported_extension" alert.
                  */
-                foreach (int extType in extensions.Keys)
+                foreach (int extensionType in extensions.Keys)
                 {
-                    if (ExtensionType.cookie == extType)
+                    if (ExtensionType.cookie == extensionType)
                         continue;
 
-                    if (null == TlsUtilities.GetExtensionData(m_clientExtensions, extType))
-                        throw new TlsFatalAlert(AlertDescription.unsupported_extension);
+                    if (!TlsUtilities.HasExtension(m_clientExtensions, extensionType))
+                    {
+                        throw new TlsFatalAlert(AlertDescription.unsupported_extension,
+                            "Unrequested extension in HelloRetryRequest: " + ExtensionType.GetText(extensionType));
+                    }
                 }
             }
 
             ProtocolVersion server_version = TlsExtensionsUtilities.GetSupportedVersionsExtensionServer(extensions);
             if (null == server_version)
-                throw new TlsFatalAlert(AlertDescription.missing_extension);
+            {
+                throw new TlsFatalAlert(AlertDescription.missing_extension,
+                    "missing extension response: " + ExtensionType.GetText(ExtensionType.supported_versions));
+            }
 
             if (!ProtocolVersion.TLSv13.IsEqualOrEarlierVersionOf(server_version) ||
-                !ProtocolVersion.Contains(m_tlsClientContext.ClientSupportedVersions, server_version) ||
-                !TlsUtilities.IsValidVersionForCipherSuite(cipherSuite, server_version))
+                !ProtocolVersion.Contains(m_tlsClientContext.ClientSupportedVersions, server_version))
             {
-                throw new TlsFatalAlert(AlertDescription.illegal_parameter);
+                throw new TlsFatalAlert(AlertDescription.illegal_parameter,
+                    "invalid version selected: " + server_version);
+            }
+
+            if (!TlsUtilities.IsValidVersionForCipherSuite(cipherSuite, server_version))
+            {
+                throw new TlsFatalAlert(AlertDescription.illegal_parameter,
+                    "invalid cipher suite for selected version");
             }
 
             if (null != m_clientBinders)
@@ -851,6 +892,20 @@ namespace Org.BouncyCastle.Tls
                 }
             }
 
+            int selectedGroup = TlsExtensionsUtilities.GetKeyShareHelloRetryRequest(extensions);
+
+            /*
+             * TODO[tls:psk_ke]
+             *
+             * RFC 8446 4.2.8. Servers [..] MUST NOT send a KeyShareEntry when using the "psk_ke"
+             * PskKeyExchangeMode.
+             */
+            if (selectedGroup < 0)
+            {
+                throw new TlsFatalAlert(AlertDescription.missing_extension,
+                    "missing extension response: " + ExtensionType.GetText(ExtensionType.key_share));
+            }
+
             /*
              * RFC 8446 4.2.8. Upon receipt of this [Key Share] extension in a HelloRetryRequest, the
              * client MUST verify that (1) the selected_group field corresponds to a group which was
@@ -859,12 +914,10 @@ namespace Org.BouncyCastle.Tls
              * extension in the original ClientHello. If either of these checks fails, then the client
              * MUST abort the handshake with an "illegal_parameter" alert.
              */
-            int selected_group = TlsExtensionsUtilities.GetKeyShareHelloRetryRequest(extensions);
-
             if (!TlsUtilities.IsValidKeyShareSelection(server_version, securityParameters.ClientSupportedGroups,
-                m_clientAgreements, selected_group))
+                m_clientAgreements, selectedGroup))
             {
-                throw new TlsFatalAlert(AlertDescription.illegal_parameter);
+                throw new TlsFatalAlert(AlertDescription.illegal_parameter, "invalid key_share selected");
             }
 
             byte[] cookie = TlsExtensionsUtilities.GetCookieExtension(extensions);
@@ -881,9 +934,11 @@ namespace Org.BouncyCastle.Tls
             TlsUtilities.NegotiatedCipherSuite(securityParameters, cipherSuite);
             m_tlsClient.NotifySelectedCipherSuite(cipherSuite);
 
+            securityParameters.m_negotiatedGroup = selectedGroup;
+
             this.m_clientAgreements = null;
             this.m_retryCookie = cookie;
-            this.m_retryGroup = selected_group;
+            this.m_retryGroup = selectedGroup;
         }
 
         /// <exception cref="IOException"/>
@@ -952,9 +1007,12 @@ namespace Org.BouncyCastle.Tls
             securityParameters.m_extendedMasterSecret = true;
 
             /*
-             * TODO[tls13] RFC 8446 4.4.2.1. OCSP Status and SCT Extensions.
-             * 
-             * OCSP information is carried in an extension for a CertificateEntry.
+             * TODO[tls13] RFC 8446 4.4.2.1. SCT Extensions.
+             *
+             * OCSP information is carried in an extension of the CertificateEntry the certificate it answers for is in,
+             * so there is nothing to echo here and no "certificate_status" message to expect; a version of 1 records
+             * only that we asked, which is what has the entries read for staples when the Certificate message arrives.
+             * "status_request_v2" is not honoured at all - RFC 8446 sec. 4.2.1 leaves it out of TLS 1.3.
              */
             securityParameters.m_statusRequestVersion =
                 m_clientExtensions.ContainsKey(ExtensionType.status_request) ? 1 : 0;
@@ -983,29 +1041,36 @@ namespace Org.BouncyCastle.Tls
 
             TlsSecret sharedSecret = null;
             {
-                KeyShareEntry keyShareEntry = TlsExtensionsUtilities.GetKeyShareServerHello(extensions);
-                if (null == keyShareEntry)
+                KeyShareEntry serverShare = TlsExtensionsUtilities.GetKeyShareServerHello(extensions);
+                if (null == serverShare)
                 {
-                    if (afterHelloRetryRequest
-                        || null == pskEarlySecret
-                        || !Arrays.Contains(m_clientBinders.m_pskKeyExchangeModes, PskKeyExchangeMode.psk_ke))
+                    if (afterHelloRetryRequest ||
+                        pskEarlySecret == null ||
+                        !Arrays.Contains(m_clientBinders.m_pskKeyExchangeModes, PskKeyExchangeMode.psk_ke))
                     {
                         throw new TlsFatalAlert(AlertDescription.illegal_parameter);
                     }
                 }
                 else
                 {
-                    if (null != pskEarlySecret
-                        && !Arrays.Contains(m_clientBinders.m_pskKeyExchangeModes, PskKeyExchangeMode.psk_dhe_ke))
+                    if (pskEarlySecret != null &&
+                        !Arrays.Contains(m_clientBinders.m_pskKeyExchangeModes, PskKeyExchangeMode.psk_dhe_ke))
                     {
                         throw new TlsFatalAlert(AlertDescription.illegal_parameter);
                     }
 
-                    if (!m_clientAgreements.TryGetValue(keyShareEntry.NamedGroup, out var agreement))
+                    int namedGroup = serverShare.NamedGroup;
+
+                    if (!m_clientAgreements.TryGetValue(namedGroup, out var agreement))
                         throw new TlsFatalAlert(AlertDescription.illegal_parameter);
 
-                    agreement.ReceivePeerValue(keyShareEntry.KeyExchange);
+                    agreement.ReceivePeerValue(serverShare.KeyExchange);
                     sharedSecret = agreement.CalculateSecret();
+
+                    if (!afterHelloRetryRequest)
+                    {
+                        securityParameters.m_negotiatedGroup = namedGroup;
+                    }
                 }
             }
 
@@ -1048,6 +1113,7 @@ namespace Org.BouncyCastle.Tls
         /// <exception cref="IOException"/>
         protected virtual void ProcessServerHello(ServerHello serverHello)
         {
+            var clientHelloExtensions = m_clientHello.Extensions;
             var serverHelloExtensions = serverHello.Extensions;
 
             ProtocolVersion legacy_version = serverHello.Version;
@@ -1145,7 +1211,7 @@ namespace Org.BouncyCastle.Tls
             /*
              * RFC 3546 2.2 Note that the extended server hello message is only sent in response to an
              * extended client hello message.
-             * 
+             *
              * However, see RFC 5746 exception below. We always include the SCSV, so an Extended Server
              * Hello is always allowed.
              */
@@ -1171,8 +1237,11 @@ namespace Org.BouncyCastle.Tls
                      * associated ClientHello, it MUST abort the handshake with an unsupported_extension
                      * fatal alert.
                      */
-                    if (null == TlsUtilities.GetExtensionData(m_clientExtensions, extType))
-                        throw new TlsFatalAlert(AlertDescription.unsupported_extension);
+                    if (!TlsUtilities.HasExtension(clientHelloExtensions, extType))
+                    {
+                        throw new TlsFatalAlert(AlertDescription.unsupported_extension,
+                            "Unrequested extension in ServerHello: " + ExtensionType.GetText(extType));
+                    }
 
                     /*
                      * RFC 3546 2.3. If [...] the older session is resumed, then the server MUST ignore
@@ -1189,7 +1258,8 @@ namespace Org.BouncyCastle.Tls
                 }
             }
 
-            byte[] renegExtData = TlsUtilities.GetExtensionData(serverHelloExtensions, ExtensionType.renegotiation_info);
+            byte[] renegExtData = TlsUtilities.GetExtensionData(serverHelloExtensions,
+                ExtensionType.renegotiation_info);
 
             // NOT renegotiating
             {
@@ -1233,7 +1303,7 @@ namespace Org.BouncyCastle.Tls
             {
                 bool negotiatedEms = false;
 
-                if (TlsExtensionsUtilities.HasExtendedMasterSecretExtension(m_clientExtensions))
+                if (TlsExtensionsUtilities.HasExtendedMasterSecretExtension(clientHelloExtensions))
                 {
                     negotiatedEms = TlsExtensionsUtilities.HasExtendedMasterSecretExtension(serverHelloExtensions);
 
@@ -1275,7 +1345,7 @@ namespace Org.BouncyCastle.Tls
                 serverHelloExtensions);
             securityParameters.m_applicationProtocolSet = true;
 
-            var sessionClientExtensions = m_clientExtensions;
+            var sessionClientExtensions = clientHelloExtensions;
             var sessionServerExtensions = serverHelloExtensions;
 
             if (securityParameters.IsResumedSession)
@@ -1357,7 +1427,7 @@ namespace Org.BouncyCastle.Tls
             if (postHandshakeAuth)
                 throw new TlsFatalAlert(AlertDescription.internal_error);
 
-            /* 
+            /*
              * RFC 8446 4.3.2. A server which is authenticating with a certificate MAY optionally
              * request a certificate from the client.
              */
@@ -1396,14 +1466,16 @@ namespace Org.BouncyCastle.Tls
                  */
                 foreach (int extType in m_serverExtensions.Keys)
                 {
-                    if (null == TlsUtilities.GetExtensionData(m_clientExtensions, extType))
-                        throw new TlsFatalAlert(AlertDescription.unsupported_extension);
+                    if (!TlsUtilities.HasExtension(m_clientExtensions, extType))
+                    {
+                        throw new TlsFatalAlert(AlertDescription.unsupported_extension,
+                            "Unrequested extension in EncryptedExtensions: " + ExtensionType.GetText(extType));
+                    }
                 }
             }
 
 
             SecurityParameters securityParameters = m_tlsClientContext.SecurityParameters;
-            ProtocolVersion negotiatedVersion = securityParameters.NegotiatedVersion;
 
             securityParameters.m_applicationProtocol = TlsExtensionsUtilities.GetAlpnExtensionServer(
                 m_serverExtensions);
@@ -1427,9 +1499,10 @@ namespace Org.BouncyCastle.Tls
             if (!securityParameters.IsResumedSession)
             {
                 /*
-                 * TODO[tls13] RFC 8446 4.4.2.1. OCSP Status and SCT Extensions.
-                 * 
-                 * OCSP information is carried in an extension for a CertificateEntry.
+                 * TODO[tls13] RFC 8446 4.4.2.1. SCT Extensions.
+                 *
+                 * OCSP information is carried in an extension of the CertificateEntry the certificate it answers for is
+                 * in; see the note in Process13ServerHello.
                  */
                 securityParameters.m_statusRequestVersion = m_clientExtensions.ContainsKey(ExtensionType.status_request)
                     ? 1 : 0;
@@ -1480,8 +1553,8 @@ namespace Org.BouncyCastle.Tls
             if (m_selectedPsk13)
                 throw new TlsFatalAlert(AlertDescription.unexpected_message);
 
-            m_authentication = TlsUtilities.Receive13ServerCertificate(m_tlsClientContext, m_tlsClient, buf,
-                m_serverExtensions);
+            m_authentication = TlsUtilities.Receive13ServerCertificate(m_tlsClientContext, m_tlsClient,
+                m_clientExtensions, buf);
 
             // NOTE: In TLS 1.3 we don't have to wait for a possible CertificateStatus message.
             HandleServerCertificate();
@@ -1667,9 +1740,10 @@ namespace Org.BouncyCastle.Tls
 
             TlsSession sessionToResume = offeringTlsV12Minus ? m_tlsClient.GetSessionToResume() : null;
 
-            bool fallback = m_tlsClient.IsFallback();
-
+            // NOTE: Client is free to modify the cipher suites up until GetSessionToResume
             int[] offeredCipherSuites = m_tlsClient.GetCipherSuites();
+
+            bool fallback = m_tlsClient.IsFallback();
 
             this.m_clientExtensions = TlsExtensionsUtilities.EnsureExtensionsInitialised(m_tlsClient.GetClientExtensions());
 
@@ -1757,7 +1831,7 @@ namespace Org.BouncyCastle.Tls
             this.m_clientBinders = TlsUtilities.AddPreSharedKeyToClientHello(m_tlsClientContext, m_tlsClient,
                 m_clientExtensions, offeredCipherSuites);
 
-            // TODO[tls13-psk] Perhaps don't add key_share if external PSK(s) offered and 'psk_dhe_ke' not offered  
+            // TODO[tls13-psk] Perhaps don't add key_share if external PSK(s) offered and 'psk_dhe_ke' not offered
             this.m_clientAgreements = TlsUtilities.AddKeyShareToClientHello(m_tlsClientContext, m_tlsClient,
                 m_clientExtensions);
 
@@ -1771,6 +1845,7 @@ namespace Org.BouncyCastle.Tls
             }
 
             // NOT renegotiating
+            if (offeringTlsV12Minus)
             {
                 /*
                  * RFC 5746 3.4. Client Behavior: Initial Handshake (both full and session-resumption)
@@ -1781,14 +1856,13 @@ namespace Org.BouncyCastle.Tls
                  * TLS_EMPTY_RENEGOTIATION_INFO_SCSV signaling cipher suite value in the ClientHello.
                  * Including both is NOT RECOMMENDED.
                  */
-                bool noRenegExt = (null == TlsUtilities.GetExtensionData(m_clientExtensions,
-                    ExtensionType.renegotiation_info));
+                bool noRenegExt = !TlsUtilities.HasExtension(m_clientExtensions, ExtensionType.renegotiation_info);
                 bool noRenegScsv = !Arrays.Contains(offeredCipherSuites, CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV);
 
                 if (noRenegExt && noRenegScsv)
                 {
-                    // TODO[tls13] Probably want to not add this if no pre-TLSv13 versions offered?
-                    offeredCipherSuites = Arrays.Append(offeredCipherSuites, CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV);
+                    offeredCipherSuites = Arrays.Append(offeredCipherSuites,
+                        CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV);
                 }
             }
 

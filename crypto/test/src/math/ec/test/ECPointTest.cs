@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 
 using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto.EC;
+using Org.BouncyCastle.Pqc.Crypto.Lms;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
@@ -20,11 +22,6 @@ namespace Org.BouncyCastle.Math.EC.Tests
     [TestFixture]
     public class ECPointTest
     {
-        /**
-         * Random source used to generate random points
-         */
-        private SecureRandom Random = new SecureRandom();
-
         /**
          * Nested class containing sample literature values for <code>Fp</code>.
          */
@@ -46,19 +43,21 @@ namespace Org.BouncyCastle.Math.EC.Tests
 
             internal static readonly int[] pointSource = { 1, 5, 4, 10, 234, 1024, 817, 912 };
 
-            internal static ECPoint[] p = new ECPoint[pointSource.Length / 2];
+            internal static ECPoint[] p = CreatePoints();
 
             /**
              * Creates the points on the curve with literature values.
              */
-            internal static void CreatePoints()
+            internal static ECPoint[] CreatePoints()
             {
+                ECPoint[] p = new ECPoint[pointSource.Length / 2];
                 for (int i = 0; i < pointSource.Length / 2; i++)
                 {
                     p[i] = curve.CreatePoint(
                         new BigInteger(pointSource[2 * i].ToString()),
                         new BigInteger(pointSource[2 * i + 1].ToString()));
                 }
+                return p;
             }
         }
 
@@ -89,28 +88,25 @@ namespace Org.BouncyCastle.Math.EC.Tests
             internal static readonly string[] pointSource = { "0010", "1111", "1100", "1100",
                     "0001", "0001", "1011", "0010" };
 
-            internal static readonly ECPoint[] p = new ECPoint[pointSource.Length / 2];
+            internal static readonly ECPoint[] p = CreatePoints();
 
             /**
              * Creates the points on the curve with literature values.
              */
-            internal static void CreatePoints()
+            private static ECPoint[] CreatePoints()
             {
+                ECPoint[] p = new ECPoint[pointSource.Length / 2];
                 for (int i = 0; i < pointSource.Length / 2; i++)
                 {
                     p[i] = curve.CreatePoint(
                         new BigInteger(pointSource[2 * i], 2),
                         new BigInteger(pointSource[2 * i + 1], 2));
                 }
+                return p;
             }
         }
 
-        [SetUp]
-        public void SetUp()
-        {
-            Fp.CreatePoints();
-            F2m.CreatePoints();
-        }
+        private readonly SecureRandom Random = new SecureRandom();
 
         /**
          * Tests, if inconsistent points can be created, i.e. points with exactly
@@ -195,7 +191,7 @@ namespace Org.BouncyCastle.Math.EC.Tests
             }
             catch (ArgumentException e)
             {
-                Assert.AreEqual("F2m m value out of range", e.Message);
+                Assert.That(e.Message.StartsWith("F2m m value out of range"));
             }
         }
 
@@ -612,11 +608,11 @@ namespace Org.BouncyCastle.Math.EC.Tests
                 + "B6AFF4A831852A82A7CF3C521C3C09AA"
                 + "9F94D6AF56971F1FFCE3E82389857DB0"
                 + "80C5DF10AC7ACE87666D807AFEA85FEB");
-            BigInteger a = p.Subtract(BigInteger.ValueOf(3));
+            BigInteger a = p.Subtract(BigInteger.Three);
             BigInteger b = BigInteger.Zero;
             byte[] S = null;
             BigInteger n = p.Add(BigInteger.One).ShiftRight(2);
-            BigInteger h = BigInteger.ValueOf(4);
+            BigInteger h = BigInteger.Four;
 
             ECCurve curve = ConfigureCurve(new FpCurve(p, a, b, n, h));
 
@@ -643,6 +639,96 @@ namespace Org.BouncyCastle.Math.EC.Tests
             X9ECParameters x9 = new X9ECParameters(curve, G, n, h, S);
 
             ImplAddSubtractMultiplyTwiceEncodingTestAllCoords(x9);
+        }
+
+        /// <summary>
+        /// Multiplying a point of small odd order used to throw <see cref="NullReferenceException"/> from the WNAF
+        /// precomputation.
+        /// </summary>
+        /// <remarks>
+        /// The odd-multiples table 1P, 3P, 5P, ... reaches the point at infinity, which the isomorphism-based
+        /// normalisation of Fp Jacobian curves could not invert, and the table then meets the doubling case too. Only a
+        /// point never checked for order gets here, but the answer should still be the right multiple. Uses BLS12-381's
+        /// G1 curve, whose cofactor is 3 * 11^2 * ...: (0, 2) has order 3, and the 11-torsion comes from random curve
+        /// points.
+        /// </remarks>
+        [Test]
+        public void MultiplySmallOrderPoint()
+        {
+            BigInteger p = new BigInteger(
+                "1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab", 16);
+            BigInteger r = new BigInteger("73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001", 16);
+            BigInteger h = new BigInteger("396c8c005555e1568c00aaab0000aaab", 16);
+            ECCurve curve = new FpCurve(p, BigInteger.Zero, BigInteger.Four, r, h);
+
+            var points = new List<ECPoint>();
+            ECPoint order3 = curve.CreatePoint(BigInteger.Zero, BigInteger.Two);
+            Assert.AreEqual(order3.Negate(), order3.Twice());
+            points.Add(order3);
+
+            BigInteger sqrtExp = p.Add(BigInteger.One).ShiftRight(2);
+            while (points.Count < 4)
+            {
+                BigInteger x = BigIntegers.CreateRandomBigInteger(p.BitLength, Random).Mod(p);
+                BigInteger rhs = x.ModMultiply(x, p).Multiply(x).Add(BigInteger.Four).Mod(p);
+                BigInteger y = rhs.ModPow(sqrtExp, p);
+                if (!y.ModSquare(p).Equals(rhs))
+                    continue;
+
+                ECPoint torsion = ECAlgorithms.ReferenceMultiply(curve.CreatePoint(x, y), r);
+                ECPoint order11 = ECAlgorithms.ReferenceMultiply(torsion,
+                    h.Divide(BigInteger.ValueOf(121))).Normalize();
+                if (!order11.IsInfinity)
+                {
+                    points.Add(order11);
+                    points.Add(ECAlgorithms.ReferenceMultiply(torsion, h.Divide(BigInteger.ValueOf(11))).Normalize());
+                    points.Add(torsion.Normalize());
+                }
+            }
+
+            BigInteger[] scalars = { BigInteger.One, BigInteger.Two, BigInteger.Three, BigInteger.ValueOf(11),
+                BigInteger.ValueOf(0x12345), new BigInteger("1234567890abcdef1234567890abcdef", 16), r,
+                r.Add(BigInteger.Two), h, BigIntegers.CreateRandomBigInteger(255, Random),
+                BigIntegers.CreateRandomBigInteger(400, Random) };
+            for (int i = 0; i < points.Count; ++i)
+            {
+                ECPoint q = points[i];
+                for (int j = 0; j < scalars.Length; ++j)
+                {
+                    ECPoint expected = ECAlgorithms.ReferenceMultiply(q, scalars[j]).Normalize();
+                    Assert.AreEqual(expected, q.Multiply(scalars[j]).Normalize(), "point " + i + " scalar " + j);
+                    Assert.AreEqual(expected.Negate(), q.Multiply(scalars[j].Negate()).Normalize(),
+                        "point " + i + " scalar -" + j);
+                }
+            }
+        }
+
+        /// <summary>
+        /// DecodePoint must reject an empty (or null) encoding with ArgumentException, not leak an
+        /// IndexOutOfRangeException from the <c>encoded[0]</c> read. Reachable via any untrusted EC-point decode.
+        /// </summary>
+        [Test]
+        public void DecodePointRejectsEmptyEncoding()
+        {
+            ECCurve curve = ECNamedCurveTable.GetByName("secp256r1").Curve;
+            try
+            {
+                curve.DecodePoint(new byte[0]);
+                Assert.Fail("empty point encoding not rejected");
+            }
+            catch (ArgumentException)
+            {
+                // expected - an IndexOutOfRangeException here is an unchecked leak
+            }
+            try
+            {
+                curve.DecodePoint(null);
+                Assert.Fail("null point encoding not rejected");
+            }
+            catch (ArgumentException)
+            {
+                // expected
+            }
         }
 
         private void AssertPointsEqual(string message, ECPoint a, ECPoint b)

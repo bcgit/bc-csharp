@@ -14,13 +14,14 @@ using Org.BouncyCastle.Utilities.Collections;
 
 namespace Org.BouncyCastle.Crypto.Signers
 {
+    /// <summary>Signer for RSA signatures, hashing the message with a digest before signing.</summary>
     public class RsaDigestSigner
         : ISigner
     {
-        private readonly IAsymmetricBlockCipher rsaEngine;
+        private readonly IAsymmetricBlockCipher m_engine;
         private readonly AlgorithmIdentifier m_digestAlgID;
-        private readonly IDigest digest;
-        private bool forSigning;
+        private readonly IDigest m_digest;
+        private bool m_forSigning;
 
         private static readonly IDictionary<string, DerObjectIdentifier> OidMap =
             new Dictionary<string, DerObjectIdentifier>(StringComparer.OrdinalIgnoreCase);
@@ -51,42 +52,63 @@ namespace Org.BouncyCastle.Crypto.Signers
             OidMap["MD5"] = PkcsObjectIdentifiers.MD5;
         }
 
+        /// <summary>Create a new <see cref="RsaDigestSigner"/>.</summary>
+        /// <param name="digest">The digest.</param>
         public RsaDigestSigner(IDigest digest)
             :   this(digest, CollectionUtilities.GetValueOrNull(OidMap, digest.AlgorithmName))
         {
         }
 
+        /// <summary>Create a new <see cref="RsaDigestSigner"/>.</summary>
+        /// <param name="digest">The digest.</param>
+        /// <param name="digestOid">The digest oid.</param>
         public RsaDigestSigner(IDigest digest, DerObjectIdentifier digestOid)
             :   this(digest, new AlgorithmIdentifier(digestOid, DerNull.Instance))
         {
         }
 
+        /// <summary>Create a new <see cref="RsaDigestSigner"/>.</summary>
+        /// <param name="digest">The digest.</param>
+        /// <param name="algId">The alg id.</param>
         // TODO[api] Rename 'algId' to 'digestAlgID'
         public RsaDigestSigner(IDigest digest, AlgorithmIdentifier algId)
             :   this(new RsaCoreEngine(), digest, algId)
         {
         }
 
+        /// <summary>Create a new <see cref="RsaDigestSigner"/>.</summary>
+        /// <param name="rsa">The rsa.</param>
+        /// <param name="digest">The digest.</param>
+        /// <param name="digestOid">The digest oid.</param>
         public RsaDigestSigner(IRsa rsa, IDigest digest, DerObjectIdentifier digestOid)
             :   this(rsa, digest, new AlgorithmIdentifier(digestOid, DerNull.Instance))
         {
         }
 
+        /// <summary>Create a new <see cref="RsaDigestSigner"/>.</summary>
+        /// <param name="rsa">The rsa.</param>
+        /// <param name="digest">The digest.</param>
+        /// <param name="algId">The alg id.</param>
         // TODO[api] Rename 'algId' to 'digestAlgID'
         public RsaDigestSigner(IRsa rsa, IDigest digest, AlgorithmIdentifier algId)
             :   this(new RsaBlindedEngine(rsa), digest, algId)
         {
         }
 
+        /// <summary>Create a new <see cref="RsaDigestSigner"/>.</summary>
+        /// <param name="rsaEngine">The rsa engine.</param>
+        /// <param name="digest">The digest.</param>
+        /// <param name="algId">The alg id.</param>
         // TODO[api] Rename 'algId' to 'digestAlgID'
         public RsaDigestSigner(IAsymmetricBlockCipher rsaEngine, IDigest digest, AlgorithmIdentifier algId)
         {
-            this.rsaEngine = new Pkcs1Encoding(rsaEngine);
-            this.digest = digest;
+            m_engine = new Pkcs1Encoding(rsaEngine);
+            m_digest = digest;
             m_digestAlgID = algId;
         }
 
-        public virtual string AlgorithmName => digest.AlgorithmName + "withRSA";
+        /// <inheritdoc/>
+        public virtual string AlgorithmName => m_digest.AlgorithmName + "withRSA";
 
         /**
          * Initialise the signer for signing or verification.
@@ -96,7 +118,7 @@ namespace Org.BouncyCastle.Crypto.Signers
          */
         public virtual void Init(bool forSigning, ICipherParameters parameters)
         {
-            this.forSigning = forSigning;
+            m_forSigning = forSigning;
 
             var key = (AsymmetricKeyParameter)ParameterUtilities.IgnoreRandom(parameters);
 
@@ -108,66 +130,69 @@ namespace Org.BouncyCastle.Crypto.Signers
 
             Reset();
 
-            rsaEngine.Init(forSigning, parameters);
+            m_engine.Init(forSigning, parameters);
         }
 
-        public virtual void Update(byte input)
-        {
-            digest.Update(input);
-        }
+        /// <inheritdoc/>
+        public virtual void Update(byte input) => m_digest.Update(input);
 
-        public virtual void BlockUpdate(byte[] input, int inOff, int inLen)
-        {
-            digest.BlockUpdate(input, inOff, inLen);
-        }
+        /// <inheritdoc/>
+        public virtual void BlockUpdate(byte[] input, int inOff, int inLen) =>
+            m_digest.BlockUpdate(input, inOff, inLen);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        public virtual void BlockUpdate(ReadOnlySpan<byte> input)
-        {
-            digest.BlockUpdate(input);
-        }
+        /// <inheritdoc/>
+        public virtual void BlockUpdate(ReadOnlySpan<byte> input) => m_digest.BlockUpdate(input);
 #endif
 
-        public virtual int GetMaxSignatureSize() => rsaEngine.GetOutputBlockSize();
+        /// <inheritdoc/>
+        public virtual int GetMaxSignatureSize() => m_engine.GetOutputBlockSize();
 
+        /// <inheritdoc/>
         public virtual byte[] GenerateSignature()
         {
-            if (!forSigning)
+            if (!m_forSigning)
                 throw new InvalidOperationException("RsaDigestSigner not initialised for signature generation.");
 
-            byte[] hash = new byte[digest.GetDigestSize()];
-            digest.DoFinal(hash, 0);
+            byte[] hash = DigestUtilities.DoFinal(m_digest);
 
-            byte[] data;
-            if (m_digestAlgID == null)
+            try
             {
-                data = CheckDerEncoded(hash);
-            }
-            else
-            {
-                data = DerEncode(m_digestAlgID, hash);
-            }
+                byte[] data;
+                if (m_digestAlgID == null)
+                {
+                    data = CheckDerEncoded(hash);
+                }
+                else
+                {
+                    data = DerEncode(m_digestAlgID, hash);
+                }
 
-            return rsaEngine.ProcessBlock(data, 0, data.Length);
+                return m_engine.ProcessBlock(data, 0, data.Length);
+            }
+            catch (Exception e) when (!(e is CryptoException))
+            {
+                throw new CryptoException("unable to encode signature: " + e.Message, e);
+            }
         }
 
+        /// <inheritdoc/>
         public virtual bool VerifySignature(byte[] signature)
         {
-            if (forSigning)
+            if (m_forSigning)
                 throw new InvalidOperationException("RsaDigestSigner not initialised for verification");
 
             byte[] sig;
             try
             {
-                sig = rsaEngine.ProcessBlock(signature, 0, signature.Length);
+                sig = m_engine.ProcessBlock(signature, 0, signature.Length);
             }
             catch (Exception)
             {
                 return false;
             }
 
-            byte[] hash = new byte[digest.GetDigestSize()];
-            digest.DoFinal(hash, 0);
+            byte[] hash = DigestUtilities.DoFinal(m_digest);
 
             if (m_digestAlgID == null)
                 return Arrays.FixedTimeEquals(sig, CheckDerEncoded(hash));
@@ -184,7 +209,8 @@ namespace Org.BouncyCastle.Crypto.Signers
             return false;
         }
 
-        public virtual void Reset() => digest.Reset();
+        /// <inheritdoc/>
+        public virtual void Reset() => m_digest.Reset();
 
         private static byte[] CheckDerEncoded(byte[] hash)
         {

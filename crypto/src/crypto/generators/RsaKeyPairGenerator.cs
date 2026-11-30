@@ -1,6 +1,3 @@
-using System;
-
-using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Math.EC.Multiplier;
@@ -18,12 +15,17 @@ namespace Org.BouncyCastle.Crypto.Generators
         private static readonly int SPECIAL_E_HIGHEST = SPECIAL_E_VALUES[SPECIAL_E_VALUES.Length - 1];
         private static readonly int SPECIAL_E_BITS = BigInteger.ValueOf(SPECIAL_E_HIGHEST).BitLength;
 
+        /// <summary>The value one.</summary>
         protected static readonly BigInteger One = BigInteger.One;
+        /// <summary>The default public exponent, 65537.</summary>
         protected static readonly BigInteger DefaultPublicExponent = BigInteger.ValueOf(0x10001);
+        /// <summary>The <c>DefaultTests</c> constant, with the value <c>100</c>.</summary>
         protected const int DefaultTests = 100;
 
+        /// <summary>The key generation parameters in use.</summary>
         protected RsaKeyGenerationParameters parameters;
 
+        /// <inheritdoc/>
         public virtual void Init(
             KeyGenerationParameters parameters)
         {
@@ -38,6 +40,7 @@ namespace Org.BouncyCastle.Crypto.Generators
             }
         }
 
+        /// <inheritdoc/>
         public virtual AsymmetricCipherKeyPair GenerateKeyPair()
         {
             for (;;)
@@ -87,11 +90,11 @@ namespace Org.BouncyCastle.Crypto.Generators
                     }
 
                     /*
-	                 * Require a minimum weight of the NAF representation, since low-weight composites may
-	                 * be weak against a version of the number-field-sieve for factoring.
-	                 *
-	                 * See "The number field sieve for integers of low weight", Oliver Schirokauer.
-	                 */
+                     * Require a minimum weight of the NAF representation, since low-weight composites may
+                     * be weak against a version of the number-field-sieve for factoring.
+                     *
+                     * See "The number field sieve for integers of low weight", Oliver Schirokauer.
+                     */
                     if (WNafUtilities.GetNafWeight(n) < minWeight)
                     {
                         p = ChooseRandomPrime(pBitlength, e);
@@ -130,8 +133,8 @@ namespace Org.BouncyCastle.Crypto.Generators
                 BigInteger qInv = BigIntegers.ModOddInverse(p, q);
 
                 return new AsymmetricCipherKeyPair(
-                    new RsaKeyParameters(false, n, e),
-                    new RsaPrivateCrtKeyParameters(n, e, d, p, q, dP, dQ, qInv));
+                    new RsaKeyParameters(isPrivate: false, n, e, isInternal: true),
+                    new RsaPrivateCrtKeyParameters(n, e, d, p, q, dP, dQ, qInv, isInternal: true));
             }
         }
 
@@ -145,7 +148,7 @@ namespace Org.BouncyCastle.Crypto.Generators
 
             for (;;)
             {
-                BigInteger p = new BigInteger(bitlength, 1, parameters.Random);
+                BigInteger p = BigIntegers.CreateRandomPrime(bitlength, 1, parameters.Random);
 
                 if (p.Mod(e).Equals(One))
                     continue;

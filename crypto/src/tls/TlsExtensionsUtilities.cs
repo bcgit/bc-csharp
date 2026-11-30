@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -8,11 +8,35 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>Utility methods for creating and parsing the data of TLS extensions.</summary>
     public static class TlsExtensionsUtilities
     {
+        /// <summary>Ensure that an extensions table exists.</summary>
+        /// <param name="extensions">The table, or null.</param>
+        /// <returns><paramref name="extensions"/> if it is not null, otherwise a new table.</returns>
         public static IDictionary<int, byte[]> EnsureExtensionsInitialised(IDictionary<int, byte[]> extensions)
         {
             return extensions == null ? new Dictionary<int, byte[]>() : extensions;
+        }
+
+        /// <summary>
+        /// Drop the "status_request"/"status_request_v2" echoes a stored session may be carrying, for a server about to
+        /// replay that session's extensions on an abbreviated handshake.
+        /// </summary>
+        /// <remarks>
+        /// The echo announces a CertificateStatus message to follow, and an abbreviated handshake sends neither a
+        /// Certificate nor a CertificateStatus - so replaying it leaves the client with an extension that answers
+        /// nothing, and one the resuming ClientHello may not even have offered. RFC 5246 sec. 7.4.1.4 has a client
+        /// abort with unsupported_extension over an extension it did not request, so this is not something to leave to
+        /// the client's forbearance.
+        /// </remarks>
+        internal static void RemoveStatusRequestExtensions(IDictionary<int, byte[]> extensions)
+        {
+            if (extensions != null)
+            {
+                extensions.Remove(ExtensionType.status_request);
+                extensions.Remove(ExtensionType.status_request_v2);
+            }
         }
 
         /// <param name="extensions">(Int32 -> byte[])</param>
@@ -52,6 +76,8 @@ namespace Org.BouncyCastle.Tls
             extensions[ExtensionType.client_certificate_type] = CreateCertificateTypeExtensionServer(certificateType);
         }
 
+        /// <summary>Add an empty client_certificate_url extension to a table.</summary>
+        /// <param name="extensions">The table to add to.</param>
         public static void AddClientCertificateUrlExtension(IDictionary<int, byte[]> extensions)
         {
             extensions[ExtensionType.client_certificate_url] = CreateClientCertificateUrlExtension();
@@ -75,6 +101,8 @@ namespace Org.BouncyCastle.Tls
             extensions[ExtensionType.cookie] = CreateCookieExtension(cookie);
         }
 
+        /// <summary>Add an empty early_data extension to a table.</summary>
+        /// <param name="extensions">The table to add to.</param>
         public static void AddEarlyDataIndication(IDictionary<int, byte[]> extensions)
         {
             extensions[ExtensionType.early_data] = CreateEarlyDataIndication();
@@ -86,16 +114,23 @@ namespace Org.BouncyCastle.Tls
             extensions[ExtensionType.early_data] = CreateEarlyDataMaxSize(maxSize);
         }
 
+        /// <summary>Add an extension with empty data to a table.</summary>
+        /// <param name="extensions">The table to add to.</param>
+        /// <param name="extType">The extension type.</param>
         public static void AddEmptyExtensionData(IDictionary<int, byte[]> extensions, int extType)
         {
             extensions[extType] = CreateEmptyExtensionData();
         }
 
+        /// <summary>Add an empty encrypt_then_mac extension to a table.</summary>
+        /// <param name="extensions">The table to add to.</param>
         public static void AddEncryptThenMacExtension(IDictionary<int, byte[]> extensions)
         {
             extensions[ExtensionType.encrypt_then_mac] = CreateEncryptThenMacExtension();
         }
 
+        /// <summary>Add an empty extended_master_secret extension to a table.</summary>
+        /// <param name="extensions">The table to add to.</param>
         public static void AddExtendedMasterSecretExtension(IDictionary<int, byte[]> extensions)
         {
             extensions[ExtensionType.extended_master_secret] = CreateExtendedMasterSecretExtension();
@@ -146,6 +181,8 @@ namespace Org.BouncyCastle.Tls
             extensions[ExtensionType.padding] = CreatePaddingExtension(dataLength);
         }
 
+        /// <summary>Add an empty post_handshake_auth extension to a table.</summary>
+        /// <param name="extensions">The table to add to.</param>
         public static void AddPostHandshakeAuthExtension(IDictionary<int, byte[]> extensions)
         {
             extensions[ExtensionType.post_handshake_auth] = CreatePostHandshakeAuthExtension();
@@ -239,6 +276,12 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
+        public static void AddSupportedGroupsExtension(IDictionary<int, byte[]> extensions, int[] namedGroups)
+        {
+            extensions[ExtensionType.supported_groups] = CreateSupportedGroupsExtension(namedGroups);
+        }
+
+        /// <exception cref="IOException"/>
         public static void AddSupportedPointFormatsExtension(IDictionary<int, byte[]> extensions,
             short[] ecPointFormats)
         {
@@ -259,6 +302,8 @@ namespace Org.BouncyCastle.Tls
             extensions[ExtensionType.supported_versions] = CreateSupportedVersionsExtensionServer(selectedVersion);
         }
 
+        /// <summary>Add an empty truncated_hmac extension to a table.</summary>
+        /// <param name="extensions">The table to add to.</param>
         public static void AddTruncatedHmacExtension(IDictionary<int, byte[]> extensions)
         {
             extensions[ExtensionType.truncated_hmac] = CreateTruncatedHmacExtension();
@@ -271,6 +316,8 @@ namespace Org.BouncyCastle.Tls
             extensions[ExtensionType.trusted_ca_keys] = CreateTrustedCAKeysExtensionClient(trustedAuthoritiesList);
         }
 
+        /// <summary>Add an empty trusted_ca_keys extension to a table, as sent by a server.</summary>
+        /// <param name="extensions">The table to add to.</param>
         public static void AddTrustedCAKeysExtensionServer(IDictionary<int, byte[]> extensions)
         {
             extensions[ExtensionType.trusted_ca_keys] = CreateTrustedCAKeysExtensionServer();
@@ -604,8 +651,7 @@ namespace Org.BouncyCastle.Tls
         /// <exception cref="IOException"/>
         public static byte[] CreateAlpnExtensionServer(ProtocolName protocolName)
         {
-            var protocol_name_list = new List<ProtocolName>();
-            protocol_name_list.Add(protocolName);
+            var protocol_name_list = new List<ProtocolName>{ protocolName };
 
             return CreateAlpnExtensionClient(protocol_name_list);
         }
@@ -640,15 +686,12 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static byte[] CreateCertificateTypeExtensionServer(short certificateType)
-        {
-            return TlsUtilities.EncodeUint8(certificateType);
-        }
+        public static byte[] CreateCertificateTypeExtensionServer(short certificateType) =>
+            TlsUtilities.EncodeUint8(certificateType);
 
-        public static byte[] CreateClientCertificateUrlExtension()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of a client_certificate_url extension.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateClientCertificateUrlExtension() => CreateEmptyExtensionData();
 
         /// <exception cref="IOException"/>
         public static byte[] CreateCompressCertificateExtension(int[] algorithms)
@@ -677,39 +720,30 @@ namespace Org.BouncyCastle.Tls
             return TlsUtilities.EncodeOpaque16(cookie);
         }
 
-        public static byte[] CreateEarlyDataIndication()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of an early_data extension.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateEarlyDataIndication() => CreateEmptyExtensionData();
 
         /// <exception cref="IOException"/>
-        public static byte[] CreateEarlyDataMaxSize(long maxSize)
-        {
-            return TlsUtilities.EncodeUint32(maxSize);
-        }
+        public static byte[] CreateEarlyDataMaxSize(long maxSize) => TlsUtilities.EncodeUint32(maxSize);
 
-        public static byte[] CreateEmptyExtensionData()
-        {
-            return TlsUtilities.EmptyBytes;
-        }
+        /// <summary>Create empty extension data.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateEmptyExtensionData() => TlsUtilities.EmptyBytes;
 
-        public static byte[] CreateEncryptThenMacExtension()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of an encrypt_then_mac extension.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateEncryptThenMacExtension() => CreateEmptyExtensionData();
 
-        public static byte[] CreateExtendedMasterSecretExtension()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of an extended_master_secret extension.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateExtendedMasterSecretExtension() => CreateEmptyExtensionData();
 
         /// <exception cref="IOException"/>
         public static byte[] CreateHeartbeatExtension(HeartbeatExtension heartbeatExtension)
         {
             if (heartbeatExtension == null)
-            {
                 throw new TlsFatalAlert(AlertDescription.internal_error);
-            }
 
             MemoryStream buf = new MemoryStream();
 
@@ -738,18 +772,13 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static byte[] CreateKeyShareHelloRetryRequest(int namedGroup)
-        {
-            return TlsUtilities.EncodeUint16(namedGroup);
-        }
+        public static byte[] CreateKeyShareHelloRetryRequest(int namedGroup) => TlsUtilities.EncodeUint16(namedGroup);
 
         /// <exception cref="IOException"/>
         public static byte[] CreateKeyShareServerHello(KeyShareEntry serverShare)
         {
             if (serverShare == null)
-            {
                 throw new TlsFatalAlert(AlertDescription.internal_error);
-            }
 
             MemoryStream buf = new MemoryStream();
 
@@ -759,10 +788,8 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static byte[] CreateMaxFragmentLengthExtension(short maxFragmentLength)
-        {
-            return TlsUtilities.EncodeUint8(maxFragmentLength);
-        }
+        public static byte[] CreateMaxFragmentLengthExtension(short maxFragmentLength) =>
+            TlsUtilities.EncodeUint8(maxFragmentLength);
 
         /// <exception cref="IOException"/>
         public static byte[] CreateOidFiltersExtension(IDictionary<DerObjectIdentifier, byte[]> filters)
@@ -799,10 +826,9 @@ namespace Org.BouncyCastle.Tls
             return new byte[dataLength];
         }
 
-        public static byte[] CreatePostHandshakeAuthExtension()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of a post_handshake_auth extension.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreatePostHandshakeAuthExtension() => CreateEmptyExtensionData();
 
         /// <exception cref="IOException"/>
         public static byte[] CreatePreSharedKeyClientHello(OfferedPsks offeredPsks)
@@ -818,10 +844,8 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static byte[] CreatePreSharedKeyServerHello(int selectedIdentity)
-        {
-            return TlsUtilities.EncodeUint16(selectedIdentity);
-        }
+        public static byte[] CreatePreSharedKeyServerHello(int selectedIdentity) =>
+            TlsUtilities.EncodeUint16(selectedIdentity);
 
         /// <exception cref="IOException"/>
         public static byte[] CreatePskKeyExchangeModesExtension(short[] modes)
@@ -854,10 +878,9 @@ namespace Org.BouncyCastle.Tls
             return buf.ToArray();
         }
 
-        public static byte[] CreateServerNameExtensionServer()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of a server_name extension, as sent by a server.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateServerNameExtensionServer() => CreateEmptyExtensionData();
 
         /// <exception cref="IOException"/>
         public static byte[] CreateSignatureAlgorithmsExtension(
@@ -886,6 +909,34 @@ namespace Org.BouncyCastle.Tls
             MemoryStream buf = new MemoryStream();
 
             statusRequest.Encode(buf);
+
+            return buf.ToArray();
+        }
+
+        /// <summary>
+        /// The "status_request" extension a server puts on a TLS 1.3 CertificateEntry.
+        /// </summary>
+        /// <remarks>
+        /// RFC 8446 sec. 4.4.2.1: "In TLS 1.3, the server's OCSP information is carried in an extension in the
+        /// CertificateEntry containing the associated certificate", and "the body of the "status_request" extension
+        /// from the server MUST be a CertificateStatus structure as defined in [RFC6066]" - so unlike the TLS 1.2
+        /// ServerHello echo, which is empty, this one carries the response itself.
+        /// </remarks>
+        /// <param name="certificateStatus">
+        /// The status to carry, which must be of type <see cref="CertificateStatusType.ocsp"/> - the ocsp_multi form
+        /// belongs to the status_request_v2 extension RFC 8446 deprecated.
+        /// </param>
+        public static byte[] CreateStatusRequestExtension13(CertificateStatus certificateStatus)
+        {
+            if (certificateStatus == null)
+                throw new ArgumentNullException(nameof(certificateStatus));
+
+            if (CertificateStatusType.ocsp != certificateStatus.StatusType)
+                throw new TlsFatalAlert(AlertDescription.internal_error);
+
+            MemoryStream buf = new MemoryStream();
+
+            certificateStatus.Encode(buf);
 
             return buf.ToArray();
         }
@@ -926,6 +977,15 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
+        public static byte[] CreateSupportedGroupsExtension(int[] namedGroups)
+        {
+            if (TlsUtilities.IsNullOrEmpty(namedGroups))
+                throw new TlsFatalAlert(AlertDescription.internal_error);
+
+            return TlsUtilities.EncodeUint16ArrayWithUint16Length(namedGroups);
+        }
+
+        /// <exception cref="IOException"/>
         public static byte[] CreateSupportedPointFormatsExtension(short[] ecPointFormats)
         {
             if (ecPointFormats == null || !Arrays.Contains(ecPointFormats, ECPointFormat.uncompressed))
@@ -959,15 +1019,12 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static byte[] CreateSupportedVersionsExtensionServer(ProtocolVersion selectedVersion)
-        {
-            return TlsUtilities.EncodeVersion(selectedVersion);
-        }
+        public static byte[] CreateSupportedVersionsExtensionServer(ProtocolVersion selectedVersion) =>
+            TlsUtilities.EncodeVersion(selectedVersion);
 
-        public static byte[] CreateTruncatedHmacExtension()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of a truncated_hmac extension.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateTruncatedHmacExtension() => CreateEmptyExtensionData();
 
         /// <exception cref="IOException"/>
         public static byte[] CreateTrustedCAKeysExtensionClient(IList<TrustedAuthority> trustedAuthoritiesList)
@@ -988,16 +1045,15 @@ namespace Org.BouncyCastle.Tls
             return PatchOpaque16(buf);
         }
 
-        public static byte[] CreateTrustedCAKeysExtensionServer()
-        {
-            return CreateEmptyExtensionData();
-        }
+        /// <summary>Create the data of a trusted_ca_keys extension, as sent by a server.</summary>
+        /// <returns>The extension data.</returns>
+        public static byte[] CreateTrustedCAKeysExtensionServer() => CreateEmptyExtensionData();
 
         /// <exception cref="IOException"/>
         private static bool ReadEmptyExtensionData(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             if (extensionData.Length != 0)
                 throw new TlsFatalAlert(AlertDescription.illegal_parameter);
@@ -1010,9 +1066,9 @@ namespace Org.BouncyCastle.Tls
         public static IList<ProtocolName> ReadAlpnExtensionClient(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
-            MemoryStream buf = new MemoryStream(extensionData);
+            MemoryStream buf = new MemoryStream(extensionData, writable: false);
 
             int length = TlsUtilities.ReadUint16(buf);
             if (length != (extensionData.Length - 2))
@@ -1042,11 +1098,11 @@ namespace Org.BouncyCastle.Tls
         public static IList<X509Name> ReadCertificateAuthoritiesExtension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
             if (extensionData.Length < 5)
                 throw new TlsFatalAlert(AlertDescription.decode_error);
 
-            MemoryStream buf = new MemoryStream(extensionData);
+            MemoryStream buf = new MemoryStream(extensionData, writable: false);
 
             int length = TlsUtilities.ReadUint16(buf);
             if (length != (extensionData.Length - 2))
@@ -1056,9 +1112,7 @@ namespace Org.BouncyCastle.Tls
             while (buf.Position < buf.Length)
             {
                 byte[] derEncoding = TlsUtilities.ReadOpaque16(buf, 1);
-                Asn1Object asn1 = TlsUtilities.ReadAsn1Object(derEncoding);
-                var ca = X509Name.GetInstance(asn1);
-                TlsUtilities.RequireDerEncoding(ca, derEncoding);
+                X509Name ca = TlsUtilities.ReadDerEncoding(derEncoding, X509Name.GetOptional);
                 authorities.Add(ca);
             }
             return authorities;
@@ -1075,16 +1129,12 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static short ReadCertificateTypeExtensionServer(byte[] extensionData)
-        {
-            return TlsUtilities.DecodeUint8(extensionData);
-        }
+        public static short ReadCertificateTypeExtensionServer(byte[] extensionData) =>
+            TlsUtilities.DecodeUint8(extensionData);
 
         /// <exception cref="IOException"/>
-        public static bool ReadClientCertificateUrlExtension(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadClientCertificateUrlExtension(byte[] extensionData) =>
+            ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
         public static int[] ReadCompressCertificateExtension(byte[] extensionData)
@@ -1097,46 +1147,30 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static byte[] ReadConnectionIDExtension(byte[] extensionData)
-        {
-            return TlsUtilities.DecodeOpaque8(extensionData);
-        }
+        public static byte[] ReadConnectionIDExtension(byte[] extensionData) =>
+            TlsUtilities.DecodeOpaque8(extensionData);
 
         /// <exception cref="IOException"/>
-        public static byte[] ReadCookieExtension(byte[] extensionData)
-        {
-            return TlsUtilities.DecodeOpaque16(extensionData, 1);
-        }
+        public static byte[] ReadCookieExtension(byte[] extensionData) => TlsUtilities.DecodeOpaque16(extensionData, 1);
 
         /// <exception cref="IOException"/>
-        public static bool ReadEarlyDataIndication(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadEarlyDataIndication(byte[] extensionData) => ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
-        public static long ReadEarlyDataMaxSize(byte[] extensionData)
-        {
-            return TlsUtilities.DecodeUint32(extensionData);
-        }
+        public static long ReadEarlyDataMaxSize(byte[] extensionData) => TlsUtilities.DecodeUint32(extensionData);
 
         /// <exception cref="IOException"/>
-        public static bool ReadEncryptThenMacExtension(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadEncryptThenMacExtension(byte[] extensionData) => ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
-        public static bool ReadExtendedMasterSecretExtension(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadExtendedMasterSecretExtension(byte[] extensionData) =>
+            ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
         public static HeartbeatExtension ReadHeartbeatExtension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             MemoryStream buf = new MemoryStream(extensionData, false);
 
@@ -1151,7 +1185,7 @@ namespace Org.BouncyCastle.Tls
         public static IList<KeyShareEntry> ReadKeyShareClientHello(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             /*
              * TODO[tls13] Clients MUST NOT offer multiple KeyShareEntry values for the same group.
@@ -1177,16 +1211,14 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static int ReadKeyShareHelloRetryRequest(byte[] extensionData)
-        {
-            return TlsUtilities.DecodeUint16(extensionData);
-        }
+        public static int ReadKeyShareHelloRetryRequest(byte[] extensionData) =>
+            TlsUtilities.DecodeUint16(extensionData);
 
         /// <exception cref="IOException"/>
         public static KeyShareEntry ReadKeyShareServerHello(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             MemoryStream buf = new MemoryStream(extensionData, false);
 
@@ -1198,16 +1230,14 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static short ReadMaxFragmentLengthExtension(byte[] extensionData)
-        {
-            return TlsUtilities.DecodeUint8(extensionData);
-        }
+        public static short ReadMaxFragmentLengthExtension(byte[] extensionData) =>
+            TlsUtilities.DecodeUint8(extensionData);
 
         /// <exception cref="IOException"/>
         public static IDictionary<DerObjectIdentifier, byte[]> ReadOidFiltersExtension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
             if (extensionData.Length < 2)
                 throw new TlsFatalAlert(AlertDescription.decode_error);
 
@@ -1221,9 +1251,8 @@ namespace Org.BouncyCastle.Tls
             while (buf.Position < buf.Length)
             {
                 byte[] derEncoding = TlsUtilities.ReadOpaque8(buf, 1);
-                Asn1Object asn1 = TlsUtilities.ReadAsn1Object(derEncoding);
-                DerObjectIdentifier certificateExtensionOid = DerObjectIdentifier.GetInstance(asn1);
-                TlsUtilities.RequireDerEncoding(certificateExtensionOid, derEncoding);
+                DerObjectIdentifier certificateExtensionOid = TlsUtilities.ReadDerEncoding(derEncoding,
+                    DerObjectIdentifier.GetOptional);
 
                 if (filters.ContainsKey(certificateExtensionOid))
                     throw new TlsFatalAlert(AlertDescription.illegal_parameter);
@@ -1239,7 +1268,7 @@ namespace Org.BouncyCastle.Tls
         public static int ReadPaddingExtension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             if (!Arrays.AreAllZeroes(extensionData, 0, extensionData.Length))
                 throw new TlsFatalAlert(AlertDescription.illegal_parameter);
@@ -1248,16 +1277,14 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static bool ReadPostHandshakeAuthExtension(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadPostHandshakeAuthExtension(byte[] extensionData) =>
+            ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
         public static OfferedPsks ReadPreSharedKeyClientHello(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             MemoryStream buf = new MemoryStream(extensionData, false);
 
@@ -1269,10 +1296,7 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static int ReadPreSharedKeyServerHello(byte[] extensionData)
-        {
-            return TlsUtilities.DecodeUint16(extensionData);
-        }
+        public static int ReadPreSharedKeyServerHello(byte[] extensionData) => TlsUtilities.DecodeUint16(extensionData);
 
         /// <exception cref="IOException"/>
         public static short[] ReadPskKeyExchangeModesExtension(byte[] extensionData)
@@ -1298,7 +1322,7 @@ namespace Org.BouncyCastle.Tls
         public static IList<ServerName> ReadServerNameExtensionClient(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             MemoryStream buf = new MemoryStream(extensionData, false);
 
@@ -1310,16 +1334,13 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static bool ReadServerNameExtensionServer(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadServerNameExtensionServer(byte[] extensionData) => ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
         public static IList<SignatureAndHashAlgorithm> ReadSignatureAlgorithmsExtension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             MemoryStream buf = new MemoryStream(extensionData, false);
 
@@ -1331,16 +1352,14 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static IList<SignatureAndHashAlgorithm> ReadSignatureAlgorithmsCertExtension(byte[] extensionData)
-        {
-            return ReadSignatureAlgorithmsExtension(extensionData);
-        }
+        public static IList<SignatureAndHashAlgorithm> ReadSignatureAlgorithmsCertExtension(byte[] extensionData) =>
+            ReadSignatureAlgorithmsExtension(extensionData);
 
         /// <exception cref="IOException"/>
         public static CertificateStatusRequest ReadStatusRequestExtension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             MemoryStream buf = new MemoryStream(extensionData, false);
 
@@ -1351,11 +1370,37 @@ namespace Org.BouncyCastle.Tls
             return statusRequest;
         }
 
+        /// <summary>
+        /// The counterpart of <see cref="CreateStatusRequestExtension13(CertificateStatus)"/>: the CertificateStatus a
+        /// server put on a TLS 1.3 CertificateEntry.
+        /// </summary>
+        /// <remarks>
+        /// RFC 8446 sec. 4.4.2.1 admits only the <see cref="CertificateStatusType.ocsp"/> form here, so anything else -
+        /// like the ocsp_multi of the deprecated status_request_v2 - is a decode_error rather than something to pass
+        /// on.
+        /// </remarks>
+        public static CertificateStatus ReadStatusRequestExtension13(TlsContext context, byte[] extensionData)
+        {
+            if (extensionData == null)
+                throw new ArgumentNullException(nameof(extensionData));
+
+            MemoryStream buf = new MemoryStream(extensionData, false);
+
+            CertificateStatus certificateStatus = CertificateStatus.Parse(context, buf);
+
+            TlsProtocol.AssertEmpty(buf);
+
+            if (CertificateStatusType.ocsp != certificateStatus.StatusType)
+                throw new TlsFatalAlert(AlertDescription.decode_error);
+
+            return certificateStatus;
+        }
+
         /// <exception cref="IOException"/>
         public static IList<CertificateStatusRequestItemV2> ReadStatusRequestV2Extension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
             if (extensionData.Length < 3)
                 throw new TlsFatalAlert(AlertDescription.decode_error);
 
@@ -1378,7 +1423,7 @@ namespace Org.BouncyCastle.Tls
         public static int[] ReadSupportedGroupsExtension(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
 
             MemoryStream buf = new MemoryStream(extensionData, false);
 
@@ -1412,7 +1457,7 @@ namespace Org.BouncyCastle.Tls
         public static ProtocolVersion[] ReadSupportedVersionsExtensionClient(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
             if (extensionData.Length < 3 || extensionData.Length > 255 || (extensionData.Length & 1) == 0)
                 throw new TlsFatalAlert(AlertDescription.decode_error);
 
@@ -1433,7 +1478,7 @@ namespace Org.BouncyCastle.Tls
         public static ProtocolVersion ReadSupportedVersionsExtensionServer(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
             if (extensionData.Length != 2)
                 throw new TlsFatalAlert(AlertDescription.decode_error);
 
@@ -1441,16 +1486,13 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static bool ReadTruncatedHmacExtension(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadTruncatedHmacExtension(byte[] extensionData) => ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
         public static IList<TrustedAuthority> ReadTrustedCAKeysExtensionClient(byte[] extensionData)
         {
             if (extensionData == null)
-                throw new ArgumentNullException("extensionData");
+                throw new ArgumentNullException(nameof(extensionData));
             if (extensionData.Length < 2)
                 throw new TlsFatalAlert(AlertDescription.decode_error);
 
@@ -1470,10 +1512,8 @@ namespace Org.BouncyCastle.Tls
         }
 
         /// <exception cref="IOException"/>
-        public static bool ReadTrustedCAKeysExtensionServer(byte[] extensionData)
-        {
-            return ReadEmptyExtensionData(extensionData);
-        }
+        public static bool ReadTrustedCAKeysExtensionServer(byte[] extensionData) =>
+            ReadEmptyExtensionData(extensionData);
 
         /// <exception cref="IOException"/>
         private static byte[] PatchOpaque16(MemoryStream buf)

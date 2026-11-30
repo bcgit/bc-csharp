@@ -7,11 +7,15 @@ using Org.BouncyCastle.Cms;
 
 namespace Org.BouncyCastle.Crmf
 {
+    /// <summary>A registration control (PKIArchiveOptions) asking for a private key to be archived.</summary>
     public class PkiArchiveControl
         : IControl
     {
+        /// <summary>Archive type: the private key is supplied encrypted.</summary>
         public static readonly int encryptedPrivKey = PkiArchiveOptions.encryptedPrivKey;
+        /// <summary>Archive type: parameters for generating the key.</summary>
         public static readonly int keyGenParameters = PkiArchiveOptions.keyGenParameters;
+        /// <summary>Archive type: whether to archive a remotely generated private key.</summary>
         public static readonly int archiveRemGenPrivKey = PkiArchiveOptions.archiveRemGenPrivKey;
 
         private readonly PkiArchiveOptions m_pkiArchiveOptions;
@@ -22,19 +26,19 @@ namespace Org.BouncyCastle.Crmf
         /// <param name="pkiArchiveOptions">the ASN.1 structure that will underlie this control.</param>
         public PkiArchiveControl(PkiArchiveOptions pkiArchiveOptions)
         {
-            m_pkiArchiveOptions = pkiArchiveOptions;
+            m_pkiArchiveOptions = pkiArchiveOptions ?? throw new ArgumentNullException(nameof(pkiArchiveOptions));
         }
 
         /// <summary>
         /// Return the type of this control.
         /// </summary>
-        /// <returns>CRMFObjectIdentifiers.id_regCtrl_pkiArchiveOptions</returns>
+        /// <returns><see cref="CrmfObjectIdentifiers.id_regCtrl_pkiArchiveOptions"/>.</returns>
         public DerObjectIdentifier Type => CrmfObjectIdentifiers.id_regCtrl_pkiArchiveOptions;
 
         /// <summary>
         /// Return the underlying ASN.1 object.
         /// </summary>
-        /// <returns>a PKIArchiveOptions structure.</returns>    
+        /// <returns>a PKIArchiveOptions structure.</returns>
         public Asn1Encodable Value => m_pkiArchiveOptions;
 
         /// <summary>
@@ -51,11 +55,15 @@ namespace Org.BouncyCastle.Crmf
         public bool EnvelopedData => IsEnvelopedData();
 
         /// <summary>
-        /// Return whether this control contains enveloped data.
+        /// Return whether this control contains enveloped data. Only an encryptedPrivKey control can, and only when its
+        /// EncryptedKey is the envelopedData choice rather than the deprecated encryptedValue.
         /// </summary>
         /// <returns>true if the control contains enveloped data, false otherwise.</returns>
         public bool IsEnvelopedData()
         {
+            if (m_pkiArchiveOptions.Type != PkiArchiveOptions.encryptedPrivKey)
+                return false;
+
             EncryptedKey encKey = EncryptedKey.GetInstance(m_pkiArchiveOptions.Value);
             return !encKey.IsEncryptedValue;
         }
@@ -63,9 +71,16 @@ namespace Org.BouncyCastle.Crmf
         /// <summary>
         /// Return the enveloped data structure contained in this control.
         /// </summary>
-        /// <returns>a CMSEnvelopedData object.</returns>
+        /// <returns>a <see cref="CmsEnvelopedData"/> object.</returns>
+        /// <exception cref="CrmfException">
+        /// If the control does not contain enveloped data (see <see cref="IsEnvelopedData"/>, or the enveloped data
+        /// cannot be parsed.
+        /// </exception>
         public CmsEnvelopedData GetEnvelopedData()
         {
+            if (!IsEnvelopedData())
+                throw new CrmfException("archive control does not contain enveloped data");
+
             try
             {
                 EncryptedKey encKey = EncryptedKey.GetInstance(m_pkiArchiveOptions.Value);

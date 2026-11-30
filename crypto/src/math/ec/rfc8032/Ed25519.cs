@@ -1,8 +1,15 @@
 ﻿using System;
 using System.Diagnostics;
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+using System.Runtime.InteropServices;
+#endif
+#if NET9_0_OR_GREATER
+using System.Threading;
+#endif
 
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Math.EC.Rfc7748;
 using Org.BouncyCastle.Math.Raw;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
@@ -27,13 +34,28 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
     {
         // -x^2 + y^2 == 1 + 0x52036CEE2B6FFE738CC740797779E89800700A4D4141D8AB75EB4DCA135978A3 * x^2 * y^2
 
+        /// <summary>
+        /// The variants of the signature algorithm: the pure algorithm, the context-aware variant and the pre-hashed
+        /// variant.
+        /// </summary>
         public enum Algorithm
         {
+            /// <summary>Pure Ed25519.</summary>
             Ed25519 = 0,
+            /// <summary>Ed25519 with a context (Ed25519ctx).</summary>
             Ed25519ctx = 1,
+            /// <summary>Pre-hashed Ed25519 (Ed25519ph).</summary>
             Ed25519ph = 2,
         }
 
+        /// <summary>
+        /// A public key held as a decoded point, which allows repeated verification without decoding the key again.
+        /// </summary>
+        /// <remarks>
+        /// More generally this is an opaque point, which need not be a public key. The "Public" in the name contrasts
+        /// it with the point representations that are internal to this class. It does not mean that the point is not
+        /// secret, nor that operations taking one are variable time (as verification happens to be).
+        /// </remarks>
         public sealed class PublicPoint
         {
             internal readonly int[] m_data;
@@ -49,9 +71,14 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         private const int ScalarUints = 8;
         private const int ScalarBytes = ScalarUints * 4;
 
-        public static readonly int PrehashSize = 64;
+        private const int DigestSize = 64;
+        /// <summary>The size in bytes of a pre-hashed message.</summary>
+        public static readonly int PrehashSize = DigestSize;
+        /// <summary>The size in bytes of a public key.</summary>
         public static readonly int PublicKeySize = PointBytes;
+        /// <summary>The size in bytes of a private key.</summary>
         public static readonly int SecretKeySize = 32;
+        /// <summary>The size in bytes of a signature.</summary>
         public static readonly int SignatureSize = PointBytes + ScalarBytes;
 
         // "SigEd25519 no Ed25519 collisions"
@@ -98,7 +125,11 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         private const int PrecompPoints = 1 << (PrecompTeeth - 1);
         private const int PrecompMask = PrecompPoints - 1;
 
+#if NET9_0_OR_GREATER
+        private static readonly Lock PrecompLock = new();
+#else
         private static readonly object PrecompLock = new object();
+#endif
         private static PointPrecomp[] PrecompBaseWnaf = null;
         private static PointPrecomp[] PrecompBase128Wnaf = null;
         private static int[] PrecompBaseComb = null;
@@ -141,6 +172,11 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 
         private static byte[] CalculateS(byte[] r, byte[] k, byte[] s)
         {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            byte[] S = new byte[ScalarBytes];
+            CalculateS(r, k, s, S);
+            return S;
+#else
             uint[] t = new uint[ScalarUints * 2];   Scalar25519.Decode(r, t);
             uint[] u = new uint[ScalarUints];       Scalar25519.Decode(k, u);
             uint[] v = new uint[ScalarUints];       Scalar25519.Decode(s, v);
@@ -150,7 +186,30 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             byte[] result = new byte[ScalarBytes * 2];
             Codec.Encode32(t, 0, t.Length, result, 0);
             return Scalar25519.Reduce512(result);
+#endif
         }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static void CalculateS(ReadOnlySpan<byte> r, ReadOnlySpan<byte> k, ReadOnlySpan<byte> s, Span<byte> S)
+        {
+            Span<uint> t = stackalloc uint[ScalarUints * 2];    Scalar25519.Decode(r, t);
+            Span<uint> u = stackalloc uint[ScalarUints];        Scalar25519.Decode(k, u);
+            Span<uint> v = stackalloc uint[ScalarUints];        Scalar25519.Decode(s, v);
+
+            Nat256.MulAddTo(u, v, t);
+
+            if (BitConverter.IsLittleEndian)
+            {
+                Scalar25519.Reduce512(MemoryMarshal.AsBytes(t), S);
+            }
+            else
+            {
+                Span<byte> result = stackalloc byte[ScalarBytes * 2];
+                Codec.Encode32(t, result);
+                Scalar25519.Reduce512(result, S);
+            }
+        }
+#endif
 
         private static bool CheckContextVar(byte[] ctx, byte phflag)
         {
@@ -318,15 +377,14 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         private static IDigest CreateDigest()
         {
             var d = new Sha512Digest();
-            if (d.GetDigestSize() != 64)
+            if (d.GetDigestSize() != DigestSize)
                 throw new InvalidOperationException();
             return d;
         }
 
-        public static IDigest CreatePrehash()
-        {
-            return CreateDigest();
-        }
+        /// <summary>Create a digest for pre-hashing a message.</summary>
+        /// <returns>A new digest.</returns>
+        public static IDigest CreatePrehash() => CreateDigest();
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         private static bool DecodePointVar(ReadOnlySpan<byte> p, bool negate, ref PointAffine r)
@@ -336,7 +394,8 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         {
             int x_0 = (p[PointBytes - 1] & 0x80) >> 7;
 
-            F.Decode(p, r.y);
+            F.Decode255(p, r.y);
+            F.Normalize(r.y); // Defensive for current usage, kept for clarity
 
             int[] u = F.Create();
             int[] v = F.Create();
@@ -401,15 +460,36 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        /// <summary>Encode a public point as a public key.</summary>
+        /// <param name="publicPoint">The public point.</param>
+        /// <param name="pk">The buffer to receive the public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which to start writing.</param>
         public static void EncodePublicPoint(PublicPoint publicPoint, byte[] pk, int pkOff)
         {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            EncodePublicPoint(publicPoint, pk.AsSpan(pkOff, PublicKeySize));
+#else
+            if (publicPoint == null)
+                throw new ArgumentNullException(nameof(publicPoint));
+            Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
+
             F.Encode(publicPoint.m_data, F.Size, pk, pkOff);
             pk[pkOff + PointBytes - 1] |= (byte)((publicPoint.m_data[0] & 1) << 7);
+#endif
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Encode a public point as a public key.</summary>
+        /// <param name="publicPoint">The public point.</param>
+        /// <param name="pk">The buffer to receive the public key.</param>
         public static void EncodePublicPoint(PublicPoint publicPoint, Span<byte> pk)
         {
+            if (publicPoint == null)
+                throw new ArgumentNullException(nameof(publicPoint));
+            // TODO[api] Exact length check
+            if (pk.Length < PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
             F.Encode(publicPoint.m_data.AsSpan(F.Size), pk);
             pk[PointBytes - 1] |= (byte)((publicPoint.m_data[0] & 1) << 7);
         }
@@ -445,6 +525,24 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        private static void ExpandPrivateKey(IDigest d, byte[] sk, int skOff, byte[] h, int hOff)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            ExpandPrivateKey(d, sk.AsSpan(skOff), h.AsSpan(hOff));
+#else
+            d.BlockUpdate(sk, skOff, SecretKeySize);
+            d.DoFinal(h, hOff);
+#endif
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static void ExpandPrivateKey(IDigest d, ReadOnlySpan<byte> sk, Span<byte> h)
+        {
+            d.BlockUpdate(sk[..SecretKeySize]);
+            d.DoFinal(h);
+        }
+#endif
+
         private static PublicPoint ExportPoint(ref PointAffine p)
         {
             int[] data = new int[F.Size * 2];
@@ -454,17 +552,35 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return new PublicPoint(data);
         }
 
+        /// <summary>Generate a random private key.</summary>
+        /// <param name="random">The source of randomness.</param>
+        /// <param name="k">The buffer to receive the private key (seed).</param>
+        // TODO[api] Rename k to sk
         public static void GeneratePrivateKey(SecureRandom random, byte[] k)
         {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            GeneratePrivateKey(random, k.AsSpan());
+#else
+            if (random == null)
+                throw new ArgumentNullException(nameof(random));
+            if (k == null)
+                throw new ArgumentNullException(nameof(k));
             if (k.Length != SecretKeySize)
                 throw new ArgumentException(nameof(k));
 
             random.NextBytes(k);
+#endif
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Generate a random private key.</summary>
+        /// <param name="random">The source of randomness.</param>
+        /// <param name="k">The buffer to receive the private key (seed).</param>
+        // TODO[api] Rename k to sk
         public static void GeneratePrivateKey(SecureRandom random, Span<byte> k)
         {
+            if (random == null)
+                throw new ArgumentNullException(nameof(random));
             if (k.Length != SecretKeySize)
                 throw new ArgumentException(nameof(k));
 
@@ -472,16 +588,21 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        /// <summary>Generate the public key for a private key.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
         public static void GeneratePublicKey(byte[] sk, int skOff, byte[] pk, int pkOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            GeneratePublicKey(sk.AsSpan(skOff), pk.AsSpan(pkOff));
+            GeneratePublicKey(sk.AsSpan(skOff, SecretKeySize), pk.AsSpan(pkOff, PublicKeySize));
 #else
-            IDigest d = CreateDigest();
-            byte[] h = new byte[64];
+            Arrays.ValidateSegment(sk, skOff, SecretKeySize);
+            Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
 
-            d.BlockUpdate(sk, skOff, SecretKeySize);
-            d.DoFinal(h, 0);
+            byte[] h = new byte[DigestSize];
+            ExpandPrivateKey(CreateDigest(), sk, skOff, h, 0);
 
             byte[] s = new byte[ScalarBytes];
             PruneScalar(h, 0, s);
@@ -491,13 +612,20 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Generate the public key for a private key.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="pk">The public key.</param>
         public static void GeneratePublicKey(ReadOnlySpan<byte> sk, Span<byte> pk)
         {
-            IDigest d = CreateDigest();
-            Span<byte> h = stackalloc byte[64];
+            // TODO[api] Exact length check
+            if (sk.Length < SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            // TODO[api] Exact length check
+            if (pk.Length < PublicKeySize)
+                throw new ArgumentException(nameof(pk));
 
-            d.BlockUpdate(sk[..SecretKeySize]);
-            d.DoFinal(h);
+            Span<byte> h = stackalloc byte[DigestSize];
+            ExpandPrivateKey(CreateDigest(), sk, h);
 
             Span<byte> s = stackalloc byte[ScalarBytes];
             PruneScalar(h, s);
@@ -506,19 +634,48 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        /// <summary>Generate the public point for a private key.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <returns>The public point.</returns>
         public static PublicPoint GeneratePublicKey(byte[] sk, int skOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            return GeneratePublicKey(sk.AsSpan(skOff));
+            return GeneratePublicKey(sk.AsSpan(skOff, SecretKeySize));
 #else
-            IDigest d = CreateDigest();
-            byte[] h = new byte[64];
+            Arrays.ValidateSegment(sk, skOff, SecretKeySize);
 
-            d.BlockUpdate(sk, skOff, SecretKeySize);
-            d.DoFinal(h, 0);
+            byte[] h = new byte[DigestSize];
+            ExpandPrivateKey(CreateDigest(), sk, skOff, h, 0);
 
+            return GeneratePublicPoint(h, 0);
+#endif
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Generate the public point for a private key.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <returns>The public point.</returns>
+        public static PublicPoint GeneratePublicKey(ReadOnlySpan<byte> sk)
+        {
+            // TODO[api] Exact length check
+            if (sk.Length < SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+
+            Span<byte> h = stackalloc byte[DigestSize];
+            ExpandPrivateKey(CreateDigest(), sk, h);
+
+            return GeneratePublicPoint(h);
+        }
+#endif
+
+        private static PublicPoint GeneratePublicPoint(byte[] h, int hOff)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            return GeneratePublicPoint(h.AsSpan(hOff));
+#else
             byte[] s = new byte[ScalarBytes];
-            PruneScalar(h, 0, s);
+            PruneScalar(h, hOff, s);
 
             Init(out PointAccum p);
             ScalarMultBase(s, ref p);
@@ -534,14 +691,8 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        public static PublicPoint GeneratePublicKey(ReadOnlySpan<byte> sk)
+        private static PublicPoint GeneratePublicPoint(ReadOnlySpan<byte> h)
         {
-            IDigest d = CreateDigest();
-            Span<byte> h = stackalloc byte[64];
-
-            d.BlockUpdate(sk[..SecretKeySize]);
-            d.DoFinal(h);
-
             Span<byte> s = stackalloc byte[ScalarBytes];
             PruneScalar(h, s);
 
@@ -576,7 +727,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         {
             /*
              * Because we are using 4 teeth and 8 spacing, each limb of n corresponds to one of the 8 blocks.
-             * Therefore we can efficiently group the bits for each comb position using a (double) shuffle. 
+             * Therefore we can efficiently group the bits for each comb position using a (double) shuffle.
              */
             for (int i = 0; i < n.Length; ++i)
             {
@@ -584,6 +735,40 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             }
         }
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static void ImplSign(IDigest d, Span<byte> h, ReadOnlySpan<byte> s, ReadOnlySpan<byte> pk, byte[] ctx,
+            byte phflag, ReadOnlySpan<byte> m, Span<byte> sig)
+        {
+            if (ctx != null)
+            {
+                Dom2(d, phflag, ctx);
+            }
+            d.BlockUpdate(h.Slice(ScalarBytes, ScalarBytes));
+            d.BlockUpdate(m);
+            d.DoFinal(h);
+
+            Span<byte> r = stackalloc byte[ScalarBytes];
+            Scalar25519.Reduce512(h, r);
+
+            Span<byte> R = sig[..PointBytes];
+            ScalarMultBaseEncoded(r, R);
+
+            if (ctx != null)
+            {
+                Dom2(d, phflag, ctx);
+            }
+            d.BlockUpdate(R);
+            d.BlockUpdate(pk);
+            d.BlockUpdate(m);
+            d.DoFinal(h);
+
+            Span<byte> k = stackalloc byte[ScalarBytes];
+            Scalar25519.Reduce512(h, k);
+
+            Span<byte> S = sig[PointBytes..];
+            CalculateS(r, k, s, S);
+        }
+#else
         private static void ImplSign(IDigest d, byte[] h, byte[] s, byte[] pk, int pkOff, byte[] ctx, byte phflag,
             byte[] m, int mOff, int mLen, byte[] sig, int sigOff)
         {
@@ -614,18 +799,22 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             Array.Copy(R, 0, sig, sigOff, PointBytes);
             Array.Copy(S, 0, sig, sigOff + PointBytes, ScalarBytes);
         }
+#endif
 
         private static void ImplSign(byte[] sk, int skOff, byte[] ctx, byte phflag, byte[] m, int mOff, int mLen,
             byte[] sig, int sigOff)
         {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            ImplSign(sk.AsSpan(skOff, SecretKeySize), ctx, phflag, m.AsSpan(mOff, mLen),
+                sig.AsSpan(sigOff, SignatureSize));
+#else
             if (!CheckContextVar(ctx, phflag))
-                throw new ArgumentException("ctx");
+                throw new ArgumentException(nameof(ctx));
 
             IDigest d = CreateDigest();
-            byte[] h = new byte[64];
 
-            d.BlockUpdate(sk, skOff, SecretKeySize);
-            d.DoFinal(h, 0);
+            byte[] h = new byte[DigestSize];
+            ExpandPrivateKey(d, sk, skOff, h, 0);
 
             byte[] s = new byte[ScalarBytes];
             PruneScalar(h, 0, s);
@@ -634,80 +823,82 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ScalarMultBaseEncoded(s, pk, 0);
 
             ImplSign(d, h, s, pk, 0, ctx, phflag, m, mOff, mLen, sig, sigOff);
+#endif
         }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static void ImplSign(ReadOnlySpan<byte> sk, byte[] ctx, byte phflag, ReadOnlySpan<byte> m,
+            Span<byte> sig)
+        {
+            if (!CheckContextVar(ctx, phflag))
+                throw new ArgumentException(nameof(ctx));
+
+            IDigest d = CreateDigest();
+
+            Span<byte> h = stackalloc byte[DigestSize];
+            ExpandPrivateKey(d, sk, h);
+
+            Span<byte> s = stackalloc byte[ScalarBytes];
+            PruneScalar(h, s);
+
+            Span<byte> pk = stackalloc byte[PointBytes];
+            ScalarMultBaseEncoded(s, pk);
+
+            ImplSign(d, h, s, pk, ctx, phflag, m, sig);
+        }
+#endif
 
         private static void ImplSign(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] ctx, byte phflag, byte[] m,
             int mOff, int mLen, byte[] sig, int sigOff)
         {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            ImplSign(sk.AsSpan(skOff, SecretKeySize), pk.AsSpan(pkOff, PublicKeySize), ctx, phflag,
+                m.AsSpan(mOff, mLen), sig.AsSpan(sigOff, SignatureSize));
+#else
             if (!CheckContextVar(ctx, phflag))
-                throw new ArgumentException("ctx");
+                throw new ArgumentException(nameof(ctx));
 
             IDigest d = CreateDigest();
-            byte[] h = new byte[64];
 
-            d.BlockUpdate(sk, skOff, SecretKeySize);
-            d.DoFinal(h, 0);
+            byte[] h = new byte[DigestSize];
+            ExpandPrivateKey(d, sk, skOff, h, 0);
 
             byte[] s = new byte[ScalarBytes];
             PruneScalar(h, 0, s);
 
             ImplSign(d, h, s, pk, pkOff, ctx, phflag, m, mOff, mLen, sig, sigOff);
+#endif
         }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static void ImplSign(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, byte[] ctx, byte phflag,
+            ReadOnlySpan<byte> m, Span<byte> sig)
+        {
+            if (!CheckContextVar(ctx, phflag))
+                throw new ArgumentException(nameof(ctx));
+
+            IDigest d = CreateDigest();
+
+            Span<byte> h = stackalloc byte[DigestSize];
+            ExpandPrivateKey(d, sk, h);
+
+            Span<byte> s = stackalloc byte[ScalarBytes];
+            PruneScalar(h, s);
+
+            ImplSign(d, h, s, pk, ctx, phflag, m, sig);
+        }
+#endif
 
         private static bool ImplVerify(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] ctx, byte phflag, byte[] m,
             int mOff, int mLen)
         {
-            if (!CheckContextVar(ctx, phflag))
-                throw new ArgumentException("ctx");
-
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Span<byte> signature = stackalloc byte[SignatureSize];
-            signature.CopyFrom(sig.AsSpan(sigOff, SignatureSize));
-            var R = signature[..PointBytes];
-            var S = signature[PointBytes..];
-
-            Span<byte> A = stackalloc byte[PublicKeySize];
-            A.CopyFrom(pk.AsSpan(pkOff));
-
-            if (!CheckPointVar(R))
-                return false;
-
-            Span<uint> nS = stackalloc uint[ScalarUints];
-            if (!Scalar25519.CheckVar(S, nS))
-                return false;
-
-            if (!CheckPointFullVar(A))
-                return false;
-
-            Init(out PointAffine pR);
-            if (!DecodePointVar(R, true, ref pR))
-                return false;
-
-            Init(out PointAffine pA);
-            if (!DecodePointVar(A, true, ref pA))
-                return false;
-
-            IDigest d = CreateDigest();
-            Span<byte> h = stackalloc byte[64];
-
-            if (ctx != null)
-            {
-                Dom2(d, phflag, ctx);
-            }
-            d.BlockUpdate(R);
-            d.BlockUpdate(A);
-            d.BlockUpdate(m.AsSpan(mOff, mLen));
-            d.DoFinal(h);
-
-            Span<byte> k = stackalloc byte[ScalarBytes];
-            Scalar25519.Reduce512(h, k);
-
-            Span<uint> nA = stackalloc uint[ScalarUints];
-            Scalar25519.Decode(k, nA);
-
-            Span<uint> v0 = stackalloc uint[4];
-            Span<uint> v1 = stackalloc uint[4];
+            return ImplVerify(sig.AsSpan(sigOff, SignatureSize), pk.AsSpan(pkOff, PublicKeySize), ctx, phflag,
+                m.AsSpan(mOff, mLen));
 #else
+            if (!CheckContextVar(ctx, phflag))
+                throw new ArgumentException(nameof(ctx));
+
             byte[] R = Copy(sig, sigOff, PointBytes);
             byte[] S = Copy(sig, sigOff + PointBytes, ScalarBytes);
             byte[] A = Copy(pk, pkOff, PublicKeySize);
@@ -731,7 +922,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
                 return false;
 
             IDigest d = CreateDigest();
-            byte[] h = new byte[64];
+            byte[] h = new byte[DigestSize];
 
             if (ctx != null)
             {
@@ -749,7 +940,6 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 
             uint[] v0 = new uint[4];
             uint[] v1 = new uint[4];
-#endif
 
             if (!Scalar25519.ReduceBasisVar(nA, v0, v1))
                 throw new InvalidOperationException();
@@ -759,19 +949,20 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             Init(out PointAccum pZ);
             ScalarMultStraus128Var(nS, v0, ref pA, v1, ref pR, ref pZ);
             return NormalizeToNeutralElementVar(ref pZ);
+#endif
         }
 
-        private static bool ImplVerify(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, byte phflag,
-            byte[] m, int mOff, int mLen)
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static bool ImplVerify(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, byte[] ctx, byte phflag,
+            ReadOnlySpan<byte> m)
         {
             if (!CheckContextVar(ctx, phflag))
-                throw new ArgumentException("ctx");
+                throw new ArgumentException(nameof(ctx));
 
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Span<byte> signature = stackalloc byte[SignatureSize];
-            signature.CopyFrom(sig.AsSpan(sigOff, SignatureSize));
-            var R = signature[..PointBytes];
-            var S = signature[PointBytes..];
+            var R = sig[..PointBytes];
+            var S = sig[PointBytes..];
+
+            ReadOnlySpan<byte> A = pk;
 
             if (!CheckPointVar(R))
                 return false;
@@ -780,19 +971,19 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             if (!Scalar25519.CheckVar(S, nS))
                 return false;
 
+            if (!CheckPointFullVar(A))
+                return false;
+
             Init(out PointAffine pR);
             if (!DecodePointVar(R, true, ref pR))
                 return false;
 
             Init(out PointAffine pA);
-            F.Negate(publicPoint.m_data, pA.x);
-            F.Copy(publicPoint.m_data.AsSpan(F.Size), pA.y);
-
-            Span<byte> A = stackalloc byte[PublicKeySize];
-            EncodePublicPoint(publicPoint, A);
+            if (!DecodePointVar(A, true, ref pA))
+                return false;
 
             IDigest d = CreateDigest();
-            Span<byte> h = stackalloc byte[64];
+            Span<byte> h = stackalloc byte[DigestSize];
 
             if (ctx != null)
             {
@@ -800,7 +991,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             }
             d.BlockUpdate(R);
             d.BlockUpdate(A);
-            d.BlockUpdate(m.AsSpan(mOff, mLen));
+            d.BlockUpdate(m);
             d.DoFinal(h);
 
             Span<byte> k = stackalloc byte[ScalarBytes];
@@ -811,7 +1002,27 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 
             Span<uint> v0 = stackalloc uint[4];
             Span<uint> v1 = stackalloc uint[4];
+
+            if (!Scalar25519.ReduceBasisVar(nA, v0, v1))
+                throw new InvalidOperationException();
+
+            Scalar25519.Multiply128Var(nS, v1, nS);
+
+            Init(out PointAccum pZ);
+            ScalarMultStraus128Var(nS, v0, ref pA, v1, ref pR, ref pZ);
+            return NormalizeToNeutralElementVar(ref pZ);
+        }
+#endif
+
+        private static bool ImplVerify(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, byte phflag,
+            byte[] m, int mOff, int mLen)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            return ImplVerify(sig.AsSpan(sigOff, SignatureSize), publicPoint, ctx, phflag, m.AsSpan(mOff, mLen));
 #else
+            if (!CheckContextVar(ctx, phflag))
+                throw new ArgumentException(nameof(ctx));
+
             byte[] R = Copy(sig, sigOff, PointBytes);
             byte[] S = Copy(sig, sigOff + PointBytes, ScalarBytes);
 
@@ -834,7 +1045,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             EncodePublicPoint(publicPoint, A, 0);
 
             IDigest d = CreateDigest();
-            byte[] h = new byte[64];
+            byte[] h = new byte[DigestSize];
 
             if (ctx != null)
             {
@@ -852,7 +1063,66 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 
             uint[] v0 = new uint[4];
             uint[] v1 = new uint[4];
+
+            if (!Scalar25519.ReduceBasisVar(nA, v0, v1))
+                throw new InvalidOperationException();
+
+            Scalar25519.Multiply128Var(nS, v1, nS);
+
+            Init(out PointAccum pZ);
+            ScalarMultStraus128Var(nS, v0, ref pA, v1, ref pR, ref pZ);
+            return NormalizeToNeutralElementVar(ref pZ);
 #endif
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static bool ImplVerify(ReadOnlySpan<byte> sig, PublicPoint publicPoint, byte[] ctx, byte phflag,
+            ReadOnlySpan<byte> m)
+        {
+            if (!CheckContextVar(ctx, phflag))
+                throw new ArgumentException(nameof(ctx));
+
+            var R = sig[..PointBytes];
+            var S = sig[PointBytes..];
+
+            if (!CheckPointVar(R))
+                return false;
+
+            Span<uint> nS = stackalloc uint[ScalarUints];
+            if (!Scalar25519.CheckVar(S, nS))
+                return false;
+
+            Init(out PointAffine pR);
+            if (!DecodePointVar(R, true, ref pR))
+                return false;
+
+            Init(out PointAffine pA);
+            F.Negate(publicPoint.m_data, pA.x);
+            F.Copy(publicPoint.m_data.AsSpan(F.Size), pA.y);
+
+            Span<byte> A = stackalloc byte[PublicKeySize];
+            EncodePublicPoint(publicPoint, A);
+
+            IDigest d = CreateDigest();
+            Span<byte> h = stackalloc byte[DigestSize];
+
+            if (ctx != null)
+            {
+                Dom2(d, phflag, ctx);
+            }
+            d.BlockUpdate(R);
+            d.BlockUpdate(A);
+            d.BlockUpdate(m);
+            d.DoFinal(h);
+
+            Span<byte> k = stackalloc byte[ScalarBytes];
+            Scalar25519.Reduce512(h, k);
+
+            Span<uint> nA = stackalloc uint[ScalarUints];
+            Scalar25519.Decode(k, nA);
+
+            Span<uint> v0 = stackalloc uint[4];
+            Span<uint> v1 = stackalloc uint[4];
 
             if (!Scalar25519.ReduceBasisVar(nA, v0, v1))
                 throw new InvalidOperationException();
@@ -863,6 +1133,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ScalarMultStraus128Var(nS, v0, ref pA, v1, ref pR, ref pZ);
             return NormalizeToNeutralElementVar(ref pZ);
         }
+#endif
 
         private static void Init(out PointAccum r)
         {
@@ -1305,6 +1576,9 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             F.One(p.v);
         }
 
+        /// <summary>
+        /// Perform the precomputation needed for fast signing and verification, which is otherwise done on first use.
+        /// </summary>
         public static void Precompute()
         {
             lock (PrecompLock)
@@ -1470,23 +1744,41 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             }
         }
 
-        private static void PruneScalar(byte[] n, int nOff, byte[] r)
+        private static void PruneScalar(byte[] s, int sOff)
         {
-            Array.Copy(n, nOff, r, 0, ScalarBytes);
-
-            r[0] &= 0xF8;
-            r[ScalarBytes - 1] &= 0x7F;
-            r[ScalarBytes - 1] |= 0x40;
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            PruneScalar(s.AsSpan(sOff));
+#else
+            s[sOff                  ] &= 0xF8;
+            s[sOff + ScalarBytes - 1] &= 0x7F;
+            s[sOff + ScalarBytes - 1] |= 0x40;
+#endif
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        private static void PruneScalar(ReadOnlySpan<byte> n, Span<byte> r)
+        private static void PruneScalar(Span<byte> s)
         {
-            n[..ScalarBytes].CopyTo(r);
+            s[0              ] &= 0xF8;
+            s[ScalarBytes - 1] &= 0x7F;
+            s[ScalarBytes - 1] |= 0x40;
+        }
+#endif
 
-            r[0] &= 0xF8;
-            r[ScalarBytes - 1] &= 0x7F;
-            r[ScalarBytes - 1] |= 0x40;
+        private static void PruneScalar(byte[] n, int nOff, byte[] s)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            PruneScalar(n.AsSpan(nOff), s.AsSpan());
+#else
+            Array.Copy(n, nOff, s, 0, ScalarBytes);
+            PruneScalar(s, 0);
+#endif
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private static void PruneScalar(ReadOnlySpan<byte> n, Span<byte> s)
+        {
+            n[..ScalarBytes].CopyTo(s);
+            PruneScalar(s);
         }
 #endif
 
@@ -1613,13 +1905,23 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         internal static void ScalarMultBaseYZ(byte[] k, int kOff, int[] y, int[] z)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            ScalarMultBaseYZ(k.AsSpan(kOff), y.AsSpan(), z.AsSpan());
+            ScalarMultBaseYZ(k.AsSpan(kOff, X25519.ScalarSize), y.AsSpan(), z.AsSpan());
 #else
-            byte[] n = new byte[ScalarBytes];
-            PruneScalar(k, kOff, n);
+            Arrays.ValidateSegment(k, kOff, ScalarBytes);
+            if (y == null)
+                throw new ArgumentNullException(nameof(y));
+            if (y.Length != F.Size)
+                throw new ArgumentException(nameof(y));
+            if (z == null)
+                throw new ArgumentNullException(nameof(z));
+            if (z.Length != F.Size)
+                throw new ArgumentException(nameof(z));
+
+            byte[] s = new byte[ScalarBytes];
+            PruneScalar(k, kOff, s);
 
             Init(out PointAccum p);
-            ScalarMultBase(n, ref p);
+            ScalarMultBase(s, ref p);
 
             if (0 == CheckPoint(p))
                 throw new InvalidOperationException();
@@ -1632,6 +1934,13 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         internal static void ScalarMultBaseYZ(ReadOnlySpan<byte> k, Span<int> y, Span<int> z)
         {
+            if (k.Length != X25519.ScalarSize)
+                throw new ArgumentException(nameof(k));
+            if (y.Length != F.Size)
+                throw new ArgumentException(nameof(y));
+            if (z.Length != F.Size)
+                throw new ArgumentException(nameof(z));
+
             Span<byte> n = stackalloc byte[ScalarBytes];
             PruneScalar(k, n);
 
@@ -1654,7 +1963,7 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             sbyte[] ws_p = new sbyte[253];
 #endif
 
-            // NOTE: WnafWidth128 because of the special structure of the order 
+            // NOTE: WnafWidth128 because of the special structure of the order
             Scalar25519.GetOrderWnafVar(WnafWidth128, ws_p);
 
             int count = 1 << (WnafWidth128 - 2);
@@ -1763,6 +2072,14 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             PointDouble(ref r);
         }
 
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         public static void Sign(byte[] sk, int skOff, byte[] m, int mOff, int mLen, byte[] sig, int sigOff)
         {
             byte[] ctx = null;
@@ -1771,6 +2088,16 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ImplSign(sk, skOff, ctx, phflag, m, mOff, mLen, sig, sigOff);
         }
 
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
         public static void Sign(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] m, int mOff, int mLen, byte[] sig,
             int sigOff)
         {
@@ -1780,6 +2107,19 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ImplSign(sk, skOff, pk, pkOff, ctx, phflag, m, mOff, mLen, sig, sigOff);
         }
 
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void Sign(byte[] sk, int skOff, byte[] ctx, byte[] m, int mOff, int mLen, byte[] sig, int sigOff)
         {
             byte phflag = 0x00;
@@ -1787,6 +2127,21 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ImplSign(sk, skOff, ctx, phflag, m, mOff, mLen, sig, sigOff);
         }
 
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void Sign(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] ctx, byte[] m, int mOff, int mLen,
             byte[] sig, int sigOff)
         {
@@ -1795,6 +2150,92 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ImplSign(sk, skOff, pk, pkOff, ctx, phflag, m, mOff, mLen, sig, sigOff);
         }
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="m">The message.</param>
+        /// <param name="sig">The signature.</param>
+        public static void Sign(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> m, Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            ImplSign(sk, ctx: null, phflag: 0x00, m, sig);
+        }
+
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="m">The message.</param>
+        /// <param name="sig">The signature.</param>
+        public static void Sign(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, ReadOnlySpan<byte> m, Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            ImplSign(sk, pk, ctx: null, phflag: 0x00, m, sig);
+        }
+
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static void Sign(ReadOnlySpan<byte> sk, byte[] ctx, ReadOnlySpan<byte> m, Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            ImplSign(sk, ctx, phflag: 0x00, m, sig);
+        }
+
+        /// <summary>Sign a message.</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static void Sign(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, byte[] ctx, ReadOnlySpan<byte> m,
+            Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            ImplSign(sk, pk, ctx, phflag: 0x00, m, sig);
+        }
+#endif
+
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] ctx, byte[] ph, int phOff, byte[] sig, int sigOff)
         {
             byte phflag = 0x01;
@@ -1802,6 +2243,19 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ImplSign(sk, skOff, ctx, phflag, ph, phOff, PrehashSize, sig, sigOff);
         }
 
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] ctx, byte[] ph, int phOff,
             byte[] sig, int sigOff)
         {
@@ -1810,34 +2264,158 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             ImplSign(sk, skOff, pk, pkOff, ctx, phflag, ph, phOff, PrehashSize, sig, sigOff);
         }
 
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] ctx, IDigest ph, byte[] sig, int sigOff)
         {
             byte[] m = new byte[PrehashSize];
             if (PrehashSize != ph.DoFinal(m, 0))
-                throw new ArgumentException("ph");
+                throw new ArgumentException(nameof(ph));
 
             byte phflag = 0x01;
 
             ImplSign(sk, skOff, ctx, phflag, m, 0, m.Length, sig, sigOff);
         }
 
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static void SignPrehash(byte[] sk, int skOff, byte[] pk, int pkOff, byte[] ctx, IDigest ph, byte[] sig,
             int sigOff)
         {
             byte[] m = new byte[PrehashSize];
             if (PrehashSize != ph.DoFinal(m, 0))
-                throw new ArgumentException("ph");
+                throw new ArgumentException(nameof(ph));
 
             byte phflag = 0x01;
 
             ImplSign(sk, skOff, pk, pkOff, ctx, phflag, m, 0, m.Length, sig, sigOff);
         }
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static void SignPrehash(ReadOnlySpan<byte> sk, byte[] ctx, ReadOnlySpan<byte> ph, Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (ph.Length != PrehashSize)
+                throw new ArgumentException(nameof(ph));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            ImplSign(sk, ctx, phflag: 0x01, m: ph, sig);
+        }
+
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static void SignPrehash(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, byte[] ctx, ReadOnlySpan<byte> ph,
+            Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+            if (ph.Length != PrehashSize)
+                throw new ArgumentException(nameof(ph));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            ImplSign(sk, pk, ctx, phflag: 0x01, m: ph, sig);
+        }
+
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static void SignPrehash(ReadOnlySpan<byte> sk, byte[] ctx, IDigest ph, Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            Span<byte> m = stackalloc byte[PrehashSize];
+            if (PrehashSize != ph.DoFinal(m))
+                throw new ArgumentException(nameof(ph));
+
+            ImplSign(sk, ctx, phflag: 0x01, m, sig);
+        }
+
+        /// <summary>Sign a message that has already been hashed (the pre-hashed variant of the algorithm).</summary>
+        /// <param name="sk">The private key (seed).</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="sig">The signature.</param>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static void SignPrehash(ReadOnlySpan<byte> sk, ReadOnlySpan<byte> pk, byte[] ctx, IDigest ph,
+            Span<byte> sig)
+        {
+            if (sk.Length != SecretKeySize)
+                throw new ArgumentException(nameof(sk));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+
+            Span<byte> m = stackalloc byte[PrehashSize];
+            if (PrehashSize != ph.DoFinal(m))
+                throw new ArgumentException(nameof(ph));
+
+            ImplSign(sk, pk, ctx, phflag: 0x01, m, sig);
+        }
+#endif
+
+        /// <summary>
+        /// Fully validate a public key: that it is a valid encoding of a point on the curve in the correct subgroup.
+        /// </summary>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <returns>true if the public key is valid, false otherwise.</returns>
         public static bool ValidatePublicKeyFull(byte[] pk, int pkOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            return ValidatePublicKeyFull(pk.AsSpan(pkOff));
+            return ValidatePublicKeyFull(pk.AsSpan(pkOff, PublicKeySize));
 #else
+            Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
+
             byte[] A = Copy(pk, pkOff, PublicKeySize);
 
             if (!CheckPointFullVar(A))
@@ -1852,8 +2430,17 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>
+        /// Fully validate a public key: that it is a valid encoding of a point on the curve in the correct subgroup.
+        /// </summary>
+        /// <param name="pk">The public key.</param>
+        /// <returns>true if the public key is valid, false otherwise.</returns>
         public static bool ValidatePublicKeyFull(ReadOnlySpan<byte> pk)
         {
+            // TODO[api] Exact length check
+            if (pk.Length < PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
             Span<byte> A = stackalloc byte[PublicKeySize];
             A.CopyFrom(pk);
 
@@ -1868,11 +2455,17 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        /// <summary>Fully validate a public key, returning the decoded point if it is valid.</summary>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <returns>The decoded point, or null if the public key is not valid.</returns>
         public static PublicPoint ValidatePublicKeyFullExport(byte[] pk, int pkOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            return ValidatePublicKeyFullExport(pk.AsSpan(pkOff));
+            return ValidatePublicKeyFullExport(pk.AsSpan(pkOff, PublicKeySize));
 #else
+            Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
+
             byte[] A = Copy(pk, pkOff, PublicKeySize);
 
             if (!CheckPointFullVar(A))
@@ -1890,8 +2483,15 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Fully validate a public key, returning the decoded point if it is valid.</summary>
+        /// <param name="pk">The public key.</param>
+        /// <returns>The decoded point, or null if the public key is not valid.</returns>
         public static PublicPoint ValidatePublicKeyFullExport(ReadOnlySpan<byte> pk)
         {
+            // TODO[api] Exact length check
+            if (pk.Length < PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
             Span<byte> A = stackalloc byte[PublicKeySize];
             A.CopyFrom(pk);
 
@@ -1909,11 +2509,20 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        /// <summary>
+        /// Partially validate a public key: that it is a valid encoding of a point on the curve, without checking the
+        /// subgroup.
+        /// </summary>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <returns>true if the public key is valid, false otherwise.</returns>
         public static bool ValidatePublicKeyPartial(byte[] pk, int pkOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            return ValidatePublicKeyPartial(pk.AsSpan(pkOff));
+            return ValidatePublicKeyPartial(pk.AsSpan(pkOff, PublicKeySize));
 #else
+            Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
+
             byte[] A = Copy(pk, pkOff, PublicKeySize);
 
             if (!CheckPointFullVar(A))
@@ -1925,8 +2534,18 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>
+        /// Partially validate a public key: that it is a valid encoding of a point on the curve, without checking the
+        /// subgroup.
+        /// </summary>
+        /// <param name="pk">The public key.</param>
+        /// <returns>true if the public key is valid, false otherwise.</returns>
         public static bool ValidatePublicKeyPartial(ReadOnlySpan<byte> pk)
         {
+            // TODO[api] Exact length check
+            if (pk.Length < PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
             Span<byte> A = stackalloc byte[PublicKeySize];
             A.CopyFrom(pk);
 
@@ -1938,11 +2557,17 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        /// <summary>Partially validate a public key, returning the decoded point if it is valid.</summary>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <returns>The decoded point, or null if the public key is not valid.</returns>
         public static PublicPoint ValidatePublicKeyPartialExport(byte[] pk, int pkOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            return ValidatePublicKeyPartialExport(pk.AsSpan(pkOff));
+            return ValidatePublicKeyPartialExport(pk.AsSpan(pkOff, PublicKeySize));
 #else
+            Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
+
             byte[] A = Copy(pk, pkOff, PublicKeySize);
 
             if (!CheckPointFullVar(A))
@@ -1957,8 +2582,15 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Partially validate a public key, returning the decoded point if it is valid.</summary>
+        /// <param name="pk">The public key.</param>
+        /// <returns>The decoded point, or null if the public key is not valid.</returns>
         public static PublicPoint ValidatePublicKeyPartialExport(ReadOnlySpan<byte> pk)
         {
+            // TODO[api] Exact length check
+            if (pk.Length < PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
             Span<byte> A = stackalloc byte[PublicKeySize];
             A.CopyFrom(pk);
 
@@ -1973,6 +2605,15 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
         }
 #endif
 
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
         public static bool Verify(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] m, int mOff, int mLen)
         {
             byte[] ctx = null;
@@ -1981,6 +2622,14 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return ImplVerify(sig, sigOff, pk, pkOff, ctx, phflag, m, mOff, mLen);
         }
 
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
         public static bool Verify(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] m, int mOff, int mLen)
         {
             byte[] ctx = null;
@@ -1989,6 +2638,20 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return ImplVerify(sig, sigOff, publicPoint, ctx, phflag, m, mOff, mLen);
         }
 
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool Verify(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] ctx, byte[] m, int mOff,
             int mLen)
         {
@@ -1997,6 +2660,19 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return ImplVerify(sig, sigOff, pk, pkOff, ctx, phflag, m, mOff, mLen);
         }
 
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+        /// <param name="mLen">The length of the message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool Verify(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, byte[] m, int mOff,
             int mLen)
         {
@@ -2005,6 +2681,92 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return ImplVerify(sig, sigOff, publicPoint, ctx, phflag, m, mOff, mLen);
         }
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="m">The message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        public static bool Verify(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, ReadOnlySpan<byte> m)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
+            return ImplVerify(sig, pk, ctx: null, phflag: 0x00, m);
+        }
+
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="m">The message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        public static bool Verify(ReadOnlySpan<byte> sig, PublicPoint publicPoint, ReadOnlySpan<byte> m)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (publicPoint == null)
+                throw new ArgumentNullException(nameof(publicPoint));
+
+            return ImplVerify(sig, publicPoint, ctx: null, phflag: 0x00, m);
+        }
+
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static bool Verify(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, byte[] ctx, ReadOnlySpan<byte> m)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
+            return ImplVerify(sig, pk, ctx, phflag: 0x00, m);
+        }
+
+        /// <summary>Verify a signature.</summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="ctx">
+        /// The context, or null for plain Ed25519 (no context); a non-null context may be empty but must not be
+        /// longer than 255 bytes.
+        /// </param>
+        /// <param name="m">The message.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static bool Verify(ReadOnlySpan<byte> sig, PublicPoint publicPoint, byte[] ctx, ReadOnlySpan<byte> m)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (publicPoint == null)
+                throw new ArgumentNullException(nameof(publicPoint));
+
+            return ImplVerify(sig, publicPoint, ctx, phflag: 0x00, m);
+        }
+#endif
+
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] ctx, byte[] ph, int phOff)
         {
             byte phflag = 0x01;
@@ -2012,6 +2774,19 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return ImplVerify(sig, sigOff, pk, pkOff, ctx, phflag, ph, phOff, PrehashSize);
         }
 
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <param name="phOff">The offset into <paramref name="ph"/> at which the pre-hashed message starts.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, byte[] ph,
             int phOff)
         {
@@ -2020,26 +2795,729 @@ namespace Org.BouncyCastle.Math.EC.Rfc8032
             return ImplVerify(sig, sigOff, publicPoint, ctx, phflag, ph, phOff, PrehashSize);
         }
 
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, byte[] pk, int pkOff, byte[] ctx, IDigest ph)
         {
             byte[] m = new byte[PrehashSize];
             if (PrehashSize != ph.DoFinal(m, 0))
-                throw new ArgumentException("ph");
+                throw new ArgumentException(nameof(ph));
 
             byte phflag = 0x01;
 
             return ImplVerify(sig, sigOff, pk, pkOff, ctx, phflag, m, 0, m.Length);
         }
 
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
         public static bool VerifyPrehash(byte[] sig, int sigOff, PublicPoint publicPoint, byte[] ctx, IDigest ph)
         {
             byte[] m = new byte[PrehashSize];
             if (PrehashSize != ph.DoFinal(m, 0))
-                throw new ArgumentException("ph");
+                throw new ArgumentException(nameof(ph));
 
             byte phflag = 0x01;
 
             return ImplVerify(sig, sigOff, publicPoint, ctx, phflag, m, 0, m.Length);
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static bool VerifyPrehash(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, byte[] ctx,
+            ReadOnlySpan<byte> ph)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+            if (ph.Length != PrehashSize)
+                throw new ArgumentException(nameof(ph));
+
+            return ImplVerify(sig, pk, ctx, phflag: 0x01, m: ph);
+        }
+
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static bool VerifyPrehash(ReadOnlySpan<byte> sig, PublicPoint publicPoint, byte[] ctx,
+            ReadOnlySpan<byte> ph)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (publicPoint == null)
+                throw new ArgumentNullException(nameof(publicPoint));
+            if (ph.Length != PrehashSize)
+                throw new ArgumentException(nameof(ph));
+
+            return ImplVerify(sig, publicPoint, ctx, phflag: 0x01, m: ph);
+        }
+
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="pk">The public key.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static bool VerifyPrehash(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> pk, byte[] ctx, IDigest ph)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (pk.Length != PublicKeySize)
+                throw new ArgumentException(nameof(pk));
+
+            Span<byte> m = stackalloc byte[PrehashSize];
+            if (PrehashSize != ph.DoFinal(m))
+                throw new ArgumentException(nameof(ph));
+
+            return ImplVerify(sig, pk, ctx, phflag: 0x01, m);
+        }
+
+        /// <summary>
+        /// Verify a signature of a message that has already been hashed (the pre-hashed variant of the algorithm).
+        /// </summary>
+        /// <param name="sig">The signature.</param>
+        /// <param name="publicPoint">The public key as a decoded point.</param>
+        /// <param name="ctx">
+        /// The context, which may be empty but must not be null or longer than 255 bytes.
+        /// </param>
+        /// <param name="ph">The pre-hashed message, or a digest holding it.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="ArgumentException"><paramref name="ctx"/> is not a valid context.</exception>
+        public static bool VerifyPrehash(ReadOnlySpan<byte> sig, PublicPoint publicPoint, byte[] ctx, IDigest ph)
+        {
+            if (sig.Length != SignatureSize)
+                throw new ArgumentException(nameof(sig));
+            if (publicPoint == null)
+                throw new ArgumentNullException(nameof(publicPoint));
+
+            Span<byte> m = stackalloc byte[PrehashSize];
+            if (PrehashSize != ph.DoFinal(m))
+                throw new ArgumentException(nameof(ph));
+
+            return ImplVerify(sig, publicPoint, ctx, phflag: 0x01, m);
+        }
+#endif
+
+        /// <summary>Methods that work with expanded format for private keys (xk/xkOff) i.e. SHA-512(seed).</summary>
+        public static class ExpandedKey
+        {
+            /// <summary>The size in bytes of an expanded private key.</summary>
+            public static readonly int ExpandedKeySize = Ed25519.DigestSize;
+
+            /// <summary>Expand a private key (seed) into the expanded form.</summary>
+            /// <param name="sk">The private key (seed).</param>
+            /// <param name="skOff">The offset into <paramref name="sk"/> at which the private key starts.</param>
+            /// <param name="xk">The buffer to receive the expanded private key.</param>
+            /// <param name="xkOff">The offset into <paramref name="xk"/> at which to start writing.</param>
+            public static void ExpandPrivateKey(byte[] sk, int skOff, byte[] xk, int xkOff)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                ExpandPrivateKey(sk.AsSpan(skOff, SecretKeySize), xk.AsSpan(xkOff, ExpandedKeySize));
+#else
+                Arrays.ValidateSegment(sk, skOff, SecretKeySize);
+                Arrays.ValidateSegment(xk, xkOff, ExpandedKeySize);
+
+                Ed25519.ExpandPrivateKey(CreateDigest(), sk, skOff, xk, xkOff);
+#endif
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>Expand a private key (seed) into the expanded form.</summary>
+            /// <param name="sk">The private key (seed).</param>
+            /// <param name="xk">The buffer to receive the expanded private key.</param>
+            public static void ExpandPrivateKey(ReadOnlySpan<byte> sk, Span<byte> xk)
+            {
+                if (sk.Length != SecretKeySize)
+                    throw new ArgumentException(nameof(sk));
+                if (xk.Length != ExpandedKeySize)
+                    throw new ArgumentException(nameof(xk));
+
+                Ed25519.ExpandPrivateKey(CreateDigest(), sk, xk);
+            }
+#endif
+
+            /// <summary>Generate a random private key.</summary>
+            /// <param name="random">The source of randomness.</param>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="xkOff">
+            /// The offset into <paramref name="xk"/> at which the expanded private key starts.
+            /// </param>
+            public static void GeneratePrivateKey(SecureRandom random, byte[] xk, int xkOff)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                GeneratePrivateKey(random, xk.AsSpan(xkOff, ExpandedKeySize));
+#else
+                if (random == null)
+                    throw new ArgumentNullException(nameof(random));
+                Arrays.ValidateSegment(xk, xkOff, ExpandedKeySize);
+
+                byte[] sk = new byte[SecretKeySize];
+                Ed25519.GeneratePrivateKey(random, sk);
+                Ed25519.ExpandPrivateKey(CreateDigest(), sk, 0, xk, xkOff);
+                Arrays.ZeroMemory(sk);
+#endif
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>Generate a random private key.</summary>
+            /// <param name="random">The source of randomness.</param>
+            /// <param name="xk">The expanded private key.</param>
+            public static void GeneratePrivateKey(SecureRandom random, Span<byte> xk)
+            {
+                if (random == null)
+                    throw new ArgumentNullException(nameof(random));
+                if (xk.Length != ExpandedKeySize)
+                    throw new ArgumentException(nameof(xk));
+
+                Span<byte> sk = stackalloc byte[SecretKeySize];
+                Ed25519.GeneratePrivateKey(random, sk);
+                Ed25519.ExpandPrivateKey(CreateDigest(), sk, xk);
+                Arrays.ZeroMemory(sk);
+            }
+#endif
+
+            /// <summary>Generate the public key for a private key.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="xkOff">
+            /// The offset into <paramref name="xk"/> at which the expanded private key starts.
+            /// </param>
+            /// <param name="pk">The public key.</param>
+            /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+            public static void GeneratePublicKey(byte[] xk, int xkOff, byte[] pk, int pkOff)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                GeneratePublicKey(xk.AsSpan(xkOff, ExpandedKeySize), pk.AsSpan(pkOff, PublicKeySize));
+#else
+                Arrays.ValidateSegment(xk, xkOff, ExpandedKeySize);
+                Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
+
+                byte[] s = new byte[ScalarBytes];
+                Ed25519.PruneScalar(xk, xkOff, s);
+                Ed25519.ScalarMultBaseEncoded(s, pk, pkOff);
+#endif
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>Generate the public key for a private key.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="pk">The public key.</param>
+            public static void GeneratePublicKey(ReadOnlySpan<byte> xk, Span<byte> pk)
+            {
+                if (xk.Length != ExpandedKeySize)
+                    throw new ArgumentException(nameof(xk));
+                if (pk.Length != PublicKeySize)
+                    throw new ArgumentException(nameof(pk));
+
+                Span<byte> s = stackalloc byte[ScalarBytes];
+                Ed25519.PruneScalar(xk, s);
+                Ed25519.ScalarMultBaseEncoded(s, pk);
+            }
+#endif
+
+            /// <summary>Generate the public point for a private key.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="xkOff">
+            /// The offset into <paramref name="xk"/> at which the expanded private key starts.
+            /// </param>
+            /// <returns>The public point.</returns>
+            public static PublicPoint GeneratePublicKey(byte[] xk, int xkOff)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                return GeneratePublicKey(xk.AsSpan(xkOff, ExpandedKeySize));
+#else
+                Arrays.ValidateSegment(xk, xkOff, ExpandedKeySize);
+
+                return Ed25519.GeneratePublicPoint(xk, xkOff);
+#endif
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>Generate the public point for a private key.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <returns>The public point.</returns>
+            public static PublicPoint GeneratePublicKey(ReadOnlySpan<byte> xk)
+            {
+                if (xk.Length != ExpandedKeySize)
+                    throw new ArgumentException(nameof(xk));
+
+                return Ed25519.GeneratePublicPoint(xk);
+            }
+#endif
+
+            /// <summary>Prune the scalar part of an expanded private key, in place.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="xkOff">
+            /// The offset into <paramref name="xk"/> at which the expanded private key starts.
+            /// </param>
+            public static void Prune(byte[] xk, int xkOff)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                Prune(xk.AsSpan(xkOff, ExpandedKeySize));
+#else
+                Arrays.ValidateSegment(xk, xkOff, ExpandedKeySize);
+
+                Ed25519.PruneScalar(xk, xkOff);
+#endif
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>Prune the scalar part of an expanded private key, in place.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            public static void Prune(Span<byte> xk)
+            {
+                if (xk.Length != ExpandedKeySize)
+                    throw new ArgumentException(nameof(xk));
+
+                Ed25519.PruneScalar(xk);
+            }
+#endif
+
+            /// <summary>Sign a message.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="xkOff">
+            /// The offset into <paramref name="xk"/> at which the expanded private key starts.
+            /// </param>
+            /// <param name="m">The message.</param>
+            /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+            /// <param name="mLen">The length of the message.</param>
+            /// <param name="sig">The signature.</param>
+            /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+            public static void Sign(byte[] xk, int xkOff, byte[] m, int mOff, int mLen, byte[] sig, int sigOff)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                Sign(xk.AsSpan(xkOff, ExpandedKeySize), m.AsSpan(mOff, mLen), sig.AsSpan(sigOff, SignatureSize));
+#else
+                Arrays.ValidateSegment(xk, xkOff, ExpandedKeySize);
+                Arrays.ValidateSegment(m, mOff, mLen);
+                Arrays.ValidateSegment(sig, sigOff, SignatureSize);
+
+                byte[] h = new byte[DigestSize];
+                Array.Copy(xk, xkOff, h, 0, DigestSize);
+
+                byte[] s = new byte[ScalarBytes];
+                Ed25519.PruneScalar(h, 0, s);
+
+                byte[] pk = new byte[PointBytes];
+                Ed25519.ScalarMultBaseEncoded(s, pk, 0);
+
+                Ed25519.ImplSign(CreateDigest(), h, s, pk, 0, ctx: null, phflag: 0x00, m, mOff, mLen, sig, sigOff);
+#endif
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>Sign a message.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="m">The message.</param>
+            /// <param name="sig">The signature.</param>
+            public static void Sign(ReadOnlySpan<byte> xk, ReadOnlySpan<byte> m, Span<byte> sig)
+            {
+                if (xk.Length != ExpandedKeySize)
+                    throw new ArgumentException(nameof(xk));
+                if (sig.Length != SignatureSize)
+                    throw new ArgumentException(nameof(sig));
+
+                Span<byte> h = stackalloc byte[DigestSize];
+                xk.CopyTo(h);
+
+                Span<byte> s = stackalloc byte[ScalarBytes];
+                Ed25519.PruneScalar(h, s);
+
+                Span<byte> pk = stackalloc byte[PointBytes];
+                Ed25519.ScalarMultBaseEncoded(s, pk);
+
+                Ed25519.ImplSign(CreateDigest(), h, s, pk, ctx: null, phflag: 0x00, m, sig);
+            }
+#endif
+
+            /// <summary>Sign a message.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="xkOff">
+            /// The offset into <paramref name="xk"/> at which the expanded private key starts.
+            /// </param>
+            /// <param name="pk">The public key.</param>
+            /// <param name="pkOff">The offset into <paramref name="pk"/> at which the public key starts.</param>
+            /// <param name="m">The message.</param>
+            /// <param name="mOff">The offset into <paramref name="m"/> at which the message starts.</param>
+            /// <param name="mLen">The length of the message.</param>
+            /// <param name="sig">The signature.</param>
+            /// <param name="sigOff">The offset into <paramref name="sig"/> at which the signature starts.</param>
+            public static void Sign(byte[] xk, int xkOff, byte[] pk, int pkOff, byte[] m, int mOff, int mLen,
+                byte[] sig, int sigOff)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                Sign(xk.AsSpan(xkOff, ExpandedKeySize), pk.AsSpan(pkOff, PublicKeySize),
+                    m.AsSpan(mOff, mLen), sig.AsSpan(sigOff, SignatureSize));
+#else
+                Arrays.ValidateSegment(xk, xkOff, ExpandedKeySize);
+                Arrays.ValidateSegment(pk, pkOff, PublicKeySize);
+                Arrays.ValidateSegment(m, mOff, mLen);
+                Arrays.ValidateSegment(sig, sigOff, SignatureSize);
+
+                byte[] h = new byte[DigestSize];
+                Array.Copy(xk, xkOff, h, 0, DigestSize);
+
+                byte[] s = new byte[ScalarBytes];
+                Ed25519.PruneScalar(h, 0, s);
+
+                Ed25519.ImplSign(CreateDigest(), h, s, pk, pkOff, ctx: null, phflag: 0x00, m, mOff, mLen, sig, sigOff);
+#endif
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>Sign a message.</summary>
+            /// <param name="xk">The expanded private key.</param>
+            /// <param name="pk">The public key.</param>
+            /// <param name="m">The message.</param>
+            /// <param name="sig">The signature.</param>
+            public static void Sign(ReadOnlySpan<byte> xk, ReadOnlySpan<byte> pk, ReadOnlySpan<byte> m, Span<byte> sig)
+            {
+                if (xk.Length != ExpandedKeySize)
+                    throw new ArgumentException(nameof(xk));
+                if (pk.Length != PublicKeySize)
+                    throw new ArgumentException(nameof(pk));
+                if (sig.Length != SignatureSize)
+                    throw new ArgumentException(nameof(sig));
+
+                Span<byte> h = stackalloc byte[DigestSize];
+                xk.CopyTo(h);
+
+                Span<byte> s = stackalloc byte[ScalarBytes];
+                Ed25519.PruneScalar(h, s);
+
+                Ed25519.ImplSign(CreateDigest(), h, s, pk, ctx: null, phflag: 0x00, m, sig);
+            }
+#endif
+        }
+
+        /// <summary>
+        /// The Elligator 2 map to this curve, as specified in
+        /// <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 6.8.2, with Z == 2).
+        /// </summary>
+        /// <remarks>
+        /// A field element is given as 32 bytes and decoded as an X25519 u-coordinate is
+        /// (<a href="https://www.rfc-editor.org/rfc/rfc7748">RFC 7748</a>): little-endian, ignoring the top bit and
+        /// accepting values that are not fully reduced, so that every input is valid. Points are output in the same
+        /// encoding as public keys. The calculations are constant time.
+        /// </remarks>
+        public static class Elligator2
+        {
+            // The birationally equivalent Montgomery curve is v^2 == u^3 + A * u^2 + u
+            private const int C_A = 486662;
+
+            // sqrt(-(A + 2)), the even root
+            private static readonly int[] C_SqrtNegAp2 = { 0x03457E06, 0x03812ABF, 0x01A82CC6, 0x028A5BE8, 0x018B43A7,
+                0x03FC4F7E, 0x02C23700, 0x006BBD27, 0x03A30500, 0x001E4DDB };
+
+            // 1 - i, a square root of 2 / i, where i is the square root of -1 used by F.SqrtRatio
+            private static readonly int[] C_OneSubRootNegOne = { 0x01F15F3E, 0x0079362D, 0x01B873B1, 0x03CA9680,
+                0x01A179CF, 0x02042858, 0x00BFD9B0, 0x000F4D4B, 0x03FD81F1, 0x00A8F9B6 };
+
+            private const int FieldBytes = 32;
+
+            /// <summary>
+            /// Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+            /// followed by multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fes">The two field elements, one after the other (64 bytes).</param>
+            /// <param name="fesOff">The offset into <paramref name="fes"/> at which the first one starts.</param>
+            /// <param name="p">The buffer to receive the encoded point (<see cref="PublicKeySize"/> bytes).</param>
+            /// <param name="pOff">The offset into <paramref name="p"/> at which to start writing.</param>
+            public static void MapSumToSubgroup(byte[] fes, int fesOff, byte[] p, int pOff)
+            {
+                Arrays.ValidateSegment(fes, fesOff, FieldBytes * 2);
+                Arrays.ValidateSegment(p, pOff, PointBytes);
+
+                int[] u0 = F.Create();
+                int[] u1 = F.Create();
+                F.Decode255(fes, fesOff, u0, 0);
+                F.Decode255(fes, fesOff + FieldBytes, u1, 0);
+
+                SumInit(u0, out PointAccum r);
+                SumAdd(u1, ref r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p, pOff))
+                    throw new InvalidOperationException();
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>
+            /// Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+            /// followed by multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fes">The two field elements, one after the other (exactly 64 bytes).</param>
+            /// <param name="p">
+            /// The buffer to receive the encoded point (exactly <see cref="PublicKeySize"/> bytes).
+            /// </param>
+            public static void MapSumToSubgroup(ReadOnlySpan<byte> fes, Span<byte> p)
+            {
+                if (fes.Length != FieldBytes * 2)
+                    throw new ArgumentException("invalid length", nameof(fes));
+                if (p.Length != PointBytes)
+                    throw new ArgumentException("invalid length", nameof(p));
+
+                int[] u0 = F.Create();
+                int[] u1 = F.Create();
+                F.Decode255(fes, u0);
+                F.Decode255(fes[FieldBytes..], u1);
+
+                SumInit(u0, out PointAccum r);
+                SumAdd(u1, ref r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p))
+                    throw new InvalidOperationException();
+            }
+#endif
+
+            /// <summary>
+            /// Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+            /// multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fe">The field element (32 bytes).</param>
+            /// <param name="feOff">The offset into <paramref name="fe"/> at which it starts.</param>
+            /// <param name="p">The buffer to receive the encoded point (<see cref="PublicKeySize"/> bytes).</param>
+            /// <param name="pOff">The offset into <paramref name="p"/> at which to start writing.</param>
+            public static void MapToSubgroup(byte[] fe, int feOff, byte[] p, int pOff)
+            {
+                Arrays.ValidateSegment(fe, feOff, FieldBytes);
+                Arrays.ValidateSegment(p, pOff, PointBytes);
+
+                int[] u = F.Create();
+                F.Decode255(fe, feOff, u, 0);
+
+                SumInit(u, out PointAccum r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p, pOff))
+                    throw new InvalidOperationException();
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            /// <summary>
+            /// Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+            /// multiplication by the cofactor.
+            /// </summary>
+            /// <param name="fe">The field element (exactly 32 bytes).</param>
+            /// <param name="p">
+            /// The buffer to receive the encoded point (exactly <see cref="PublicKeySize"/> bytes).
+            /// </param>
+            public static void MapToSubgroup(ReadOnlySpan<byte> fe, Span<byte> p)
+            {
+                if (fe.Length != FieldBytes)
+                    throw new ArgumentException("invalid length", nameof(fe));
+                if (p.Length != PointBytes)
+                    throw new ArgumentException("invalid length", nameof(p));
+
+                int[] u = F.Create();
+                F.Decode255(fe, u);
+
+                SumInit(u, out PointAccum r);
+                SumFinish(ref r);
+
+                if (0 == EncodeResult(ref r, p))
+                    throw new InvalidOperationException();
+            }
+#endif
+
+            /*
+             * For X25519.Elligator2: as MapSumToSubgroup, but giving the result as projective coordinates (y, z).
+             * The field elements are decoded ones (as from F.Decode255).
+             */
+            internal static void MapSumToSubgroupYZ(int[] u0, int[] u1, int[] y, int[] z)
+            {
+                SumInit(u0, out PointAccum r);
+                SumAdd(u1, ref r);
+                SumFinish(ref r);
+
+                CopyResultYZ(ref r, y, z);
+            }
+
+            /*
+             * For X25519.Elligator2: as MapToSubgroup, but giving the result as projective coordinates (y, z). The
+             * field element is a decoded one (as from F.Decode255).
+             */
+            internal static void MapToSubgroupYZ(int[] u, int[] y, int[] z)
+            {
+                SumInit(u, out PointAccum r);
+                SumFinish(ref r);
+
+                CopyResultYZ(ref r, y, z);
+            }
+
+            private static void CopyResultYZ(ref PointAccum r, int[] y, int[] z)
+            {
+                if (0 == CheckPoint(r))
+                    throw new InvalidOperationException();
+
+                F.Copy(r.y, 0, y, 0);
+                F.Copy(r.z, 0, z, 0);
+            }
+
+            private static void Map(int[] u, ref PointExtended r)
+            {
+                /*
+                 * The Elligator 2 map to the Montgomery curve (RFC 9380 6.7.1, with Z == 2), then the rational map to
+                 * this curve (RFC 9380 6.8.2), in constant time. This follows the straight-line methods of RFC 9380
+                 * G.2, rearranged to take the square root via F.SqrtRatio.
+                 */
+
+                int[] gx1 = F.Create();
+                int[] gxd = F.Create();
+                int[] t = F.Create();
+                int[] tv1 = F.Create();
+                int[] xd = F.Create();
+                int[] xn = F.Create();
+                int[] y = F.Create();
+
+                // x1 = -A / xd, where xd = 1 + 2 * u^2 cannot be zero
+                F.Sqr(u, tv1);
+                F.Add(tv1, tv1, tv1);
+                F.Carry(tv1);
+                F.Copy(tv1, 0, xd, 0);
+                F.AddOne(xd);
+
+                // g(x1) = x1^3 + A * x1^2 + x1 = gx1 / gxd, where gx1 = A * (A^2 * tv1 - xd^2), gxd = xd^3
+                F.Sqr(xd, gxd);
+                F.Mul(tv1, C_A, gx1);
+                F.Mul(gx1, C_A, gx1);
+                F.Sub(gx1, gxd, gx1);
+                F.Mul(gx1, C_A, gx1);
+                F.Mul(gxd, xd, gxd);
+
+                // y = sqrt(g(x1)) if g(x1) is square, otherwise y = sqrt(i * g(x1))
+                int isSquare = F.SqrtRatio(gx1, gxd, y);
+
+                // If not, x2 = tv1 * x1 and g(x2) = tv1 * g(x1), so that sqrt(g(x2)) = u * y * sqrt(2 / i)
+                F.Mul(y, u, t);
+                F.Mul(t, C_OneSubRootNegOne, t);
+                F.CMov(~isSquare, t, 0, y, 0);
+
+                F.One(xn);
+                F.CMov(~isSquare, tv1, 0, xn, 0);
+                F.Mul(xn, C_A, xn);
+                F.Negate(xn, xn);
+
+                // Fix the sign of y: sgn0(y) == 1 for x1, sgn0(y) == 0 for x2
+                F.Normalize(y);
+                F.CNegate((y[0] ^ isSquare) & 1, y);
+
+                // (xM, yM) -> (sqrt(-(A + 2)) * xM / yM, (xM - 1) / (xM + 1)), as fractions (exn / exd, eyn / eyd)
+                int[] exn = gx1;
+                int[] exd = gxd;
+                int[] eyn = tv1;
+                int[] eyd = t;
+
+                F.Mul(xn, C_SqrtNegAp2, exn);
+                F.Mul(xd, y, exd);
+                F.Apm(xn, xd, eyd, eyn);
+
+                F.Mul(exn, eyd, r.x);
+                F.Mul(eyn, exd, r.y);
+                F.Mul(exd, eyd, r.z);
+                F.Mul(exn, eyn, r.t);
+
+                // Where either denominator is zero (only possible for u == 0), the result is the neutral element
+                F.Normalize(r.z);
+                int isExceptional = F.IsZero(r.z);
+
+                int[] zero = xn;
+                int[] one = xd;
+                F.Zero(zero);
+                F.One(one);
+                F.CMov(isExceptional, zero, 0, r.x, 0);
+                F.CMov(isExceptional, one, 0, r.y, 0);
+                F.CMov(isExceptional, one, 0, r.z, 0);
+                F.CMov(isExceptional, zero, 0, r.t, 0);
+            }
+
+            /*
+             * A sum of maps is accumulated in a PointAccum r by SumInit (for the first, or only, field element),
+             * then SumAdd for each further one, then SumFinish to clear the cofactor. Until SumFinish, r is used as
+             * a PointExtended whose t is held in r.u (and r.v is unused), so it is not a valid PointAccum.
+             */
+            private static void SumAdd(int[] u, ref PointAccum r)
+            {
+                PointExtended q = SumPoint(ref r);
+
+                Init(out PointExtended q1);
+                Init(out PointTemp t);
+
+                Map(u, ref q1);
+                PointAdd(ref q, ref q1, ref q, ref t);
+            }
+
+            private static void SumFinish(ref PointAccum r)
+            {
+                // Clear the cofactor. PointDouble reads only x, y, z and sets u, v, so r becomes a valid PointAccum.
+                PointDouble(ref r);
+                PointDouble(ref r);
+                PointDouble(ref r);
+            }
+
+            private static void SumInit(int[] u, out PointAccum r)
+            {
+                Init(out r);
+
+                PointExtended q = SumPoint(ref r);
+
+                Map(u, ref q);
+            }
+
+            private static PointExtended SumPoint(ref PointAccum r)
+            {
+                // Shares the coordinates of r, with r.u holding t
+                PointExtended q;
+                q.x = r.x;
+                q.y = r.y;
+                q.z = r.z;
+                q.t = r.u;
+                return q;
+            }
         }
     }
 }

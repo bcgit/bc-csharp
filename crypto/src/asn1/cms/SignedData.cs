@@ -2,12 +2,13 @@ using System;
 
 namespace Org.BouncyCastle.Asn1.Cms
 {
-    /**
-     * a signed data object.
-     */
+    /// <summary>A signed-data object.</summary>
     public class SignedData
         : Asn1Encodable
     {
+        /// <summary>Return an <see cref="SignedData"/> from the given object.</summary>
+        /// <param name="obj">An <see cref="SignedData"/>, an object from which one can be constructed, or null.</param>
+        /// <returns>The <see cref="SignedData"/>, or null if <paramref name="obj"/> is null.</returns>
         public static SignedData GetInstance(object obj)
         {
             if (obj == null)
@@ -17,15 +18,23 @@ namespace Org.BouncyCastle.Asn1.Cms
             return new SignedData(Asn1Sequence.GetInstance(obj));
         }
 
+        /// <summary>Return an <see cref="SignedData"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="SignedData"/>.</returns>
         public static SignedData GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new SignedData(Asn1Sequence.GetInstance(taggedObject, declaredExplicit));
 
+        /// <summary>Return an <see cref="SignedData"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="SignedData"/>.</returns>
         public static SignedData GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new SignedData(Asn1Sequence.GetTagged(taggedObject, declaredExplicit));
 
         private readonly DerInteger m_version;
         private readonly Asn1Set m_digestAlgorithms;
-        private readonly ContentInfo m_contentInfo;
+        private readonly ContentInfo m_encapContentInfo;
         private readonly Asn1Set m_certificates;
         private readonly Asn1Set m_crls;
         private readonly Asn1Set m_signerInfos;
@@ -35,15 +44,47 @@ namespace Org.BouncyCastle.Asn1.Cms
         private readonly bool m_digsBer;
         private readonly bool m_sigsBer;
 
+        /// <summary>Create a new <see cref="SignedData"/>.</summary>
+        /// <param name="digestAlgorithms">The digest algorithms.</param>
+        /// <param name="contentInfo">The content info.</param>
+        /// <param name="certificates">The certificates.</param>
+        /// <param name="crls">The crls.</param>
+        /// <param name="signerInfos">The signer infos.</param>
+        // TODO[api] Rename 'contentInfo' to 'encapContentInfo'
         public SignedData(Asn1Set digestAlgorithms, ContentInfo contentInfo, Asn1Set certificates, Asn1Set crls,
             Asn1Set signerInfos)
         {
             m_digestAlgorithms = digestAlgorithms ?? throw new ArgumentNullException(nameof(digestAlgorithms));
-            m_contentInfo = contentInfo ?? throw new ArgumentNullException(nameof(contentInfo));
+            m_encapContentInfo = contentInfo ?? throw new ArgumentNullException(nameof(contentInfo));
             m_certificates = certificates;
             m_crls = crls;
             m_signerInfos = signerInfos ?? throw new ArgumentNullException(nameof(signerInfos));
             m_version = CalculateVersionField(contentInfo.ContentType, certificates, crls, signerInfos);
+
+            m_certsBer = m_certificates is BerSet;
+            m_crlsBer = m_crls is BerSet;
+            m_digsBer = m_digestAlgorithms is BerSet;
+            m_sigsBer = m_signerInfos is BerSet;
+        }
+
+        /// <summary>
+        /// Construct a SignedData with an explicit, caller-supplied version rather than a recomputed one.
+        /// </summary>
+        /// <remarks>
+        /// This lets a producer pin a specific version for a profile that requires one - for example Microsoft
+        /// Authenticode signatures pin version 1 even though their eContentType is not id-data, which
+        /// <see cref="CalculateVersionField(DerObjectIdentifier, Asn1Set, Asn1Set, Asn1Set)"/> would otherwise map to
+        /// version 3.
+        /// </remarks>
+        public SignedData(DerInteger version, Asn1Set digestAlgorithms, ContentInfo encapContentInfo,
+            Asn1Set certificates, Asn1Set crls, Asn1Set signerInfos)
+        {
+            m_version = version ?? throw new ArgumentNullException(nameof(version));
+            m_digestAlgorithms = digestAlgorithms ?? throw new ArgumentNullException(nameof(digestAlgorithms));
+            m_encapContentInfo = encapContentInfo ?? throw new ArgumentNullException(nameof(encapContentInfo));
+            m_certificates = certificates;
+            m_crls = crls;
+            m_signerInfos = signerInfos ?? throw new ArgumentNullException(nameof(signerInfos));
 
             m_certsBer = m_certificates is BerSet;
             m_crlsBer = m_crls is BerSet;
@@ -57,12 +98,12 @@ namespace Org.BouncyCastle.Asn1.Cms
             if (count < 4 || count > 6)
                 throw new ArgumentException("Bad sequence size: " + count, nameof(seq));
 
-            m_version = DerInteger.GetInstance(seq[pos++]);
-            m_digestAlgorithms = Asn1Set.GetInstance(seq[pos++]);
-            m_contentInfo = ContentInfo.GetInstance(seq[pos++]);
+            m_version = Asn1Utilities.Read(seq, ref pos, DerInteger.GetInstance);
+            m_digestAlgorithms = Asn1Utilities.Read(seq, ref pos, Asn1Set.GetInstance);
+            m_encapContentInfo = Asn1Utilities.Read(seq, ref pos, ContentInfo.GetInstance);
             m_certificates = ReadOptionalTaggedSet(seq, ref pos, 0, out m_certsBer);
             m_crls = ReadOptionalTaggedSet(seq, ref pos, 1, out m_crlsBer);
-            m_signerInfos = Asn1Set.GetInstance(seq[pos++]);
+            m_signerInfos = Asn1Utilities.Read(seq, ref pos, Asn1Set.GetInstance);
 
             if (pos != count)
                 throw new ArgumentException("Unexpected elements in sequence", nameof(seq));
@@ -71,16 +112,23 @@ namespace Org.BouncyCastle.Asn1.Cms
             m_sigsBer = m_signerInfos is BerSet;
         }
 
+        /// <summary>Gets the version.</summary>
         public DerInteger Version => m_version;
 
+        /// <summary>Gets the digest algorithms.</summary>
         public Asn1Set DigestAlgorithms => m_digestAlgorithms;
 
-        public ContentInfo EncapContentInfo => m_contentInfo;
+        /// <summary>Gets the encap content info.</summary>
+        public ContentInfo EncapContentInfo => m_encapContentInfo;
 
+        /// <summary>Gets the certificates.</summary>
         public Asn1Set Certificates => m_certificates;
 
+        /// <summary>Gets the CR ls.</summary>
+        // TODO[api] Rename to Crls
         public Asn1Set CRLs => m_crls;
 
+        /// <summary>Gets the signer infos.</summary>
         public Asn1Set SignerInfos => m_signerInfos;
 
         /**
@@ -99,7 +147,7 @@ namespace Org.BouncyCastle.Asn1.Cms
         public override Asn1Object ToAsn1Object()
         {
             Asn1EncodableVector v = new Asn1EncodableVector(6);
-            v.Add(m_version, m_digestAlgorithms, m_contentInfo);
+            v.Add(m_version, m_digestAlgorithms, m_encapContentInfo);
 
             if (m_certificates != null)
             {
@@ -127,7 +175,7 @@ namespace Org.BouncyCastle.Asn1.Cms
 
             v.Add(m_signerInfos);
 
-            if (!m_contentInfo.IsDefiniteLength || m_certsBer || m_crlsBer || m_digsBer || m_sigsBer)
+            if (!m_encapContentInfo.IsDefiniteLength || m_certsBer || m_crlsBer || m_digsBer || m_sigsBer)
                 return new BerSequence(v);
 
             return new DLSequence(v);
@@ -222,7 +270,7 @@ namespace Org.BouncyCastle.Asn1.Cms
                 sequence[sequencePosition] is Asn1TaggedObject taggedObject &&
                 taggedObject.HasContextTag(tagNo))
             {
-                var result = Asn1Set.GetInstance(taggedObject, false);
+                var result = Asn1Set.GetTagged(taggedObject, false);
                 sequencePosition++;
                 isBer = taggedObject is BerTaggedObject;
                 return result;

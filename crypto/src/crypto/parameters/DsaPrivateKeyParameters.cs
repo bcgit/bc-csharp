@@ -4,50 +4,53 @@ using Org.BouncyCastle.Math;
 
 namespace Org.BouncyCastle.Crypto.Parameters
 {
+    /// <summary>Digital Signature Algorithm (DSA) private key parameters.</summary>
     public class DsaPrivateKeyParameters
-		: DsaKeyParameters
+        : DsaKeyParameters
     {
-        private readonly BigInteger x;
+        private readonly BigInteger m_x;
 
-		public DsaPrivateKeyParameters(
-            BigInteger		x,
-            DsaParameters	parameters)
-			: base(true, parameters)
+        /// <summary>Initializes a new instance of <see cref="DsaPrivateKeyParameters"/>.</summary>
+        /// <param name="x">The private value X.</param>
+        /// <param name="parameters">The DSA domain parameters.</param>
+        public DsaPrivateKeyParameters(BigInteger x, DsaParameters parameters)
+            : base(true, parameters)
         {
-			if (x == null)
-				throw new ArgumentNullException("x");
-
-			this.x = x;
+            m_x = Validate(x, parameters);
         }
 
-		public BigInteger X
+        private static BigInteger Validate(BigInteger x, DsaParameters parameters)
         {
-            get { return x; }
+            if (x == null)
+                throw new ArgumentNullException(nameof(x));
+
+            // FIPS 186-4 sec. 4.1: x is in [1, q-1]. Parameters may be null (inherited), leaving nothing to check.
+            if (parameters != null && (x.SignValue < 1 || x.CompareTo(parameters.Q) >= 0))
+                throw new ArgumentException("x must be in [1, q-1]", nameof(x));
+
+            return x;
         }
 
-		public override bool Equals(
-			object obj)
+        /// <summary>Gets the private value X.</summary>
+        public BigInteger X => m_x;
+
+        /// <inheritdoc/>
+        public override bool Equals(object obj)
         {
-			if (obj == this)
-				return true;
+            if (obj == this)
+                return true;
 
-			DsaPrivateKeyParameters other = obj as DsaPrivateKeyParameters;
-
-			if (other == null)
-				return false;
-
-			return Equals(other);
+            return obj is DsaPrivateKeyParameters other
+                && Equals(other);
         }
 
-		protected bool Equals(
-			DsaPrivateKeyParameters other)
-		{
-			return x.Equals(other.x) && base.Equals(other);
-		}
+        /// <summary>Determine whether these parameters are equal to another instance.</summary>
+        /// <param name="other">The instance to compare with.</param>
+        /// <returns>true if the parameters are equal, false otherwise.</returns>
+        protected bool Equals(DsaPrivateKeyParameters other) =>
+            m_x.Equals(other.m_x) && base.Equals(other);
 
-		public override int GetHashCode()
-        {
-            return x.GetHashCode() ^ base.GetHashCode();
-        }
+        /// <inheritdoc/>
+        public override int GetHashCode() => m_x.GetHashCode() ^ base.GetHashCode();
     }
 }

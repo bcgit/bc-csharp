@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Ess;
@@ -15,168 +14,209 @@ using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Tsp
 {
+    /// <summary>An RFC 3161 time-stamp token: CMS SignedData whose content is a TSTInfo, signed by the TSA.</summary>
+    /// <remarks>
+    /// Use <see cref="TimeStampInfo"/> to read the time-stamp details and <see cref="Validate"/> to check the token
+    /// against the TSA's certificate.
+    /// </remarks>
     public class TimeStampToken
-	{
+    {
         private readonly CmsSignedData m_tsToken;
         private readonly SignerInformation m_tsaSignerInfo;
         private readonly TimeStampTokenInfo m_tstInfo;
         private readonly EssCertIDv2 m_certID;
 
+        /// <summary>Create from a CMS ContentInfo structure.</summary>
+        /// <param name="contentInfo">The ContentInfo wrapping the token's SignedData.</param>
+        /// <exception cref="CmsException">
+        /// <paramref name="contentInfo"/> has no content, or its content is not a well-formed SignedData.
+        /// </exception>
+        /// <exception cref="TspException">The token cannot be processed.</exception>
+        /// <exception cref="TspValidationException">
+        /// The content is not a valid time stamp, or the token does not have exactly one signer.
+        /// </exception>
         public TimeStampToken(Asn1.Cms.ContentInfo contentInfo)
-			: this(new CmsSignedData(contentInfo))
-		{
-		}
+            : this(new CmsSignedData(contentInfo))
+        {
+        }
 
-		public TimeStampToken(CmsSignedData signedData)
-		{
-			m_tsToken = signedData;
+        /// <summary>Create from CMS SignedData.</summary>
+        /// <param name="signedData">The SignedData holding the TSTInfo and the TSA's signature.</param>
+        /// <exception cref="TspException">The token cannot be processed.</exception>
+        /// <exception cref="TspValidationException">
+        /// The content is not a valid time stamp, or the token does not have exactly one signer.
+        /// </exception>
+        public TimeStampToken(CmsSignedData signedData)
+        {
+            m_tsToken = signedData;
 
-			if (!PkcsObjectIdentifiers.IdCTTstInfo.Equals(m_tsToken.SignedContentType))
-				throw new TspValidationException("ContentInfo object not for a time stamp.");
+            if (!PkcsObjectIdentifiers.IdCTTstInfo.Equals(m_tsToken.SignedContentType))
+                throw new TspValidationException("ContentInfo object not for a time stamp.");
 
-			var signers = m_tsToken.GetSignerInfos().GetSigners();
-			if (signers.Count != 1)
-			{
-				throw new ArgumentException("Time-stamp token signed by "
-					+ signers.Count
-					+ " signers, but it must contain just the TSA signature.");
-			}
+            var signers = m_tsToken.GetSignerInfos().GetSigners();
+            if (signers.Count != 1)
+            {
+                throw new TspValidationException(
+                    $"Time-stamp token signed by {signers.Count} signers, but it must contain just the TSA signature.");
+            }
 
-			m_tsaSignerInfo = signers[0];
+            m_tsaSignerInfo = signers[0];
 
-			try
-			{
-                m_tstInfo = new TimeStampTokenInfo(TstInfo.GetInstance(CmsUtilities.GetByteArray(m_tsToken.SignedContent)));
+            try
+            {
+                var tstInfo = TstInfo.GetInstance(CmsUtilities.GetByteArray(m_tsToken.SignedContent));
+                m_tstInfo = new TimeStampTokenInfo(tstInfo);
 
-                Asn1.Cms.Attribute attr = m_tsaSignerInfo.SignedAttributes[PkcsObjectIdentifiers.IdAASigningCertificate];
+                var signedAttr = m_tsaSignerInfo.SignedAttributes;
+                if (signedAttr == null)
+                    throw new TspValidationException("no signing certificate attribute found, time stamp invalid.");
 
-				if (attr != null)
-				{
-                    SigningCertificate signCert = SigningCertificate.GetInstance(attr.AttrValues[0]);
-                    m_certID = EssCertIDv2.From(EssCertID.GetInstance(signCert.GetCerts()[0]));
+                if (signedAttr.TryGetFirst(PkcsObjectIdentifiers.IdAASigningCertificateV2, out var attrV2))
+                {
+                    var attrV2Values = attrV2.AttrValues;
+                    if (attrV2Values.Count < 1)
+                        throw new TspException("signing certificate v2 attribute MUST contain at least one AttributeValue");
+
+                    SigningCertificateV2 signCertV2 = SigningCertificateV2.GetInstance(attrV2Values[0]);
+
+                    var signCertV2Certs = signCertV2.GetCerts();
+                    if (signCertV2Certs.Length < 1)
+                        throw new TspException("signing certificate v2 attribute MUST contain at least one ESSCertIDv2");
+
+                    m_certID = EssCertIDv2.GetInstance(signCertV2Certs[0]);
                 }
-				else
-				{
-					attr = m_tsaSignerInfo.SignedAttributes[PkcsObjectIdentifiers.IdAASigningCertificateV2] ??
-                        throw new TspValidationException("no signing certificate attribute found, time stamp invalid.");
+                else if (signedAttr.TryGetFirst(PkcsObjectIdentifiers.IdAASigningCertificate, out var attr))
+                {
+                    var attrValues = attr.AttrValues;
+                    if (attrValues.Count < 1)
+                        throw new TspException("signing certificate attribute MUST contain at least one AttributeValue");
 
-					SigningCertificateV2 signCertV2 = SigningCertificateV2.GetInstance(attr.AttrValues[0]);
-					m_certID = EssCertIDv2.GetInstance(signCertV2.GetCerts()[0]);
-				}
-			}
-			catch (CmsException e)
-			{
-				throw new TspException(e.Message, e.InnerException);
-			}
-		}
+                    SigningCertificate signCert = SigningCertificate.GetInstance(attrValues[0]);
 
-		public TimeStampTokenInfo TimeStampInfo => m_tstInfo;
+                    var signCertCerts = signCert.GetCerts();
+                    if (signCertCerts.Length < 1)
+                        throw new TspException("signing certificate attribute MUST contain at least one ESSCertID");
 
-		public SignerID SignerID => m_tsaSignerInfo.SignerID;
+                    m_certID = EssCertIDv2.From(EssCertID.GetInstance(signCertCerts[0]));
+                }
+                else
+                {
+                    throw new TspValidationException("no signing certificate attribute found, time stamp invalid.");
+                }
+            }
+            catch (CmsException e)
+            {
+                throw new TspException(e.Message, e.InnerException);
+            }
+            catch (Exception e)
+            {
+                throw new TspException("malformed timestamp token", e);
+            }
+        }
 
-		public Asn1.Cms.AttributeTable SignedAttributes => m_tsaSignerInfo.SignedAttributes;
+        /// <summary>Gets the time-stamp details carried in the token.</summary>
+        public TimeStampTokenInfo TimeStampInfo => m_tstInfo;
 
-		public Asn1.Cms.AttributeTable UnsignedAttributes => m_tsaSignerInfo.UnsignedAttributes;
+        /// <summary>Gets the identifier of the TSA's signing certificate.</summary>
+        public SignerID SignerID => m_tsaSignerInfo.SignerID;
 
-		public IStore<X509V2AttributeCertificate> GetAttributeCertificates() => m_tsToken.GetAttributeCertificates();
+        /// <summary>Gets the signed attributes of the TSA's signature.</summary>
+        public Asn1.Cms.AttributeTable SignedAttributes => m_tsaSignerInfo.SignedAttributes;
 
-		public IStore<X509Certificate> GetCertificates() => m_tsToken.GetCertificates();
+        /// <summary>Gets the unsigned attributes of the TSA's signature, or null if there are none.</summary>
+        public Asn1.Cms.AttributeTable UnsignedAttributes => m_tsaSignerInfo.UnsignedAttributes;
 
-		public IStore<X509Crl> GetCrls() => m_tsToken.GetCrls();
+        /// <summary>Return the attribute certificates carried in the token.</summary>
+        public IStore<X509V2AttributeCertificate> GetAttributeCertificates() => m_tsToken.GetAttributeCertificates();
 
-		/**
-		 * Validate the time stamp token.
-		 * <p>
-		 * To be valid the token must be signed by the passed in certificate and
-		 * the certificate must be the one referred to by the SigningCertificate
-		 * attribute included in the hashed attributes of the token. The
-		 * certificate must also have the ExtendedKeyUsageExtension with only
-		 * KeyPurposeID.IdKPTimeStamping and have been valid at the time the
-		 * timestamp was created.
-		 * </p>
-		 * <p>
-		 * A successful call to validate means all the above are true.
-		 * </p>
-		 */
-		public void Validate(X509Certificate cert)
-		{
-			try
-			{
-				// TODO Compare digest calculation to bc-java
-				byte[] hash = DigestUtilities.CalculateDigest(m_certID.HashAlgorithm.Algorithm, cert.GetEncoded());
+        /// <summary>Return the certificates carried in the token.</summary>
+        public IStore<X509Certificate> GetCertificates() => m_tsToken.GetCertificates();
 
-				if (!Arrays.FixedTimeEquals(m_certID.GetCertHash(), hash))
-					throw new TspValidationException("certificate hash does not match certID hash.");
+        /// <summary>Return the CRLs carried in the token.</summary>
+        public IStore<X509Crl> GetCrls() => m_tsToken.GetCrls();
 
-				var issuerSerial = m_certID.IssuerSerial;
-				if (issuerSerial != null)
-				{
-					var c = cert.CertificateStructure;
+        /// <summary>Validate the time stamp token.</summary>
+        /// <remarks>
+        /// To be valid the token must be signed by the passed in certificate and the certificate must be the one
+        /// referred to by the SigningCertificate attribute included in the hashed attributes of the token. The
+        /// certificate must also have the ExtendedKeyUsage extension with only KeyPurposeID.IdKPTimeStamping and have
+        /// been valid at the time the timestamp was created.
+        /// <para>
+        /// A successful call to validate means all the above are true.
+        /// </para>
+        /// </remarks>
+        /// <param name="cert">The certificate of the TSA.</param>
+        /// <exception cref="TspValidationException">The token fails one of the checks above.</exception>
+        /// <exception cref="TspException">The certificate or token cannot be processed.</exception>
+        /// <exception cref="ArgumentException">The certificate is not a version 3 certificate.</exception>
+        public void Validate(X509Certificate cert)
+        {
+            try
+            {
+                // TODO Compare digest calculation to bc-java
+                byte[] hash = DigestUtilities.CalculateDigest(m_certID.HashAlgorithm.Algorithm, cert.GetEncoded());
 
-					if (!issuerSerial.Serial.Equals(c.SerialNumber))
-						throw new TspValidationException("certificate serial number does not match certID for signature.");
+                if (!Arrays.FixedTimeEquals(m_certID.CertHash.GetOctets(), hash))
+                    throw new TspValidationException("certificate hash does not match certID hash.");
 
-					GeneralName[] names = issuerSerial.Issuer.GetNames();
-					bool found = false;
+                var issuerSerial = m_certID.IssuerSerial;
+                if (issuerSerial != null)
+                {
+                    var c = cert.CertificateStructure;
 
-					for (int i = 0; i != names.Length; i++)
-					{
-						if (names[i].TagNo == GeneralName.DirectoryName &&
-							X509Name.GetInstance(names[i].Name).Equivalent(c.Issuer))
-						{
-							found = true;
-							break;
-						}
-					}
+                    if (!issuerSerial.Serial.Equals(c.SerialNumber))
+                        throw new TspValidationException("certificate serial number does not match certID for signature.");
 
-					if (!found)
-						throw new TspValidationException("certificate name does not match certID for signature. ");
-				}
+                    if (!ValidateIssuer(issuerSerial.Issuer, c.Issuer))
+                        throw new TspValidationException("certificate name does not match certID for signature. ");
+                }
 
-				TspUtil.ValidateCertificate(cert);
+                TspUtil.ValidateCertificate(cert);
 
                 if (!cert.IsValid(m_tstInfo.GenTime))
                     throw new TspValidationException("certificate not valid when time stamp created.");
 
                 if (!m_tsaSignerInfo.Verify(cert))
-					throw new TspValidationException("signature not created by certificate.");
-			}
-			catch (CmsException e)
-			{
-				if (e.InnerException != null)
-					throw new TspException(e.Message, e.InnerException);
+                    throw new TspValidationException("signature not created by certificate.");
+            }
+            catch (CmsException e)
+            {
+                if (e.InnerException != null)
+                    throw new TspException(e.Message, e.InnerException);
 
-				throw new TspException("CMS exception: " + e, e);
-			}
-			catch (CertificateEncodingException e)
-			{
-				throw new TspException("problem processing certificate: " + e, e);
-			}
-			catch (SecurityUtilityException e)
-			{
-				throw new TspException("cannot find algorithm: " + e.Message, e);
-			}
-		}
+                throw new TspException("CMS exception: " + e, e);
+            }
+            catch (CertificateEncodingException e)
+            {
+                throw new TspException("problem processing certificate: " + e, e);
+            }
+            catch (SecurityUtilityException e)
+            {
+                throw new TspException("cannot find algorithm: " + e.Message, e);
+            }
+        }
 
-		/**
-		 * Return the underlying CmsSignedData object.
-		 *
-		 * @return the underlying CMS structure.
-		 */
-		public CmsSignedData ToCmsSignedData() => m_tsToken;
+        /// <summary>Return the underlying CmsSignedData object.</summary>
+        public CmsSignedData ToCmsSignedData() => m_tsToken;
 
-		/**
-		 * Return a ASN.1 encoded byte stream representing the encoded object.
-		 *
-		 * @throws IOException if encoding fails.
-		 */
-		public byte[] GetEncoded() => m_tsToken.GetEncoded(Asn1Encodable.DL);
+        /// <summary>Return the ASN.1 encoded representation of this object.</summary>
+        public byte[] GetEncoded() => m_tsToken.GetEncoded(Asn1Encodable.DL);
 
-        /**
-         * return the ASN.1 encoded representation of this object using the specified encoding.
-         *
-         * @param encoding the ASN.1 encoding format to use ("BER" or "DER").
-         */
+        /// <summary>Return the ASN.1 encoded representation of this object using the specified encoding.</summary>
+        /// <param name="encoding">The ASN.1 encoding format to use ("BER" or "DER").</param>
         public byte[] GetEncoded(string encoding) => m_tsToken.GetEncoded(encoding);
-	}
+
+        private static bool ValidateIssuer(GeneralNames issuerNames, X509Name issuer)
+        {
+            foreach (GeneralName issuerName in issuerNames.GetNames())
+            {
+                if (GeneralName.DirectoryName == issuerName.TagNo &&
+                    X509Name.GetInstance(issuerName.Name).Equivalent(issuer))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
 }

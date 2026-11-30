@@ -1,5 +1,3 @@
-using System.Text;
-
 using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1;
@@ -12,6 +10,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Math.EC;
 using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
 using Org.BouncyCastle.Utilities.Test;
 
@@ -161,7 +160,7 @@ namespace Org.BouncyCastle.Tests
 //				ECPointUtil.DecodePoint(curve, Hex.Decode("0457927098FA932E7C0A96D3FD5B706EF7E5F5C156E16B7E7C86038552E91D61D8EE5077C33FECF6F1A16B268DE469C3C7744EA9A971649FC7A9616305")), // G
                 curve.DecodePoint(Hex.Decode("0457927098FA932E7C0A96D3FD5B706EF7E5F5C156E16B7E7C86038552E91D61D8EE5077C33FECF6F1A16B268DE469C3C7744EA9A971649FC7A9616305")), // G
                 new BigInteger("220855883097298041197912187592864814557886993776713230936715041207411783"), // n
-                BigInteger.ValueOf(4)); //4); // h
+                BigInteger.Four); //4); // h
 
             ECPrivateKeyParameters sKey = new ECPrivateKeyParameters(
                 "ECDSA",
@@ -223,7 +222,7 @@ namespace Org.BouncyCastle.Tests
 
             var kp = kpg.GenerateKeyPair();
 
-            byte[] data = Encoding.UTF8.GetBytes("Hello World!!!");
+            byte[] data = Strings.ToUtf8ByteArray("Hello World!!!");
             string[] cvcAlgs = { "SHA1WITHCVC-ECDSA", "SHA224WITHCVC-ECDSA", "SHA256WITHCVC-ECDSA",
                 "SHA384WITHCVC-ECDSA", "SHA512WITHCVC-ECDSA" };
             DerObjectIdentifier[] cvcOids = { EacObjectIdentifiers.id_TA_ECDSA_SHA_1,

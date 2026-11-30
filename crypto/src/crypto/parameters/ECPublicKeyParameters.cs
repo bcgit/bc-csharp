@@ -6,63 +6,53 @@ using Org.BouncyCastle.Math.EC;
 
 namespace Org.BouncyCastle.Crypto.Parameters
 {
+    /// <summary>Elliptic curve public key parameters.</summary>
     public class ECPublicKeyParameters
         : ECKeyParameters
     {
-        private readonly ECPoint q;
+        private readonly ECPoint m_q;
 
-        public ECPublicKeyParameters(
-            ECPoint				q,
-            ECDomainParameters	parameters)
+        /// <summary>Initializes a new instance of <see cref="ECPublicKeyParameters"/>.</summary>
+        /// <param name="q">The public point Q.</param>
+        /// <param name="parameters">The EC domain parameters.</param>
+        public ECPublicKeyParameters(ECPoint q, ECDomainParameters parameters)
             : this("EC", q, parameters)
         {
         }
 
-        public ECPublicKeyParameters(
-            string				algorithm,
-            ECPoint				q,
-            ECDomainParameters	parameters)
+        /// <summary>Initializes a new instance of <see cref="ECPublicKeyParameters"/>.</summary>
+        /// <param name="algorithm">The algorithm name.</param>
+        /// <param name="q">The public point Q.</param>
+        /// <param name="parameters">The EC domain parameters.</param>
+        public ECPublicKeyParameters(string algorithm, ECPoint q, ECDomainParameters parameters)
             : base(algorithm, false, parameters)
         {
-            this.q = ECDomainParameters.ValidatePublicPoint(Parameters.Curve, q);
+            m_q = ECDomainParameters.ValidatePublicPoint(Parameters.Curve, q);
         }
 
-        public ECPublicKeyParameters(
-            string				algorithm,
-            ECPoint				q,
-            DerObjectIdentifier publicKeyParamSet)
+        /// <summary>Create a new <see cref="ECPublicKeyParameters"/>.</summary>
+        /// <param name="algorithm">The algorithm.</param>
+        /// <param name="q">The q.</param>
+        /// <param name="publicKeyParamSet">The public key param set.</param>
+        public ECPublicKeyParameters(string algorithm, ECPoint q, DerObjectIdentifier publicKeyParamSet)
             : base(algorithm, false, publicKeyParamSet)
         {
-            this.q = ECDomainParameters.ValidatePublicPoint(Parameters.Curve, q);
+            m_q = ECDomainParameters.ValidatePublicPoint(Parameters.Curve, q);
         }
 
-        public ECPoint Q
-        {
-            get { return q; }
-        }
+        /// <summary>Gets the public point Q.</summary>
+        public ECPoint Q => m_q;
 
-        public override bool Equals(object obj)
-        {
-            if (obj == this)
-                return true;
+        /// <inheritdoc/>
+        public override bool Equals(object obj) => obj is ECPublicKeyParameters other && Equals(other);
 
-            ECPublicKeyParameters other = obj as ECPublicKeyParameters;
+        /// <summary>Determine whether these parameters are equal to another instance.</summary>
+        /// <param name="other">The instance to compare with.</param>
+        /// <returns>true if the parameters are equal, false otherwise.</returns>
+        // TODO[api] Should be override
+        protected bool Equals(ECPublicKeyParameters other) => m_q.Equals(other.m_q) && base.Equals(other);
 
-            if (other == null)
-                return false;
-
-            return Equals(other);
-        }
-
-        protected bool Equals(
-            ECPublicKeyParameters other)
-        {
-            return q.Equals(other.q) && base.Equals(other);
-        }
-
-        public override int GetHashCode()
-        {
-            return q.GetHashCode() ^ base.GetHashCode();
-        }
+        /// <inheritdoc/>
+        public override int GetHashCode() => m_q.GetHashCode() ^ base.GetHashCode();
     }
 }

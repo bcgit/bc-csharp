@@ -1,44 +1,42 @@
+using System;
+
 namespace Org.BouncyCastle.Asn1
 {
-    /**
-     * class for breaking up an Oid into it's component tokens, ala
-     * java.util.StringTokenizer. We need this class as some of the
-     * lightweight Java environment don't support classes like
-     * StringTokenizer.
-     */
+    /// <summary>Splits a dotted-decimal object identifier into its components.</summary>
+    [Obsolete("Will be removed")]
     public class OidTokenizer
     {
-        private string  oid;
-        private int     index;
+        private readonly string m_oid;
+        private int m_index;
 
-		public OidTokenizer(
-            string oid)
+        /// <summary>Create a new <see cref="OidTokenizer"/>.</summary>
+        /// <param name="oid">The object identifier.</param>
+        public OidTokenizer(string oid)
         {
-            this.oid = oid;
+            m_oid = oid ?? throw new ArgumentNullException(nameof(oid));
+            m_index = 0;
         }
 
-		public bool HasMoreTokens
-        {
-			get { return index != -1; }
-        }
+        /// <summary>Gets a value indicating whether this has more tokens.</summary>
+        public bool HasMoreTokens => m_index != -1;
 
-		public string NextToken()
+        /// <summary>Get the next token of the dotted-decimal string.</summary>
+        /// <returns>The next token, or null if there are no more.</returns>
+        public string NextToken()
         {
-            if (index == -1)
-            {
+            if (m_index == -1)
                 return null;
-            }
 
-            int end = oid.IndexOf('.', index);
+            int end = m_oid.IndexOf('.', m_index);
             if (end == -1)
             {
-                string lastToken = oid.Substring(index);
-                index = -1;
+                string lastToken = m_oid.Substring(m_index);
+                m_index = -1;
                 return lastToken;
             }
 
-            string nextToken = oid.Substring(index, end - index);
-			index = end + 1;
+            string nextToken = m_oid.Substring(m_index, end - m_index);
+            m_index = end + 1;
             return nextToken;
         }
     }

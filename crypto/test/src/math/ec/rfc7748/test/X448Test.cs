@@ -11,10 +11,10 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748.Tests
     [TestFixture]
     public class X448Test
     {
-        private static readonly SecureRandom Random = new SecureRandom();
+        private readonly SecureRandom Random = new SecureRandom();
 
-        [SetUp]
-        public void SetUp()
+        [OneTimeSetUp]
+        public void OneTimeSetUp()
         {
             X448.Precompute();
         }
@@ -297,6 +297,199 @@ namespace Org.BouncyCastle.Math.EC.Rfc7748.Tests
                 "0fbcc2f993cd56d3305b0b7d9e55d4c1a8fb5dbb52f8e9a1e9b6201b165d015894e56c4d3570bee52fe205e28a78b91cdfbde71ce8d157db",
                 "884a02576239ff7a2f2f63b2db6a9ff37047ac13568e1e30fe63c4a7ad1b3ee3a5700df34321d62077e63633c575c1c954514e99da7c179d",
                 "Vector #2");
+        }
+
+        [Test]
+        public void TestElligator2()
+        {
+            // RFC 9380 J.6.2: u[0] and the encoding of P.x
+            CheckElligator2(
+                "242c70f74eac8184116c71630d284cf8a742fc463e710545847ff64d"
+                + "8e9161cb9f599728a18a32dbd8b67c3bec5d64c9b1d2f2cde7b5888d",
+                null,
+                "dcfaaaf00fc4c5a1372610a5957d88c6953caea95cb73f8629479e19"
+                + "f6fc8ac57c9cdaf5322b987aca133b468df626f956d69f27bb8d5eb6");
+            CheckElligator2(
+                "ef6dcb75b696d325fb36d66b104700df1480c4c17ea9190d447eee1e"
+                + "7e4c9b7f36bbfb8ba7ba7c4cb6b07fed16531c1ac7a26a3618b40b34",
+                null,
+                "3f79140f7f5f6adfb7ffdd5b610c5e4e45ec7a7cf2c22c0000181332"
+                + "62a2fdca88112ef3deca7ac0867ae1a5d858baba4b8595faa4ecac51");
+
+            // RFC 9380 J.6.1: u[0], u[1] and the encoding of P.x
+            CheckElligator2(
+                "c704c7b3d3b36614cf3eedd0324fe6fe7d1402c50efd16cff89ff63f"
+                + "50938506280d3843478c08e24f7842f4e3ef45f6e3c4897f9d976148",
+                "c25427dc97fff7a5ad0a78654e2c6c27b1c1127b5b53c7950cd1fd6e"
+                + "dd2703646b25f341e73deedfebf022d1d3cecd02b93b4d585ead3ed7",
+                "eaa9d625e8011c680d1dfae3dbeedd04ddd8b132fb2c538b9f0a9d06"
+                + "c7df5f91829eca75a831f819e4734e13147571735ec7273d62ffa55e");
+            CheckElligator2(
+                "2dd95593dfee26fe0d218d3d9a0a23d9e1a262fd1d0b602483d08415"
+                + "213e75e2db3c69b0a5bc89e71bcefc8c723d2b6a0cf263f02ad2aa70",
+                "272e4c79a1290cc6d2bc4f4f9d31bf7fbe956ca303c04518f117d77c"
+                + "0e9d850796fc3e1e2bcb9c75e8eaaded5e150333cae9931868047c9d",
+                "e4d0d96a8007f20c39df21cbb79f8dc0df30cd406fb082d064e50ade"
+                + "d31164641fc71e6d3609ea08839514db82c534bfced77848e37c2f9b");
+
+            /*
+             * The remaining expected values are from an independent implementation that reproduces the RFC 9380
+             * vectors.
+             */
+            string zero = new string('0', 112);
+            string one = new string('0', 111) + "1";
+            string two = new string('0', 111) + "2";
+            string minusOne = new string('f', 55) + "e" + new string('f', 55) + "e";
+            string minusTwo = new string('f', 55) + "e" + new string('f', 55) + "d";
+            string neutral = zero;
+            string twoResult = "ba589d976ac7fc6a4434def468fbb0bab8ba76adc65dac0841eaad8b"
+                + "bbccedd067b25ed83262e657fc38e62de7f33845c0c19c5edbd932c5";
+            string twoTwoResult = "68d9f7c8c8f6995f85bd77f416462faafe7b1428b40ef57a7db16b75"
+                + "51ca375b164755f09f3b763632ea1237417bbfbde5ea3bf01227a00f";
+
+            // The exceptional cases of the map: zero and plus or minus one map to the neutral element, which is
+            // output as zero
+            CheckElligator2(zero, null, neutral);
+            CheckElligator2(one, null, neutral);
+            CheckElligator2(minusOne, null, neutral);
+            CheckElligator2(two, null, twoResult);
+
+            // Adding the neutral element (in either position) changes nothing
+            CheckElligator2(zero, zero, neutral);
+            CheckElligator2(one, minusOne, neutral);
+            CheckElligator2(zero, two, twoResult);
+            CheckElligator2(two, minusOne, twoResult);
+
+            // Ordinary field elements whose maps (to curve448) sum to the neutral element, and to points of order
+            // 2 and 4, all of which give the neutral element
+            CheckElligator2(
+                "aee356f2e7f309406d736e23586d98968cb9e84695699d7bce2c3243"
+                + "007cbae22854c4194b445712f28406871e33c6bd3fc32fec47c6b78d",
+                "5fdb67b3fd4fd2de5cb4a0e2e61e59aca2c581833766adbef64aeec0"
+                + "57dcf611f1360c74403125cfe4b249b39e38a4fb41cf0fc40504dd06",
+                neutral);
+            CheckElligator2(
+                "d035540156a420245ad29d36b71e08de500b9ac958e330b1821b4a5b"
+                + "f6c522caee1a36a6c7fc64c1315631d29ee1faf4d4f9ce4c1e09e2d6",
+                "b2c7d62eba702e0794562a44c94dd1b0ad77a4d22266d3f5fff7cfb1"
+                + "f3183eccb2616a7221c561dd40dedb370ffa5c7d8a8e5b7c8de804ab",
+                neutral);
+            CheckElligator2(
+                "aee356f2e7f309406d736e23586d98968cb9e84695699d7bce2c3243"
+                + "007cbae22854c4194b445712f28406871e33c6bd3fc32fec47c6b78d",
+                "dd8b215d59facdd64cdcc3c599825f1b13db46d8d16978f833896558"
+                + "e0539fcd55710c4e510e98b7222e587724175c05297ff22dc2e961f8",
+                neutral);
+
+            // A field element and its negative map to the same point, so both of these sums are doublings
+            CheckElligator2(minusTwo, null, twoResult);
+            CheckElligator2(two, two, twoTwoResult);
+            CheckElligator2(two, minusTwo, twoTwoResult);
+
+            // Values that are not fully reduced are accepted: p + 2, and 2^448 - 1 (which is p + 2^224)
+            CheckElligator2(new string('f', 56) + new string('0', 55) + "1", null, twoResult);
+            CheckElligator2(
+                new string('0', 55) + "1" + new string('0', 56),
+                null,
+                "8c86478f8e0b9731fee4fd957049518935026c33dfdd271699847a51"
+                + "20b1a58cac7884bf3b474f7e6ddf879ee5dd22d882583f6ac5b18c0d");
+            CheckElligator2(
+                new string('f', 112),
+                null,
+                "8c86478f8e0b9731fee4fd957049518935026c33dfdd271699847a51"
+                + "20b1a58cac7884bf3b474f7e6ddf879ee5dd22d882583f6ac5b18c0d");
+        }
+
+        [Test]
+        public void TestElligator2Arguments()
+        {
+            byte[] fe = new byte[56];
+            byte[] fes = new byte[112];
+            byte[] r = new byte[X448.PointSize];
+
+            Assert.Throws<ArgumentNullException>(() => X448.Elligator2.MapToSubgroup(null, 0, r, 0));
+            Assert.Throws<ArgumentNullException>(() => X448.Elligator2.MapToSubgroup(fe, 0, null, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => X448.Elligator2.MapToSubgroup(fe, 1, r, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => X448.Elligator2.MapToSubgroup(fe, 0, r, 1));
+
+            Assert.Throws<ArgumentNullException>(() => X448.Elligator2.MapSumToSubgroup(null, 0, r, 0));
+            Assert.Throws<ArgumentNullException>(() => X448.Elligator2.MapSumToSubgroup(fes, 0, null, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => X448.Elligator2.MapSumToSubgroup(fe, 0, r, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => X448.Elligator2.MapSumToSubgroup(fes, 1, r, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => X448.Elligator2.MapSumToSubgroup(fes, 0, r, 1));
+
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            Assert.Throws<ArgumentException>(() => X448.Elligator2.MapToSubgroup(fes.AsSpan(), r.AsSpan()));
+            Assert.Throws<ArgumentException>(() => X448.Elligator2.MapToSubgroup(fe.AsSpan(1), r.AsSpan()));
+            Assert.Throws<ArgumentException>(() => X448.Elligator2.MapToSubgroup(fe.AsSpan(), fes.AsSpan()));
+
+            Assert.Throws<ArgumentException>(() => X448.Elligator2.MapSumToSubgroup(fe.AsSpan(), r.AsSpan()));
+            Assert.Throws<ArgumentException>(() => X448.Elligator2.MapSumToSubgroup(fes.AsSpan(1), r.AsSpan()));
+            Assert.Throws<ArgumentException>(() => X448.Elligator2.MapSumToSubgroup(fes.AsSpan(), fes.AsSpan()));
+#endif
+        }
+
+        private static byte[] DecodeFieldElements(string sFe0, string sFe1)
+        {
+            // From big-endian hex to the little-endian encodings, one after the other
+            byte[] fe0 = Arrays.Reverse(Hex.DecodeStrict(sFe0));
+            return sFe1 == null ? fe0 : Arrays.Concatenate(fe0, Arrays.Reverse(Hex.DecodeStrict(sFe1)));
+        }
+
+        private static void CheckElligator2(string sFe0, string sFe1, string sR)
+        {
+            byte[] fes = DecodeFieldElements(sFe0, sFe1);
+            bool isSum = sFe1 != null;
+
+            {
+                byte[] feBuf = new byte[1 + fes.Length + 1];
+                Array.Copy(fes, 0, feBuf, 1, fes.Length);
+
+                byte[] rBuf = new byte[1 + X448.PointSize + 1];
+                if (isSum)
+                {
+                    X448.Elligator2.MapSumToSubgroup(feBuf, 1, rBuf, 1);
+                }
+                else
+                {
+                    X448.Elligator2.MapToSubgroup(feBuf, 1, rBuf, 1);
+                }
+
+                Assert.AreEqual(sR, Hex.ToHexString(rBuf, 1, X448.PointSize));
+                Assert.AreEqual(0, rBuf[0]);
+                Assert.AreEqual(0, rBuf[1 + X448.PointSize]);
+            }
+
+            // The output may overwrite the input
+            {
+                byte[] buf = Arrays.Clone(fes);
+                if (isSum)
+                {
+                    X448.Elligator2.MapSumToSubgroup(buf, 0, buf, 0);
+                }
+                else
+                {
+                    X448.Elligator2.MapToSubgroup(buf, 0, buf, 0);
+                }
+
+                Assert.AreEqual(sR, Hex.ToHexString(buf, 0, X448.PointSize));
+            }
+
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            {
+                byte[] r = new byte[X448.PointSize];
+                if (isSum)
+                {
+                    X448.Elligator2.MapSumToSubgroup(fes.AsSpan(), r.AsSpan());
+                }
+                else
+                {
+                    X448.Elligator2.MapToSubgroup(fes.AsSpan(), r.AsSpan());
+                }
+
+                Assert.AreEqual(sR, Hex.ToHexString(r));
+            }
+#endif
         }
 
         private static void CheckECDHVector(string sA, string sAPub, string sB, string sBPub, string sK, string text)

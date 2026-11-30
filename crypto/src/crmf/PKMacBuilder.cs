@@ -38,6 +38,7 @@ namespace Org.BouncyCastle.Crmf
         }
     }
 
+    /// <summary>Builder for the password based MAC (PKMAC) used to authenticate CRMF requests.</summary>
     public class PKMacBuilder
     {
         private AlgorithmIdentifier owf;
@@ -53,9 +54,7 @@ namespace Org.BouncyCastle.Crmf
         /// Default, IterationCount = 1000, OIW=IdSha1, Mac=HmacSHA1
         /// </summary>
         public PKMacBuilder()
-            :   this(new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1), 1000,
-                    new AlgorithmIdentifier(IanaObjectIdentifiers.HmacSha1, DerNull.Instance),
-                    new DefaultPKMacPrimitivesProvider())
+            : this(new DefaultPKMacPrimitivesProvider())
         {
         }
 
@@ -101,12 +100,10 @@ namespace Org.BouncyCastle.Crmf
             this.provider = provider;
         }
 
-        /**
-         * Set the salt length in octets.
-         *
-         * @param saltLength length in octets of the salt to be generated.
-         * @return the generator
-         */
+        /// <summary>Set the salt length in octets.</summary>
+        /// <param name="saltLength">The length in octets of the salt to be generated.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="ArgumentException"><paramref name="saltLength"/> is less than 8.</exception>
         public PKMacBuilder SetSaltLength(int saltLength)
         {
             if (saltLength < 8)
@@ -128,7 +125,7 @@ namespace Org.BouncyCastle.Crmf
             if (iterationCount < 100)
                 throw new ArgumentException("iteration count must be at least 100");
 
-            CheckIterationCountCeiling(iterationCount);
+            CheckIterationCountValue(iterationCount);
 
             this.iterationCount = iterationCount;
 
@@ -154,13 +151,18 @@ namespace Org.BouncyCastle.Crmf
         /// <returns>this</returns>
         public PKMacBuilder SetParameters(PbmParameter parameters)
         {
-            CheckIterationCountCeiling(parameters.IterationCount.IntValueExact);
+            CheckIterationCount(parameters.IterationCount);
 
             this.parameters = parameters;
 
             return this;
         }
 
+        /// <summary>Create a MAC factory for a password based MAC algorithm, taking its parameters from the algorithm.
+        /// </summary>
+        /// <param name="algorithm">A password based MAC algorithm identifier, with its parameters.</param>
+        /// <param name="password">The password.</param>
+        /// <exception cref="ArgumentException">The algorithm is not password based MAC.</exception>
         public IMacFactory Get(AlgorithmIdentifier algorithm, char[] password)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -176,6 +178,11 @@ namespace Org.BouncyCastle.Crmf
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Create a MAC factory for a password based MAC algorithm, taking its parameters from the algorithm.
+        /// </summary>
+        /// <param name="algorithm">A password based MAC algorithm identifier, with its parameters.</param>
+        /// <param name="password">The password.</param>
+        /// <exception cref="ArgumentException">The algorithm is not password based MAC.</exception>
         public IMacFactory Get(AlgorithmIdentifier algorithm, ReadOnlySpan<char> password)
         {
             if (!CmpObjectIdentifiers.passwordBasedMac.Equals(algorithm.Algorithm))
@@ -208,6 +215,9 @@ namespace Org.BouncyCastle.Crmf
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Build an IMacFactory.</summary>
+        /// <param name="password">The password.</param>
+        /// <returns>An <see cref="IMacFactory"/>.</returns>
         public IMacFactory Build(ReadOnlySpan<char> password)
         {
             PbmParameter pbmParameter = parameters;
@@ -220,10 +230,26 @@ namespace Org.BouncyCastle.Crmf
         }
 #endif
 
-        private void CheckIterationCountCeiling(int iterationCount)
+        private void CheckIterationCount(DerInteger iterationCount)
         {
-            if (maxIterations > 0 && iterationCount > maxIterations)
-                throw new ArgumentException("iteration count exceeds limit (" + iterationCount + " > " + maxIterations + ")");
+            if (!iterationCount.TryGetIntValueExact(out int iterationCountValue))
+                throw new ArgumentException("iteration count outside Int32 range");
+
+            CheckIterationCountValue(iterationCountValue);
+        }
+
+        private void CheckIterationCountValue(int iterationCountValue)
+        {
+            if (iterationCountValue < 1)
+                throw new ArgumentException("iteration count less than 1");
+
+            // When no explicit ceiling was configured, fall back to a generous default so that an attacker-supplied
+            // PBMParameter from an incoming CMP message cannot drive the iterated hash into a CPU-exhaustion DoS.
+            int ceiling = maxIterations > 0
+                ? maxIterations
+                : Properties.GetInt32(Properties.PKMacMaxIterationCount, 1_000_000);
+            if (iterationCountValue > ceiling)
+                throw new ArgumentException($"iteration count exceeds limit ({iterationCountValue} > {ceiling})");
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER

@@ -9,10 +9,20 @@ namespace Org.BouncyCastle.Bcpg
     public class UserAttributePacket
         : ContainedPacket
     {
-        private readonly UserAttributeSubpacket[] subpackets;
+        private readonly UserAttributeSubpacket[] m_subpackets;
 
-        public UserAttributePacket(
-            BcpgInputStream bcpgIn)
+        /// <summary>Create a new <see cref="UserAttributePacket"/>.</summary>
+        /// <param name="bcpgIn">The stream to read the encoding from.</param>
+        public UserAttributePacket(BcpgInputStream bcpgIn)
+            : this(bcpgIn, newPacketFormat: false)
+        {
+        }
+
+        /// <summary>Create a new <see cref="UserAttributePacket"/>.</summary>
+        /// <param name="bcpgIn">The stream to read the encoding from.</param>
+        /// <param name="newPacketFormat">true if new packet format, false otherwise.</param>
+        public UserAttributePacket(BcpgInputStream bcpgIn, bool newPacketFormat)
+            : base(PacketTag.UserAttribute, newPacketFormat)
         {
             UserAttributeSubpacketsParser sIn = new UserAttributeSubpacketsParser(bcpgIn);
             UserAttributeSubpacket sub;
@@ -23,30 +33,31 @@ namespace Org.BouncyCastle.Bcpg
                 v.Add(sub);
             }
 
-            subpackets = v.ToArray();
+            m_subpackets = v.ToArray();
         }
 
-        public UserAttributePacket(
-            UserAttributeSubpacket[] subpackets)
+        /// <summary>Create a new <see cref="UserAttributePacket"/>.</summary>
+        /// <param name="subpackets">The subpackets.</param>
+        public UserAttributePacket(UserAttributeSubpacket[] subpackets)
+            : base(PacketTag.UserAttribute)
         {
-            this.subpackets = subpackets;
+            m_subpackets = subpackets;
         }
 
-        public UserAttributeSubpacket[] GetSubpackets()
-        {
-            return subpackets;
-        }
+        /// <summary>Return the subpackets.</summary>
+        public UserAttributeSubpacket[] GetSubpackets() => m_subpackets;
 
+        /// <inheritdoc/>
         public override void Encode(BcpgOutputStream bcpgOut)
         {
             MemoryStream bOut = new MemoryStream();
 
-            for (int i = 0; i != subpackets.Length; i++)
+            for (int i = 0; i != m_subpackets.Length; i++)
             {
-                subpackets[i].Encode(bOut);
+                m_subpackets[i].Encode(bOut);
             }
 
-            bcpgOut.WritePacket(PacketTag.UserAttribute, bOut.ToArray());
+            bcpgOut.WritePacket(HasNewPacketFormat, PacketTag.UserAttribute, bOut.ToArray());
         }
     }
 }

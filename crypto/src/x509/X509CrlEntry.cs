@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Text;
 
 using Org.BouncyCastle.Asn1;
@@ -11,222 +12,219 @@ using Org.BouncyCastle.X509.Extension;
 
 namespace Org.BouncyCastle.X509
 {
-	/**
-	 * The following extensions are listed in RFC 2459 as relevant to CRL Entries
-	 *
-	 * ReasonCode Hode Instruction Code Invalidity Date Certificate Issuer
-	 * (critical)
-	 */
-	public class X509CrlEntry
-		: X509ExtensionBase
-	{
-		private CrlEntry	c;
-		private bool		isIndirect;
-		private X509Name	previousCertificateIssuer;
-		private X509Name	certificateIssuer;
+    /// <remarks>
+    /// The following extensions are listed in RFC 2459 as relevant to CRL Entries:
+    /// <list type="bullet">
+    /// <item>Reason Code</item>
+    /// <item>Hold Instruction Code</item>
+    /// <item>Invalidity Date</item>
+    /// <item>Certificate Issuer (critical)</item>
+    /// </list>
+    /// </remarks>
+    public class X509CrlEntry
+        : X509ExtensionBase
+    {
+        private readonly CrlEntry m_crlEntry;
+        private readonly X509Name m_certificateIssuer;
 
-        private volatile bool hashValueSet;
-        private volatile int hashValue;
+        private volatile bool m_hashValueSet;
+        private volatile int m_hashValue;
 
-		public X509CrlEntry(
-			CrlEntry c)
-		{
-			this.c = c;
-			this.certificateIssuer = loadCertificateIssuer();
-		}
+        /// <summary>Create an entry for a CRL that is not an indirect CRL.</summary>
+        /// <param name="c">The ASN.1 <see cref="CrlEntry"/> object.</param>
+        // TODO[api] Rename to 'crlEntry'
+        public X509CrlEntry(CrlEntry c)
+        {
+            m_crlEntry = c ?? throw new ArgumentNullException(nameof(c));
+            m_certificateIssuer = null;
+        }
 
-		/**
-		* Constructor for CRLEntries of indirect CRLs. If <code>isIndirect</code>
-		* is <code>false</code> {@link #getCertificateIssuer()} will always
-		* return <code>null</code>, <code>previousCertificateIssuer</code> is
-		* ignored. If this <code>isIndirect</code> is specified and this CrlEntry
-		* has no certificate issuer CRL entry extension
-		* <code>previousCertificateIssuer</code> is returned by
-		* {@link #getCertificateIssuer()}.
-		*
-		* @param c
-		*            TbsCertificateList.CrlEntry object.
-		* @param isIndirect
-		*            <code>true</code> if the corresponding CRL is a indirect
-		*            CRL.
-		* @param previousCertificateIssuer
-		*            Certificate issuer of the previous CrlEntry.
-		*/
-		public X509CrlEntry(
-			CrlEntry		c,
-			bool			isIndirect,
-			X509Name		previousCertificateIssuer)
-		{
-			this.c = c;
-			this.isIndirect = isIndirect;
-			this.previousCertificateIssuer = previousCertificateIssuer;
-			this.certificateIssuer = loadCertificateIssuer();
-		}
+        /// <summary>
+        /// Constructor for CRLEntries of indirect CRLs.
+        /// </summary>
+        /// <remarks>
+        /// If <paramref name="isIndirect"/> is <c>false</c> <see cref="GetCertificateIssuer"/> will always return
+        /// <c>null</c>, <paramref name="previousCertificateIssuer"/> is ignored. If <c>true</c> and this CRL entry
+        /// has no Certificate Issuer extension, then <paramref name="previousCertificateIssuer"/> is returned by
+        /// <see cref="GetCertificateIssuer"/>.
+        /// </remarks>
+        /// <param name="c">The ASN.1 <see cref="CrlEntry"/> object.</param>
+        /// <param name="isIndirect"><c>true</c> if the corresponding CRL is an indirect CRL.</param>
+        /// <param name="previousCertificateIssuer">Certificate issuer of the previous CRL entry.</param>
+        // TODO[api] Rename to 'crlEntry'
+        public X509CrlEntry(CrlEntry c, bool isIndirect, X509Name previousCertificateIssuer)
+        {
+            m_crlEntry = c ?? throw new ArgumentNullException(nameof(c));
+            m_certificateIssuer = LoadCertificateIssuer(c, isIndirect, previousCertificateIssuer);
+        }
 
-        public virtual CrlEntry CrlEntry => c;
+        /// <summary>
+        /// Constructor for a CRLEntry whose certificate issuer the caller has already worked out with
+        /// <see cref="LoadCertificateIssuer(CrlEntry, bool, X509Name)"/>, which it has to do anyway to track the issuer
+        /// from one entry to the next.
+        /// </summary>
+        internal X509CrlEntry(CrlEntry crlEntry, X509Name certificateIssuer)
+        {
+            m_crlEntry = crlEntry ?? throw new ArgumentNullException(nameof(crlEntry));
+            m_certificateIssuer = certificateIssuer;
+        }
 
-		private X509Name loadCertificateIssuer()
-		{
-			if (!isIndirect)
-			{
-				return null;
-			}
+        /// <summary>Gets the underlying ASN.1 structure.</summary>
+        public virtual CrlEntry CrlEntry => m_crlEntry;
 
-			Asn1OctetString ext = GetExtensionValue(X509Extensions.CertificateIssuer);
-			if (ext == null)
-			{
-				return previousCertificateIssuer;
-			}
+        internal static X509Name LoadCertificateIssuer(CrlEntry c, bool isIndirect, X509Name previousCertificateIssuer)
+        {
+            if (!isIndirect)
+                return null;
 
-			try
-			{
-				GeneralName[] names = GeneralNames.GetInstance(
-					X509ExtensionUtilities.FromExtensionValue(ext)).GetNames();
+            try
+            {
+                var certificateIssuer = c.Extensions.GetExtension(X509Extensions.CertificateIssuer,
+                    GeneralNames.GetInstance);
+                if (certificateIssuer == null)
+                    return previousCertificateIssuer;
 
-				for (int i = 0; i < names.Length; i++)
-				{
-					if (names[i].TagNo == GeneralName.DirectoryName)
-					{
-						return X509Name.GetInstance(names[i].Name);
-					}
-				}
-			}
-			catch (Exception)
-			{
-			}
+                foreach (var name in certificateIssuer.GetNames())
+                {
+                    if (name.TagNo == GeneralName.DirectoryName)
+                        return X509Name.GetInstance(name.Name);
+                }
+            }
+            catch (Exception)
+            {
+            }
 
-			return null;
-		}
+            return null;
+        }
 
-		public X509Name GetCertificateIssuer()
-		{
-			return certificateIssuer;
-		}
+        /// <summary>Return the issuer of the revoked certificate.</summary>
+        /// <returns>
+        /// The issuer name, or null if the CRL is not an indirect CRL or no issuer can be determined.
+        /// </returns>
+        public X509Name GetCertificateIssuer() => m_certificateIssuer;
 
-		protected override X509Extensions GetX509Extensions()
-		{
-			return c.Extensions;
-		}
+        /// <summary>Returns the extensions of the entry, or null if there are none.</summary>
+        protected override X509Extensions GetX509Extensions() => m_crlEntry.Extensions;
 
-		public byte[] GetEncoded()
-		{
-			try
-			{
-				return c.GetEncoded(Asn1Encodable.Der);
-			}
-			catch (Exception e)
-			{
-				throw new CrlException(e.ToString());
-			}
-		}
+        /// <summary>Return the DER encoding of the entry.</summary>
+        /// <exception cref="CrlException">The entry could not be encoded.</exception>
+        public byte[] GetEncoded()
+        {
+            try
+            {
+                return m_crlEntry.GetEncoded(Asn1Encodable.Der);
+            }
+            catch (IOException e)
+            {
+                throw new CrlException("Encoding error", e);
+            }
+        }
 
-		public BigInteger SerialNumber
-		{
-			get { return c.UserCertificate.Value; }
-		}
+        /// <summary>Gets the serial number of the revoked certificate.</summary>
+        public BigInteger SerialNumber => m_crlEntry.UserCertificate.Value;
 
-		public DateTime RevocationDate
-		{
-			get { return c.RevocationDate.ToDateTime(); }
-		}
+        /// <summary>Gets the date on which the certificate was revoked.</summary>
+        public DateTime RevocationDate => m_crlEntry.RevocationDate.ToDateTime();
 
-		public bool HasExtensions
-		{
-			get { return c.Extensions != null; }
-		}
+        /// <summary>Gets whether the entry has any extensions.</summary>
+        public bool HasExtensions => m_crlEntry.Extensions != null;
 
+        /// <summary>Two entries are equal if their underlying ASN.1 structures are equal.</summary>
         public override bool Equals(object other)
         {
             if (this == other)
                 return true;
 
-            X509CrlEntry that = other as X509CrlEntry;
-            if (null == that)
+            if (!(other is X509CrlEntry that))
                 return false;
 
-            if (this.hashValueSet && that.hashValueSet)
+            if (this.m_hashValueSet && that.m_hashValueSet)
             {
-                if (this.hashValue != that.hashValue)
+                if (this.m_hashValue != that.m_hashValue)
                     return false;
             }
 
-            return this.c.Equals(that.c);
+            // an entry of an indirect CRL applies to the issuer named by its own or a preceding
+            // entry's certificateIssuer extension (RFC 5280 sec. 5.3.3), so two entries with the
+            // same encoding under different issuers are different entries.
+            return this.m_crlEntry.Equals(that.m_crlEntry)
+                && Objects.Equals(this.m_certificateIssuer, that.m_certificateIssuer);
         }
 
+        /// <summary>Returns a hash code derived from the underlying ASN.1 structure.</summary>
         public override int GetHashCode()
         {
-            if (!hashValueSet)
+            if (!m_hashValueSet)
             {
-                hashValue = this.c.GetHashCode();
-                hashValueSet = true;
+                m_hashValue = m_crlEntry.GetHashCode();
+                m_hashValueSet = true;
             }
 
-            return hashValue;
+            return m_hashValue;
         }
 
-		public override string ToString()
-		{
-			StringBuilder buf = new StringBuilder();
+        /// <summary>Returns a textual description of the entry.</summary>
+        public override string ToString()
+        {
+            StringBuilder buf = new StringBuilder();
 
-			buf.Append("        userCertificate: ").Append(this.SerialNumber).AppendLine();
-			buf.Append("         revocationDate: ").Append(this.RevocationDate).AppendLine();
-			buf.Append("      certificateIssuer: ").Append(this.GetCertificateIssuer()).AppendLine();
+            buf.Append("        userCertificate: ").Append(SerialNumber).AppendLine();
+            buf.Append("         revocationDate: ").Append(RevocationDate).AppendLine();
+            buf.Append("      certificateIssuer: ").Append(GetCertificateIssuer()).AppendLine();
 
-			X509Extensions extensions = c.Extensions;
+            X509Extensions extensions = m_crlEntry.Extensions;
 
-			if (extensions != null)
-			{
-				var e = extensions.ExtensionOids.GetEnumerator();
-				if (e.MoveNext())
-				{
-					buf.AppendLine("   crlEntryExtensions:");
+            if (extensions != null)
+            {
+                var e = extensions.ExtensionOids.GetEnumerator();
+                if (e.MoveNext())
+                {
+                    buf.AppendLine("   crlEntryExtensions:");
 
-					do
-					{
-						DerObjectIdentifier oid = e.Current;
-						X509Extension ext = extensions.GetExtension(oid);
+                    do
+                    {
+                        DerObjectIdentifier oid = e.Current;
+                        X509Extension ext = extensions.GetExtension(oid);
 
-						if (ext.Value != null)
-						{
+                        if (ext.Value != null)
+                        {
                             Asn1Object obj = X509ExtensionUtilities.FromExtensionValue(ext.Value);
 
-							buf.Append("                       critical(")
-								.Append(ext.IsCritical)
-								.Append(") ");
-							try
-							{
-								if (oid.Equals(X509Extensions.ReasonCode))
-								{
-									buf.Append(new CrlReason(DerEnumerated.GetInstance(obj)));
-								}
-								else if (oid.Equals(X509Extensions.CertificateIssuer))
-								{
-									buf.Append("Certificate issuer: ").Append(
-										GeneralNames.GetInstance((Asn1Sequence)obj));
-								}
-								else 
-								{
-									buf.Append(oid.Id);
-									buf.Append(" value = ").Append(Asn1Dump.DumpAsString(obj));
-								}
-								buf.AppendLine();
-							}
-							catch (Exception)
-							{
-								buf.Append(oid.Id);
-								buf.Append(" value = ").Append("*****").AppendLine();
-							}
-						}
-						else
-						{
-							buf.AppendLine();
-						}
-					}
-					while (e.MoveNext());
-				}
-			}
+                            buf.Append("                       critical(")
+                                .Append(ext.IsCritical)
+                                .Append(") ");
+                            try
+                            {
+                                if (oid.Equals(X509Extensions.ReasonCode))
+                                {
+                                    buf.Append(new CrlReason(DerEnumerated.GetInstance(obj)));
+                                }
+                                else if (oid.Equals(X509Extensions.CertificateIssuer))
+                                {
+                                    buf.Append("Certificate issuer: ").Append(
+                                        GeneralNames.GetInstance((Asn1Sequence)obj));
+                                }
+                                else
+                                {
+                                    buf.Append(oid.GetID());
+                                    buf.Append(" value = ");
+                                    Asn1Dump.AppendAsString(buf, obj);
+                                }
+                            }
+                            catch (Exception)
+                            {
+                                buf.Append(oid.GetID());
+                                buf.Append(" value = ").Append("*****");
+                            }
+                        }
 
-			return buf.ToString();
-		}
-	}
+                        buf.AppendLine();
+                    }
+                    while (e.MoveNext());
+                }
+            }
+
+            return buf.ToString();
+        }
+    }
 }

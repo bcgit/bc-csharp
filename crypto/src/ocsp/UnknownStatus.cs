@@ -1,15 +1,14 @@
-using System;
-
 namespace Org.BouncyCastle.Ocsp
 {
-	/**
-	 * wrapper for the UnknownInfo object
-	 */
-	public class UnknownStatus
-		: CertificateStatus
-	{
-		public UnknownStatus()
-		{
-		}
-	}
+    /// <summary>
+    /// The status of a certificate the responder knows nothing about, wrapping the UnknownInfo object.
+    /// </summary>
+    public class UnknownStatus
+        : CertificateStatus
+    {
+        /// <summary>Create an unknown status.</summary>
+        public UnknownStatus()
+        {
+        }
+    }
 }

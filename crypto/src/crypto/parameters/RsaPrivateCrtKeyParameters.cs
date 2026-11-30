@@ -1,16 +1,25 @@
 using System;
 
-using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Asn1.Pkcs;
+using Org.BouncyCastle.Math;
 
 namespace Org.BouncyCastle.Crypto.Parameters
 {
+    /// <summary>RSA key parameters for use with the Chinese Remainder Theorem.</summary>
     public class RsaPrivateCrtKeyParameters
         : RsaKeyParameters
     {
         private readonly BigInteger e, p, q, dP, dQ, qInv;
 
+        /// <summary>Initializes a new instance of <see cref="RsaPrivateCrtKeyParameters"/>.</summary>
+        /// <param name="modulus">The RSA modulus.</param>
+        /// <param name="publicExponent">The public exponent.</param>
+        /// <param name="privateExponent">The private exponent.</param>
+        /// <param name="p">The first prime factor (p) of the modulus.</param>
+        /// <param name="q">The second prime factor (q) of the modulus.</param>
+        /// <param name="dP">The CRT exponent for prime p.</param>
+        /// <param name="dQ">The CRT exponent for prime q.</param>
+        /// <param name="qInv">The CRT coefficient (inverse of q mod p).</param>
         public RsaPrivateCrtKeyParameters(
             BigInteger modulus,
             BigInteger publicExponent,
@@ -20,7 +29,36 @@ namespace Org.BouncyCastle.Crypto.Parameters
             BigInteger dP,
             BigInteger dQ,
             BigInteger qInv)
-            : base(true, modulus, privateExponent)
+            : this(modulus, publicExponent, privateExponent, p, q, dP, dQ, qInv, isInternal: false)
+        {
+        }
+
+        /// <summary>Create a new <see cref="RsaPrivateCrtKeyParameters"/>.</summary>
+        /// <param name="rsaPrivateKey">The rsa private key.</param>
+        public RsaPrivateCrtKeyParameters(RsaPrivateKeyStructure rsaPrivateKey)
+            : this(
+                rsaPrivateKey.Modulus,
+                rsaPrivateKey.PublicExponent,
+                rsaPrivateKey.PrivateExponent,
+                rsaPrivateKey.Prime1,
+                rsaPrivateKey.Prime2,
+                rsaPrivateKey.Exponent1,
+                rsaPrivateKey.Exponent2,
+                rsaPrivateKey.Coefficient)
+        {
+        }
+
+        internal RsaPrivateCrtKeyParameters(
+            BigInteger modulus,
+            BigInteger publicExponent,
+            BigInteger privateExponent,
+            BigInteger p,
+            BigInteger q,
+            BigInteger dP,
+            BigInteger dQ,
+            BigInteger qInv,
+            bool isInternal)
+            : base(isPrivate: true, modulus, privateExponent, isInternal)
         {
             ValidateValue(publicExponent, "publicExponent", "exponent");
             ValidateValue(p, "p", "P value");
@@ -37,70 +75,39 @@ namespace Org.BouncyCastle.Crypto.Parameters
             this.qInv = qInv;
         }
 
-        public RsaPrivateCrtKeyParameters(RsaPrivateKeyStructure rsaPrivateKey)
-            : this(
-                rsaPrivateKey.Modulus,
-                rsaPrivateKey.PublicExponent,
-                rsaPrivateKey.PrivateExponent,
-                rsaPrivateKey.Prime1,
-                rsaPrivateKey.Prime2,
-                rsaPrivateKey.Exponent1,
-                rsaPrivateKey.Exponent2,
-                rsaPrivateKey.Coefficient)
+        /// <summary>Gets the public exponent.</summary>
+        public BigInteger PublicExponent => e;
+
+        /// <summary>Gets the first prime factor (p) of the modulus.</summary>
+        public BigInteger P => p;
+
+        /// <summary>Gets the second prime factor (q) of the modulus.</summary>
+        public BigInteger Q => q;
+
+        /// <summary>Gets the CRT exponent for prime p.</summary>
+        public BigInteger DP => dP;
+
+        /// <summary>Gets the CRT exponent for prime q.</summary>
+        public BigInteger DQ => dQ;
+
+        /// <summary>Gets the CRT coefficient (inverse of q mod p).</summary>
+        public BigInteger QInv => qInv;
+
+        /// <inheritdoc/>
+        public override bool Equals(object obj)
         {
+            return obj is RsaPrivateCrtKeyParameters that
+                && this.DP.Equals(that.DP)
+                && this.DQ.Equals(that.DQ)
+                && this.Exponent.Equals(that.Exponent)
+                && this.Modulus.Equals(that.Modulus)
+                && this.P.Equals(that.P)
+                && this.Q.Equals(that.Q)
+                && this.PublicExponent.Equals(that.PublicExponent)
+                && this.QInv.Equals(that.QInv);
         }
 
-        public BigInteger PublicExponent
-        {
-            get { return e; }
-        }
-
-        public BigInteger P
-        {
-            get { return p; }
-        }
-
-        public BigInteger Q
-        {
-            get { return q; }
-        }
-
-        public BigInteger DP
-        {
-            get { return dP; }
-        }
-
-        public BigInteger DQ
-        {
-            get { return dQ; }
-        }
-
-        public BigInteger QInv
-        {
-            get { return qInv; }
-        }
-
-        public override bool Equals(
-            object obj)
-        {
-            if (obj == this)
-                return true;
-
-            RsaPrivateCrtKeyParameters kp = obj as RsaPrivateCrtKeyParameters;
-
-            if (kp == null)
-                return false;
-
-            return kp.DP.Equals(dP)
-                && kp.DQ.Equals(dQ)
-                && kp.Exponent.Equals(this.Exponent)
-                && kp.Modulus.Equals(this.Modulus)
-                && kp.P.Equals(p)
-                && kp.Q.Equals(q)
-                && kp.PublicExponent.Equals(e)
-                && kp.QInv.Equals(qInv);
-        }
-
+        /// <inheritdoc/>
         public override int GetHashCode()
         {
             return DP.GetHashCode() ^ DQ.GetHashCode() ^ Exponent.GetHashCode() ^ Modulus.GetHashCode()

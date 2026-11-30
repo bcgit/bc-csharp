@@ -34,6 +34,7 @@ namespace Org.BouncyCastle.Crypto.Generators
             this.hashLen = hash.GetDigestSize();
         }
 
+        /// <inheritdoc/>
         public void Init(IDerivationParameters parameters)
         {
             if (!(parameters is HkdfParameters hkdfParameters))
@@ -66,7 +67,9 @@ namespace Org.BouncyCastle.Crypto.Generators
         {
             if (salt == null)
             {
-                // TODO check if hashLen is indeed same as HMAC size
+                // RFC 5869 sec. 2.2: when no salt is provided it defaults to HashLen zero octets,
+                // where HashLen is the hash output length. hashLen is exactly that length
+                // (hash.GetDigestSize()), which for an HMac also equals its GetMacSize().
                 hMacHash.Init(new KeyParameter(new byte[hashLen]));
             }
             else
@@ -106,8 +109,10 @@ namespace Org.BouncyCastle.Crypto.Generators
             hMacHash.DoFinal(currentT, 0);
         }
 
+        /// <inheritdoc/>
         public IDigest Digest => hMacHash.GetUnderlyingDigest();
 
+        /// <inheritdoc/>
         public int GenerateBytes(byte[] output, int outOff, int length)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -143,6 +148,7 @@ namespace Org.BouncyCastle.Crypto.Generators
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public int GenerateBytes(Span<byte> output)
         {
             int length = output.Length;

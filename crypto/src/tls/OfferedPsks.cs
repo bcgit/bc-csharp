@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
-using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>
+    /// The pre_shared_key extension of a TLS 1.3 ClientHello: the offered identities and their binders.
+    /// </summary>
     public sealed class OfferedPsks
     {
         internal class BindersConfig
@@ -19,10 +21,10 @@ namespace Org.BouncyCastle.Tls
             internal BindersConfig(TlsPsk[] psks, short[] pskKeyExchangeModes, TlsSecret[] earlySecrets,
                 int bindersSize)
             {
-                this.m_psks = psks;
-                this.m_pskKeyExchangeModes = pskKeyExchangeModes;
-                this.m_earlySecrets = earlySecrets;
-                this.m_bindersSize = bindersSize;
+                m_psks = psks;
+                m_pskKeyExchangeModes = pskKeyExchangeModes;
+                m_earlySecrets = earlySecrets;
+                m_bindersSize = bindersSize;
             }
         }
 
@@ -35,10 +37,10 @@ namespace Org.BouncyCastle.Tls
 
             internal SelectedConfig(int index, TlsPsk psk, short[] pskKeyExchangeModes, TlsSecret earlySecret)
             {
-                this.m_index = index;
-                this.m_psk = psk;
-                this.m_pskKeyExchangeModes = pskKeyExchangeModes;
-                this.m_earlySecret = earlySecret;
+                m_index = index;
+                m_psk = psk;
+                m_pskKeyExchangeModes = pskKeyExchangeModes;
+                m_earlySecret = earlySecret;
             }
         }
 
@@ -46,6 +48,8 @@ namespace Org.BouncyCastle.Tls
         private readonly IList<byte[]> m_binders;
         private readonly int m_bindersSize;
 
+        /// <summary>Create a new <see cref="OfferedPsks"/>.</summary>
+        /// <param name="identities">The identities.</param>
         public OfferedPsks(IList<PskIdentity> identities)
             : this(identities, null, -1)
         {
@@ -54,32 +58,29 @@ namespace Org.BouncyCastle.Tls
         private OfferedPsks(IList<PskIdentity> identities, IList<byte[]> binders, int bindersSize)
         {
             if (null == identities || identities.Count < 1)
-                throw new ArgumentException("cannot be null or empty", "identities");
+                throw new ArgumentException("cannot be null or empty", nameof(identities));
             if (null != binders && identities.Count != binders.Count)
-                throw new ArgumentException("must be the same length as 'identities' (or null)", "binders");
+                throw new ArgumentException("must be the same length as 'identities' (or null)", nameof(binders));
             if ((null != binders) != (bindersSize >= 0))
-                throw new ArgumentException("must be >= 0 iff 'binders' are present", "bindersSize");
+                throw new ArgumentException("must be >= 0 iff 'binders' are present", nameof(bindersSize));
 
-            this.m_identities = identities;
-            this.m_binders = binders;
-            this.m_bindersSize = bindersSize;
+            m_identities = identities;
+            m_binders = binders;
+            m_bindersSize = bindersSize;
         }
 
-        public IList<byte[]> Binders
-        {
-            get { return m_binders; }
-        }
+        /// <summary>Gets the binders.</summary>
+        public IList<byte[]> Binders => m_binders;
 
-        public int BindersSize
-        {
-            get { return m_bindersSize; }
-        }
+        /// <summary>Gets the binders size.</summary>
+        public int BindersSize => m_bindersSize;
 
-        public IList<PskIdentity> Identities
-        {
-            get { return m_identities; }
-        }
+        /// <summary>Gets the identities.</summary>
+        public IList<PskIdentity> Identities => m_identities;
 
+        /// <summary>Find the index of a PSK identity among the offered identities.</summary>
+        /// <param name="pskIdentity">The identity.</param>
+        /// <returns>The index, or -1 if the identity was not offered.</returns>
         public int GetIndexOfIdentity(PskIdentity pskIdentity)
         {
             for (int i = 0, count = m_identities.Count; i < count; ++i)

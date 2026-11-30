@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -26,29 +27,37 @@ namespace Org.BouncyCastle.Crypto.Agreement
         private ECPrivateKeyParameters mEphemeralKey;
         private bool mInitiator;
 
+        /// <summary>Create a new <see cref="SM2KeyExchange"/>.</summary>
         public SM2KeyExchange()
             : this(new SM3Digest())
         {
         }
 
+        /// <summary>Create a new <see cref="SM2KeyExchange"/>.</summary>
+        /// <param name="digest">The digest.</param>
         public SM2KeyExchange(IDigest digest)
         {
             this.mDigest = digest;
         }
 
+        /// <summary>Initialise the key exchange with the private parameters of this party.</summary>
+        /// <param name="privParam">
+        /// The <see cref="SM2KeyExchangePrivateParameters"/>, optionally wrapped in <see cref="ParametersWithID"/> to
+        /// supply the user ID.
+        /// </param>
         public virtual void Init(ICipherParameters privParam)
         {
             SM2KeyExchangePrivateParameters baseParam;
 
-            if (privParam is ParametersWithID)
+            if (privParam is ParametersWithID withID)
             {
-                baseParam = (SM2KeyExchangePrivateParameters)((ParametersWithID)privParam).Parameters;
-                mUserID = ((ParametersWithID)privParam).GetID();
+                baseParam = (SM2KeyExchangePrivateParameters)withID.Parameters;
+                mUserID = CheckUserID(withID.GetID());
             }
             else
             {
                 baseParam = (SM2KeyExchangePrivateParameters)privParam;
-                mUserID = new byte[0];
+                mUserID = Array.Empty<byte>();
             }
 
             mInitiator = baseParam.IsInitiator;
@@ -60,20 +69,27 @@ namespace Org.BouncyCastle.Crypto.Agreement
             mW = mECParams.Curve.FieldSize / 2 - 1;
         }
 
+        /// <summary>Calculate the shared key without key confirmation.</summary>
+        /// <param name="kLen">The length of the key to derive, in bits.</param>
+        /// <param name="pubParam">
+        /// The <see cref="SM2KeyExchangePublicParameters"/> of the other party, optionally wrapped in <see
+        /// cref="ParametersWithID"/> to supply the other party's user ID.
+        /// </param>
+        /// <returns>The derived key.</returns>
         public virtual byte[] CalculateKey(int kLen, ICipherParameters pubParam)
         {
             SM2KeyExchangePublicParameters otherPub;
             byte[] otherUserID;
 
-            if (pubParam is ParametersWithID)
+            if (pubParam is ParametersWithID withID)
             {
-                otherPub = (SM2KeyExchangePublicParameters)((ParametersWithID)pubParam).Parameters;
-                otherUserID = ((ParametersWithID)pubParam).GetID();
+                otherPub = (SM2KeyExchangePublicParameters)withID.Parameters;
+                otherUserID = CheckUserID(withID.GetID());
             }
             else
             {
                 otherPub = (SM2KeyExchangePublicParameters)pubParam;
-                otherUserID = new byte[0];
+                otherUserID = Array.Empty<byte>();
             }
 
             byte[] za = GetZ(mDigest, mUserID, mStaticPubPoint);
@@ -94,20 +110,39 @@ namespace Org.BouncyCastle.Crypto.Agreement
             return rv;
         }
 
+        /// <summary>Calculate the shared key with key confirmation.</summary>
+        /// <param name="kLen">The length of the key to derive, in bits.</param>
+        /// <param name="confirmationTag">
+        /// The confirmation tag received from the other party; required when this party is the initiator, and ignored
+        /// when this party is the responder.
+        /// </param>
+        /// <param name="pubParam">
+        /// The <see cref="SM2KeyExchangePublicParameters"/> of the other party, optionally wrapped in <see
+        /// cref="ParametersWithID"/> to supply the other party's user ID.
+        /// </param>
+        /// <returns>
+        /// For the initiator, {key, S2}: S2 is to be sent to the responder (the responder's tag has already been
+        /// checked). For the responder, {key, S1, S2}: send S1 to the initiator, then compare the initiator's reply
+        /// with S2 using <see cref="Arrays.FixedTimeEquals(byte[], byte[])"/>.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// This party is the initiator and <paramref name="confirmationTag"/> is null.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">The confirmation tag does not match.</exception>
         public virtual byte[][] CalculateKeyWithConfirmation(int kLen, byte[] confirmationTag, ICipherParameters pubParam)
         {
             SM2KeyExchangePublicParameters otherPub;
             byte[] otherUserID;
 
-            if (pubParam is ParametersWithID)
+            if (pubParam is ParametersWithID withID)
             {
-                otherPub = (SM2KeyExchangePublicParameters)((ParametersWithID)pubParam).Parameters;
-                otherUserID = ((ParametersWithID)pubParam).GetID();
+                otherPub = (SM2KeyExchangePublicParameters)withID.Parameters;
+                otherUserID = CheckUserID(withID.GetID());
             }
             else
             {
                 otherPub = (SM2KeyExchangePublicParameters)pubParam;
-                otherUserID = new byte[0];
+                otherUserID = Array.Empty<byte>();
             }
 
             if (mInitiator && confirmationTag == null)
@@ -142,6 +177,9 @@ namespace Org.BouncyCastle.Crypto.Agreement
             }
         }
 
+        /// <summary>Calculate the shared point U from the public parameters of the other party.</summary>
+        /// <param name="otherPub">The public parameters of the other party.</param>
+        /// <returns>The point U.</returns>
         protected virtual ECPoint CalculateU(SM2KeyExchangePublicParameters otherPub)
         {
             ECDomainParameters dp = mStaticKey.Parameters;
@@ -155,9 +193,17 @@ namespace Org.BouncyCastle.Crypto.Agreement
             BigInteger k1 = mECParams.H.Multiply(tA).Mod(mECParams.N);
             BigInteger k2 = k1.Multiply(x2).Mod(mECParams.N);
 
-            return ECAlgorithms.SumOfTwoMultiplies(p1, k1, p2, k2).Normalize();
+            return ECAlgorithms.SumOfTwoMultipliesSecret(p1, k1, p2, k2).Normalize();
         }
 
+        /// <summary>
+        /// Derive key material from the shared point using the key derivation function of the SM2 specification.
+        /// </summary>
+        /// <param name="u">The shared point.</param>
+        /// <param name="za">The Z value of the first party.</param>
+        /// <param name="zb">The Z value of the second party.</param>
+        /// <param name="klen">The length of the key to derive, in bits.</param>
+        /// <returns>The derived key.</returns>
         protected virtual byte[] Kdf(ECPoint u, byte[] za, byte[] zb, int klen)
         {
             int digestSize = mDigest.GetDigestSize();
@@ -256,19 +302,35 @@ namespace Org.BouncyCastle.Crypto.Agreement
             return DigestUtilities.DoFinal(digest);
         }
 
-        private void AddUserID(IDigest digest, byte[] userID)
+        private static void AddUserID(IDigest digest, byte[] userID)
         {
             uint len = (uint)(userID.Length * 8);
+            Debug.Assert(len >> 16 == 0);
 
             digest.Update((byte)(len >> 8));
             digest.Update((byte)len);
             digest.BlockUpdate(userID, 0, userID.Length);
         }
 
-        private void AddFieldElement(IDigest digest, ECFieldElement v)
+        private static void AddFieldElement(IDigest digest, ECFieldElement v)
         {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            Span<byte> buf = stackalloc byte[v.GetEncodedLength()];
+            v.EncodeTo(buf);
+            digest.BlockUpdate(buf);
+#else
             byte[] p = v.GetEncoded();
             digest.BlockUpdate(p, 0, p.Length);
+#endif
+        }
+
+        private static byte[] CheckUserID(byte[] userID)
+        {
+            // The length in bits must be expressible in two bytes
+            if (userID.Length >= 8192)
+                throw new ArgumentException("SM2 user ID must be less than 2^16 bits long");
+
+            return userID;
         }
     }
 }

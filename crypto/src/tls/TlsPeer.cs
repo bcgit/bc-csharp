@@ -8,15 +8,20 @@ namespace Org.BouncyCastle.Tls
     /// <summary>Base interface for a (D)TLS endpoint.</summary>
     public interface TlsPeer
     {
+        /// <summary>Gets the crypto.</summary>
         TlsCrypto Crypto { get; }
 
+        /// <summary>Notify the peer of an object that must be closed when the connection is closed.</summary>
+        /// <param name="closehandle">The object to close.</param>
         void NotifyCloseHandle(TlsCloseable closehandle);
 
         /// <exception cref="IOException"/>
         void Cancel();
 
+        /// <summary>Return the protocol versions.</summary>
         ProtocolVersion[] GetProtocolVersions();
 
+        /// <summary>Return the cipher suites.</summary>
         int[] GetCipherSuites();
 
         /// <summary>Notifies the peer that a new handshake is about to begin.</summary>
@@ -25,8 +30,11 @@ namespace Org.BouncyCastle.Tls
 
         /// <summary>Specify the timeout, in milliseconds, to use for the complete handshake process.</summary>
         /// <remarks>
-        /// NOTE: Currently only respected by DTLS protocols. Negative values are not allowed. A timeout of zero means
-        /// an infinite timeout (i.e.the handshake will never time out).
+        /// NOTE: Respected by the DTLS protocols, and by the blocking <see cref="TlsClientProtocol"/> /
+        /// <see cref="TlsServerProtocol"/> stream API. The stream API enforces it at record boundaries: a
+        /// caller-supplied input <see cref="Stream"/> has no timed-read primitive, so a peer that stalls part way
+        /// through a record blocks in the read itself, where only the transport's own read timeout can intervene.
+        /// The non-blocking API is driven by the caller's own I/O loop, which is where a deadline for it belongs.
         /// </remarks>
         /// <returns>the handshake timeout, in milliseconds.</returns>
         int GetHandshakeTimeoutMillis();
@@ -41,12 +49,20 @@ namespace Org.BouncyCastle.Tls
         int GetHandshakeResendTimeMillis();
         */
 
+        /// <summary>
+        /// Determine whether a session established without the extended master secret may be resumed where the extended
+        /// master secret would otherwise be used (see RFC 7627).
+        /// </summary>
+        /// <returns>true if such a legacy session may be resumed, false otherwise.</returns>
         bool AllowLegacyResumption();
 
+        /// <summary>Return the max certificate chain length.</summary>
         int GetMaxCertificateChainLength();
 
+        /// <summary>Return the max handshake message size.</summary>
         int GetMaxHandshakeMessageSize();
 
+        /// <summary>Return the psk key exchange modes.</summary>
         short[] GetPskKeyExchangeModes();
 
         /// <remarks>
@@ -65,6 +81,8 @@ namespace Org.BouncyCastle.Tls
         /// extended_master_secret extension, or <c>false</c> to support legacy interoperability.</returns>
         bool RequiresExtendedMasterSecret();
 
+        /// <summary>Determine whether the extended master secret should be used (see RFC 7627).</summary>
+        /// <returns>true if the extended master secret should be used, false otherwise.</returns>
         bool ShouldUseExtendedMasterSecret();
 
         /// <summary>See RFC 5246 6.2.3.2. Controls whether block cipher encryption may randomly add extra padding
@@ -136,12 +154,14 @@ namespace Org.BouncyCastle.Tls
         /// <returns>the <see cref="HeartbeatMode"/> value.</returns>
         short GetHeartbeatPolicy();
 
-        // TODO[api] Remove this and treat it as default 'true'
-        /// <summary>Indicates whether a DTLS connection should ignore corrupt records (bad_record_mac) instead of
-        /// failing the connection.</summary>
-        /// <remarks>Called only once at the start of a connection and applies throughout.</remarks>
-        /// <returns>The value <c>true</c> to ignore corrupt DTLS records, or <c>false</c> to fail the connection.
-        /// </returns>
+        // TODO[api] Remove this; the DTLS record layer now unconditionally discards invalid records
+        /// <summary>Formerly indicated whether a DTLS connection should ignore corrupt records (bad_record_mac)
+        /// instead of failing the connection.</summary>
+        /// <remarks>This value is no longer consulted. Invalid DTLS records (bad MAC, invalid length, etc.) are
+        /// always silently discarded, preserving the association, per RFC 9147 section 4.5.2 and RFC 9146
+        /// section 6.</remarks>
+        /// <returns>Ignored.</returns>
+        [Obsolete("Will be removed")]
         bool IgnoreCorruptDtlsRecords { get; }
     }
 }

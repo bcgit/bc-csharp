@@ -1,11 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>A TLS server that uses SRP.</summary>
     public class SrpTlsServer
         : AbstractTlsServer
     {
@@ -19,46 +19,47 @@ namespace Org.BouncyCastle.Tls
             CipherSuite.TLS_SRP_SHA_WITH_AES_128_CBC_SHA
         };
 
+        /// <summary>The srp identity manager.</summary>
         protected readonly TlsSrpIdentityManager m_srpIdentityManager;
 
+        /// <summary>The srp identity.</summary>
         protected byte[] m_srpIdentity = null;
+        /// <summary>The srp login parameters.</summary>
         protected TlsSrpLoginParameters m_srpLoginParameters = null;
 
+        /// <summary>Create a new <see cref="SrpTlsServer"/>.</summary>
+        /// <param name="crypto">The crypto.</param>
+        /// <param name="srpIdentityManager">The srp identity manager.</param>
         public SrpTlsServer(TlsCrypto crypto, TlsSrpIdentityManager srpIdentityManager)
             : base(crypto)
         {
-            this.m_srpIdentityManager = srpIdentityManager;
+            m_srpIdentityManager = srpIdentityManager;
         }
 
         /// <exception cref="IOException"/>
-        protected virtual TlsCredentialedSigner GetDsaSignerCredentials()
-        {
+        protected virtual TlsCredentialedSigner GetDsaSignerCredentials() =>
             throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
 
         /// <exception cref="IOException"/>
-        protected virtual TlsCredentialedSigner GetRsaSignerCredentials()
-        {
+        protected virtual TlsCredentialedSigner GetRsaSignerCredentials() =>
             throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
 
-        protected override ProtocolVersion[] GetSupportedVersions()
-        {
-            return ProtocolVersion.TLSv12.Only();
-        }
+        /// <inheritdoc/>
+        protected override ProtocolVersion[] GetSupportedVersions() => ProtocolVersion.TLSv12.Only();
 
-        protected override int[] GetSupportedCipherSuites()
-        {
-            return TlsUtilities.GetSupportedCipherSuites(Crypto, DefaultCipherSuites);
-        }
+        /// <inheritdoc/>
+        protected override int[] GetSupportedCipherSuites() =>
+            TlsUtilities.GetSupportedCipherSuites(Crypto, DefaultCipherSuites);
 
+        /// <inheritdoc/>
         public override void ProcessClientExtensions(IDictionary<int, byte[]> clientExtensions)
         {
             base.ProcessClientExtensions(clientExtensions);
 
-            this.m_srpIdentity = TlsSrpUtilities.GetSrpExtension(clientExtensions);
+            m_srpIdentity = TlsSrpUtilities.GetSrpExtension(clientExtensions);
         }
 
+        /// <inheritdoc/>
         public override int GetSelectedCipherSuite()
         {
             int cipherSuite = base.GetSelectedCipherSuite();
@@ -67,7 +68,7 @@ namespace Org.BouncyCastle.Tls
             {
                 if (m_srpIdentity != null)
                 {
-                    this.m_srpLoginParameters = m_srpIdentityManager.GetLoginParameters(m_srpIdentity);
+                    m_srpLoginParameters = m_srpIdentityManager.GetLoginParameters(m_srpIdentity);
                 }
 
                 if (m_srpLoginParameters == null)
@@ -77,6 +78,7 @@ namespace Org.BouncyCastle.Tls
             return cipherSuite;
         }
 
+        /// <inheritdoc/>
         public override TlsCredentials GetCredentials()
         {
             int keyExchangeAlgorithm = m_context.SecurityParameters.KeyExchangeAlgorithm;
@@ -98,9 +100,7 @@ namespace Org.BouncyCastle.Tls
             }
         }
 
-        public override TlsSrpLoginParameters GetSrpLoginParameters()
-        {
-            return m_srpLoginParameters;
-        }
+        /// <inheritdoc/>
+        public override TlsSrpLoginParameters GetSrpLoginParameters() => m_srpLoginParameters;
     }
 }

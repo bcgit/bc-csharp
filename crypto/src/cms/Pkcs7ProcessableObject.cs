@@ -1,48 +1,72 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
+
 using Org.BouncyCastle.Asn1;
-using Org.BouncyCastle.Cms;
 
 namespace Org.BouncyCastle.Cms
 {
-  public class Pkcs7ProcessableObject : CmsProcessable
-  {
-    public DerObjectIdentifier ContentType { get; }
-    public Asn1Encodable Content { get; }
-
-    public Pkcs7ProcessableObject(DerObjectIdentifier contentType, Asn1Encodable content)
+    /// <summary>Typed CMS content backed by an ASN.1 object, written as the DER encoding of its contents.</summary>
+    public class Pkcs7ProcessableObject
+        : CmsTypedData
     {
-      ContentType = contentType;
-      Content = content;
-    }
+        private readonly DerObjectIdentifier m_contentType;
+        private readonly Asn1Encodable m_content;
 
-    public void Write(Stream outStream)
-    {
-      using (var sw = new BinaryWriter(outStream))
-      {
-        if (Content is Asn1Sequence)
+        /// <summary>Create a new <see cref="Pkcs7ProcessableObject"/>.</summary>
+        /// <param name="contentType">The content type.</param>
+        /// <param name="content">The content.</param>
+        public Pkcs7ProcessableObject(DerObjectIdentifier contentType, Asn1Encodable content)
         {
-          Asn1Sequence seq = Asn1Sequence.GetInstance(Content);
-
-          foreach (Asn1Encodable enc in seq)
-          {
-            sw.Write(enc.ToAsn1Object().GetEncoded(Asn1Encodable.Der));
-          }
+            m_contentType = contentType;
+            m_content = content;
         }
-        else
+
+        /// <summary>Gets the content.</summary>
+        public Asn1Encodable Content => m_content;
+
+        /// <inheritdoc/>
+        public DerObjectIdentifier ContentType => m_contentType;
+
+        /// <summary>
+        /// Write the content to a stream. If the content is a sequence, its elements are written one after another in
+        /// DER encoding; otherwise the contents octets of its DER encoding are written (without tag and length).
+        /// </summary>
+        /// <param name="outStream">The stream to write to.</param>
+        public void Write(Stream outStream)
         {
-          byte[] encoded = Content.ToAsn1Object().GetEncoded(Asn1Encodable.Der);
-          int index = 1;
-          while ((encoded[index] & 0xff) > 127)
-          {
-            index++;
-          }
+            Asn1Sequence seq = Asn1Sequence.GetOptional(m_content);
+            if (seq != null)
+            {
+                foreach (var element in seq)
+                {
+                    element.EncodeTo(outStream, Asn1Encodable.Der);
+                }
+            }
+            else
+            {
+                byte[] encoded = m_content.GetEncoded(Asn1Encodable.Der);
 
-          index++;
-          sw.Write(encoded, index, encoded.Length - index);
+                // Skip the identifier octets (including any high-tag-number continuation octets) and the
+                // definite-length octets.
+                int index = 0;
+                if ((encoded[index++] & 0x1F) == 0x1F)
+                {
+                    while ((encoded[index++] & 0x80) != 0)
+                    {
+                    }
+                }
+                int dl = encoded[index++];
+                if ((dl & 0x80) != 0)
+                {
+                    index += dl & 0x7F;
+                }
+
+                outStream.Write(encoded, index, encoded.Length - index);
+            }
         }
-      }
-    }
 
-    public object GetContent() => Content;
-  }
+        /// <summary>Return the content.</summary>
+        [Obsolete("Use 'Content' property instead")]
+        public object GetContent() => m_content;
+    }
 }

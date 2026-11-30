@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 
 using Org.BouncyCastle.Asn1;
-using Org.BouncyCastle.Asn1.X9;
-using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Crypto.Parameters
 {
+    /// <summary>Base class for elliptic curve key parameters.</summary>
     public abstract class ECKeyParameters
         : AsymmetricKeyParameter
     {
@@ -20,95 +19,69 @@ namespace Org.BouncyCastle.Crypto.Parameters
             { "ECDH", "ECDH" },
             { "ECDHC", "ECDHC" },
             { "ECGOST3410", "ECGOST3410" },
+            { "ECGOST3410-2012", "ECGOST3410-2012" },
             { "ECMQV", "ECMQV" },
         };
 
-        private readonly string algorithm;
-        private readonly ECDomainParameters parameters;
-        private readonly DerObjectIdentifier publicKeyParamSet;
+        private readonly string m_algorithm;
+        private readonly ECDomainParameters m_parameters;
 
-        protected ECKeyParameters(
-            string				algorithm,
-            bool				isPrivate,
-            ECDomainParameters	parameters)
+        /// <summary>Initializes a new instance of <see cref="ECKeyParameters"/>.</summary>
+        /// <param name="algorithm">The algorithm name.</param>
+        /// <param name="isPrivate">Whether the key is private or not.</param>
+        /// <param name="parameters">The EC domain parameters.</param>
+        protected ECKeyParameters(string algorithm, bool isPrivate, ECDomainParameters parameters)
             : base(isPrivate)
         {
             if (algorithm == null)
-                throw new ArgumentNullException("algorithm");
+                throw new ArgumentNullException(nameof(algorithm));
             if (parameters == null)
-                throw new ArgumentNullException("parameters");
+                throw new ArgumentNullException(nameof(parameters));
 
-            this.algorithm = VerifyAlgorithmName(algorithm);
-            this.parameters = parameters;
-            this.publicKeyParamSet = (parameters as ECNamedDomainParameters)?.Name;
+            m_algorithm = VerifyAlgorithmName(algorithm);
+            m_parameters = parameters;
         }
 
-        protected ECKeyParameters(
-            string				algorithm,
-            bool				isPrivate,
-            DerObjectIdentifier	publicKeyParamSet)
+        /// <summary>Create a new <see cref="ECKeyParameters"/>.</summary>
+        /// <param name="algorithm">The algorithm.</param>
+        /// <param name="isPrivate">true if is private, false otherwise.</param>
+        /// <param name="publicKeyParamSet">The public key param set.</param>
+        protected ECKeyParameters(string algorithm, bool isPrivate, DerObjectIdentifier publicKeyParamSet)
             : base(isPrivate)
         {
             if (algorithm == null)
-                throw new ArgumentNullException("algorithm");
+                throw new ArgumentNullException(nameof(algorithm));
             if (publicKeyParamSet == null)
-                throw new ArgumentNullException("publicKeyParamSet");
+                throw new ArgumentNullException(nameof(publicKeyParamSet));
 
-            this.algorithm = VerifyAlgorithmName(algorithm);
-            this.parameters = LookupParameters(publicKeyParamSet);
-            this.publicKeyParamSet = publicKeyParamSet;
+            m_algorithm = VerifyAlgorithmName(algorithm);
+            m_parameters = ECNamedDomainParameters.LookupOid(oid: publicKeyParamSet);
         }
 
-        public string AlgorithmName
-        {
-            get { return algorithm; }
-        }
+        /// <summary>Gets the algorithm name.</summary>
+        public string AlgorithmName => m_algorithm;
 
-        public ECDomainParameters Parameters
-        {
-            get { return parameters; }
-        }
+        /// <summary>Gets the EC domain parameters.</summary>
+        public ECDomainParameters Parameters => m_parameters;
 
-        public DerObjectIdentifier PublicKeyParamSet
-        {
-            get { return publicKeyParamSet; }
-        }
+        /// <summary>Gets the public key param set.</summary>
+        public DerObjectIdentifier PublicKeyParamSet => (m_parameters as ECNamedDomainParameters)?.Name;
 
-        public override bool Equals(
-            object obj)
-        {
-            if (obj == this)
-                return true;
+        /// <inheritdoc/>
+        public override bool Equals(object obj) => obj is ECKeyParameters other && Equals(other);
 
-            ECDomainParameters other = obj as ECDomainParameters;
+        /// <summary>Determine whether these parameters are equal to another instance.</summary>
+        /// <param name="other">The instance to compare with.</param>
+        /// <returns>true if the parameters are equal, false otherwise.</returns>
+        // TODO[api] Should be virtual
+        protected bool Equals(ECKeyParameters other) =>
+            m_parameters.Equals(other.m_parameters) && base.Equals(other);
 
-            if (other == null)
-                return false;
+        /// <inheritdoc/>
+        public override int GetHashCode() => m_parameters.GetHashCode() ^ base.GetHashCode();
 
-            return Equals(other);
-        }
-
-        protected bool Equals(
-            ECKeyParameters other)
-        {
-            return parameters.Equals(other.parameters) && base.Equals(other);
-        }
-
-        public override int GetHashCode()
-        {
-            return parameters.GetHashCode() ^ base.GetHashCode();
-        }
-
-        internal ECKeyGenerationParameters CreateKeyGenerationParameters(
-            SecureRandom random)
-        {
-            if (publicKeyParamSet != null)
-            {
-                return new ECKeyGenerationParameters(publicKeyParamSet, random);
-            }
-
-            return new ECKeyGenerationParameters(parameters, random);
-        }
+        internal ECKeyGenerationParameters CreateKeyGenerationParameters(SecureRandom random) =>
+            new ECKeyGenerationParameters(m_parameters, random);
 
         internal static string VerifyAlgorithmName(string algorithm)
         {
@@ -116,20 +89,6 @@ namespace Org.BouncyCastle.Crypto.Parameters
                 throw new ArgumentException("unrecognised algorithm: " + algorithm, nameof(algorithm));
 
             return upper;
-        }
-
-        internal static ECDomainParameters LookupParameters(
-            DerObjectIdentifier publicKeyParamSet)
-        {
-            if (publicKeyParamSet == null)
-                throw new ArgumentNullException("publicKeyParamSet");
-
-            X9ECParameters x9 = ECKeyPairGenerator.FindECCurveByOid(publicKeyParamSet);
-
-            if (x9 == null)
-                throw new ArgumentException("OID is not a valid public key parameter set", "publicKeyParamSet");
-
-            return new ECDomainParameters(x9);
         }
     }
 }

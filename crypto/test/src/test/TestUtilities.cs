@@ -12,14 +12,16 @@ using Org.BouncyCastle.X509.Extension;
 
 namespace Org.BouncyCastle.Tests
 {
-    /**
-	 * Test Utils
-	 */
+    /// <summary>Test Utilities</summary>
     internal static class TestUtilities
     {
         private static long serialNumber = DateTime.UtcNow.Ticks;
 
-        private static long NextSerialNumber() => Interlocked.Increment(ref serialNumber);
+        internal static long NextSerialNumber() => Interlocked.Increment(ref serialNumber);
+
+        // Helper for bc-java porting
+        public static X509Certificate MakeTrustAnchor(AsymmetricCipherKeyPair keyPair, string name) =>
+            GenerateRootCert(keyPair, name);
 
         public static X509Certificate CreateSelfSignedCert(string dn, string sigName, AsymmetricCipherKeyPair keyPair) =>
             CreateSelfSignedCert(new X509Name(dn), sigName, keyPair);
@@ -38,6 +40,22 @@ namespace Org.BouncyCastle.Tests
             certGen.SetPublicKey(keyPair.Public);
 
             return certGen.Generate(new Asn1SignatureFactory(sigName, keyPair.Private, null));
+        }
+
+        public static X509Certificate CreateNoSigCert(X509Name dn, AsymmetricCipherKeyPair keyPair)
+        {
+            DateTime utcNow = DateTime.UtcNow;
+
+            var certGen = new X509V1CertificateGenerator();
+
+            certGen.SetSerialNumber(BigInteger.ValueOf(NextSerialNumber()));
+            certGen.SetIssuerDN(dn);
+            certGen.SetNotBefore(utcNow.AddSeconds(-5));
+            certGen.SetNotAfter(utcNow.AddMinutes(30));
+            certGen.SetSubjectDN(dn);
+            certGen.SetPublicKey(keyPair.Public);
+
+            return certGen.GenerateUnsigned();
         }
 
         public static X509Certificate CreateCert(X509Name signerName, AsymmetricKeyParameter signerKey, string dn,
@@ -86,9 +104,7 @@ namespace Org.BouncyCastle.Tests
             return crlGen.Generate(new Asn1SignatureFactory("SHA256withRSA", caKey, null));
         }
 
-        /**
-		 * Create a random 1024 bit RSA key pair
-		 */
+        /// <summary>Create a random 1024 bit RSA key pair</summary>
         public static AsymmetricCipherKeyPair GenerateRsaKeyPair()
         {
             IAsymmetricCipherKeyPairGenerator kpGen = GeneratorUtilities.GetKeyPairGenerator("RSA");
@@ -98,8 +114,20 @@ namespace Org.BouncyCastle.Tests
             return kpGen.GenerateKeyPair();
         }
 
+        public static X509Certificate GenerateNoSigRootCert(AsymmetricCipherKeyPair keyPair) =>
+            GenerateNoSigRootCert(keyPair, "CN=Test CA Certificate");
+
+        public static X509Certificate GenerateNoSigRootCert(AsymmetricCipherKeyPair keyPair, string dn) =>
+            GenerateNoSigRootCert(keyPair, new X509Name(dn));
+
+        public static X509Certificate GenerateNoSigRootCert(AsymmetricCipherKeyPair keyPair, X509Name dn) =>
+            CreateNoSigCert(dn, keyPair);
+
         public static X509Certificate GenerateRootCert(AsymmetricCipherKeyPair keyPair) =>
-            CreateSelfSignedCert("CN=Test CA Certificate", "SHA256withRSA", keyPair);
+            GenerateRootCert(keyPair, "CN=Test CA Certificate");
+
+        public static X509Certificate GenerateRootCert(AsymmetricCipherKeyPair keyPair, string dn) =>
+            GenerateRootCert(keyPair, new X509Name(dn));
 
         public static X509Certificate GenerateRootCert(AsymmetricCipherKeyPair keyPair, X509Name dn) =>
             CreateSelfSignedCert(dn, "SHA256withRSA", keyPair);
@@ -123,7 +151,7 @@ namespace Org.BouncyCastle.Tests
                     new GeneralNames(new GeneralName(caCertLw.Issuer)),
                     caCertLw.SerialNumber.Value));
             extGen.AddExtension(X509Extensions.SubjectKeyIdentifier, false,
-                new SubjectKeyIdentifier(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(intKey)));
+                X509ExtensionUtilities.CreateSubjectKeyIdentifier(intKey));
             extGen.AddExtension(X509Extensions.BasicConstraints, true, new BasicConstraints(0));
             extGen.AddExtension(X509Extensions.KeyUsage, true,
                 new KeyUsage(KeyUsage.DigitalSignature | KeyUsage.KeyCertSign | KeyUsage.CrlSign));
@@ -150,7 +178,7 @@ namespace Org.BouncyCastle.Tests
                     new GeneralNames(new GeneralName(caCertLw.Issuer)),
                     caCertLw.SerialNumber.Value));
             extGen.AddExtension(X509Extensions.SubjectKeyIdentifier, false,
-                new SubjectKeyIdentifier(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(entityKey)));
+                X509ExtensionUtilities.CreateSubjectKeyIdentifier(entityKey));
             extGen.AddExtension(X509Extensions.BasicConstraints, true, new BasicConstraints(0));
             extGen.AddExtension(X509Extensions.KeyUsage, true,
                 new KeyUsage(KeyUsage.DigitalSignature | KeyUsage.KeyCertSign | KeyUsage.CrlSign));
@@ -177,7 +205,7 @@ namespace Org.BouncyCastle.Tests
                     new GeneralNames(new GeneralName(caCertLw.Issuer)),
                     caCertLw.SerialNumber.Value));
             extGen.AddExtension(X509Extensions.SubjectKeyIdentifier, false,
-                new SubjectKeyIdentifier(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(entityKey)));
+                X509ExtensionUtilities.CreateSubjectKeyIdentifier(entityKey));
             extGen.AddExtension(X509Extensions.BasicConstraints, true, new BasicConstraints(0));
             extGen.AddExtension(X509Extensions.KeyUsage, true,
                 new KeyUsage(KeyUsage.DigitalSignature | KeyUsage.KeyCertSign | KeyUsage.CrlSign));

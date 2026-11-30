@@ -23,7 +23,7 @@ namespace Org.BouncyCastle.Asn1
             }
         }
 
-		/**
+        /**
          * return a printable string from the passed in object.
          *
          * @exception ArgumentException if the object cannot be converted.
@@ -49,11 +49,11 @@ namespace Org.BouncyCastle.Asn1
                 }
                 catch (IOException e)
                 {
-                    throw new ArgumentException("failed to construct printable string from byte[]: " + e.Message);
+                    throw new ArgumentException("failed to construct printable string from byte[]", nameof(obj), e);
                 }
             }
 
-            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj));
+            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
         /**
@@ -65,9 +65,15 @@ namespace Org.BouncyCastle.Asn1
          */
         public static DerPrintableString GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
-            return (DerPrintableString)Meta.Instance.GetContextInstance(taggedObject, declaredExplicit);
+            return (DerPrintableString)Meta.Instance.GetContextTagged(taggedObject, declaredExplicit);
         }
 
+        /// <summary>Return an <see cref="DerPrintableString"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="DerPrintableString"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static DerPrintableString GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -79,6 +85,10 @@ namespace Org.BouncyCastle.Asn1
             return null;
         }
 
+        /// <summary>Return an <see cref="DerPrintableString"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerPrintableString"/>.</returns>
         public static DerPrintableString GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
             return (DerPrintableString)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
@@ -86,29 +96,33 @@ namespace Org.BouncyCastle.Asn1
 
         private readonly byte[] m_contents;
 
-		public DerPrintableString(string str)
-			: this(str, false)
-		{
-		}
+        /// <summary>Create a new <see cref="DerPrintableString"/>.</summary>
+        /// <param name="str">The str.</param>
+        public DerPrintableString(string str)
+            : this(str, false)
+        {
+        }
 
-		/**
-		* Constructor with optional validation.
-		*
-		* @param string the base string to wrap.
-		* @param validate whether or not to check the string.
-		* @throws ArgumentException if validate is true and the string
-		* contains characters that should not be in a PrintableString.
-		*/
-		public DerPrintableString(string str, bool validate)
-		{
-			if (str == null)
-				throw new ArgumentNullException("str");
-			if (validate && !IsPrintableString(str))
-				throw new ArgumentException("string contains illegal characters", "str");
+        /**
+         * Constructor with optional validation.
+         *
+         * @param string the base string to wrap.
+         * @param validate whether or not to check the string.
+         * @throws ArgumentException if validate is true and the string
+         * contains characters that should not be in a PrintableString.
+         */
+        public DerPrintableString(string str, bool validate)
+        {
+            if (str == null)
+                throw new ArgumentNullException("str");
+            if (validate && !IsPrintableString(str))
+                throw new ArgumentException("string contains illegal characters", "str");
 
             m_contents = Strings.ToAsciiByteArray(str);
-		}
+        }
 
+        /// <summary>Create a new <see cref="DerPrintableString"/>.</summary>
+        /// <param name="contents">The contents.</param>
         public DerPrintableString(byte[] contents)
             : this(contents, true)
         {
@@ -117,16 +131,18 @@ namespace Org.BouncyCastle.Asn1
         internal DerPrintableString(byte[] contents, bool clone)
         {
             if (null == contents)
-                throw new ArgumentNullException("contents");
+                throw new ArgumentNullException(nameof(contents));
 
             m_contents = clone ? Arrays.Clone(contents) : contents;
         }
 
+        /// <inheritdoc/>
         public override string GetString()
         {
             return Strings.FromAsciiByteArray(m_contents);
         }
 
+        /// <summary>Return the octets.</summary>
         public byte[] GetOctets()
         {
             return Arrays.Clone(m_contents);
@@ -152,60 +168,61 @@ namespace Org.BouncyCastle.Asn1
             return new PrimitiveDerEncoding(tagClass, tagNo, m_contents);
         }
 
-        protected override bool Asn1Equals(
-			Asn1Object asn1Object)
-		{
+        /// <inheritdoc/>
+        protected override bool Asn1Equals(Asn1Object asn1Object)
+        {
             DerPrintableString that = asn1Object as DerPrintableString;
             return null != that
                 && Arrays.AreEqual(this.m_contents, that.m_contents);
         }
 
+        /// <inheritdoc/>
         protected override int Asn1GetHashCode()
         {
             return Arrays.GetHashCode(m_contents);
         }
 
         /**
-		 * return true if the passed in String can be represented without
-		 * loss as a PrintableString, false otherwise.
-		 *
-		 * @return true if in printable set, false otherwise.
-		 */
+         * return true if the passed in String can be represented without
+         * loss as a PrintableString, false otherwise.
+         *
+         * @return true if in printable set, false otherwise.
+         */
         public static bool IsPrintableString(string str)
-		{
-			foreach (char ch in str)
-			{
-				if (ch > 0x007f)
-					return false;
+        {
+            foreach (char ch in str)
+            {
+                if (ch > 0x007f)
+                    return false;
 
-				if (char.IsLetterOrDigit(ch))
-					continue;
+                if (char.IsLetterOrDigit(ch))
+                    continue;
 
-//				if (char.IsPunctuation(ch))
-//					continue;
+                //if (char.IsPunctuation(ch))
+                //    continue;
 
-				switch (ch)
-				{
-					case ' ':
-					case '\'':
-					case '(':
-					case ')':
-					case '+':
-					case '-':
-					case '.':
-					case ':':
-					case '=':
-					case '?':
-					case '/':
-					case ',':
-						continue;
-				}
+                switch (ch)
+                {
+                case ' ':
+                case '\'':
+                case '(':
+                case ')':
+                case '+':
+                case '-':
+                case '.':
+                case ':':
+                case '=':
+                case '?':
+                case '/':
+                case ',':
+                    continue;
+                }
 
-				return false;
-			}
+                return false;
+            }
 
-			return true;
-		}
+            return true;
+        }
 
         internal static DerPrintableString CreatePrimitive(byte[] contents)
         {

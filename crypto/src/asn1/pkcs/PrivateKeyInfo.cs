@@ -44,14 +44,25 @@ namespace Org.BouncyCastle.Asn1.Pkcs
     public class PrivateKeyInfo
         : Asn1Encodable
     {
+        /// <summary>Create a private key info.</summary>
+        /// <param name="privateKeyAlgorithm">The private key algorithm.</param>
+        /// <param name="privateKey">The encoded private key.</param>
+        /// <param name="attributes">The attributes, or null.</param>
+        /// <param name="publicKey">The public key, or null.</param>
+        /// <returns>The new private key info.</returns>
         public static PrivateKeyInfo Create(AlgorithmIdentifier privateKeyAlgorithm, Asn1OctetString privateKey,
             Asn1Set attributes, DerBitString publicKey)
         {
-            var version = new DerInteger(publicKey != null ? 1 : 0);
+            var version = DerInteger.ValueOf(publicKey != null ? 1 : 0);
 
             return new PrivateKeyInfo(version, privateKeyAlgorithm, privateKey, attributes, publicKey);
         }
 
+        /// <summary>Return an <see cref="PrivateKeyInfo"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="PrivateKeyInfo"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="PrivateKeyInfo"/>, or null if <paramref name="obj"/> is null.</returns>
         public static PrivateKeyInfo GetInstance(object obj)
         {
             if (obj == null)
@@ -61,9 +72,19 @@ namespace Org.BouncyCastle.Asn1.Pkcs
             return new PrivateKeyInfo(Asn1Sequence.GetInstance(obj));
         }
 
+        /// <summary>Return an <see cref="PrivateKeyInfo"/> from a tagged object.</summary>
+        /// <param name="obj">The tagged object.</param>
+        /// <param name="explicitly">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="PrivateKeyInfo"/>.</returns>
         public static PrivateKeyInfo GetInstance(Asn1TaggedObject obj, bool explicitly) =>
             new PrivateKeyInfo(Asn1Sequence.GetInstance(obj, explicitly));
 
+        /// <summary>Return an <see cref="PrivateKeyInfo"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="PrivateKeyInfo"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static PrivateKeyInfo GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -79,6 +100,10 @@ namespace Org.BouncyCastle.Asn1.Pkcs
             return null;
         }
 
+        /// <summary>Return an <see cref="PrivateKeyInfo"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="PrivateKeyInfo"/>.</returns>
         public static PrivateKeyInfo GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new PrivateKeyInfo(Asn1Sequence.GetTagged(taggedObject, declaredExplicit));
 
@@ -94,9 +119,9 @@ namespace Org.BouncyCastle.Asn1.Pkcs
             if (count < 3 || count > 5)
                 throw new ArgumentException("Bad sequence size: " + count, nameof(seq));
 
-            m_version = DerInteger.GetInstance(seq[pos++]);
-            m_privateKeyAlgorithm = AlgorithmIdentifier.GetInstance(seq[pos++]);
-            m_privateKey = Asn1OctetString.GetInstance(seq[pos++]);
+            m_version = Asn1Utilities.Read(seq, ref pos, DerInteger.GetInstance);
+            m_privateKeyAlgorithm = Asn1Utilities.Read(seq, ref pos, AlgorithmIdentifier.GetInstance);
+            m_privateKey = Asn1Utilities.Read(seq, ref pos, Asn1OctetString.GetInstance);
             m_attributes = Asn1Utilities.ReadOptionalContextTagged(seq, ref pos, 0, false, Asn1Set.GetTagged);
             m_publicKey = Asn1Utilities.ReadOptionalContextTagged(seq, ref pos, 1, false, DerBitString.GetTagged);
 
@@ -109,24 +134,36 @@ namespace Org.BouncyCastle.Asn1.Pkcs
                 throw new ArgumentException("'publicKey' requires version v2(1) or later", nameof(seq));
         }
 
+        /// <summary>Create a new <see cref="PrivateKeyInfo"/>.</summary>
+        /// <param name="privateKeyAlgorithm">The private key algorithm.</param>
+        /// <param name="privateKey">The private key.</param>
         public PrivateKeyInfo(AlgorithmIdentifier privateKeyAlgorithm, Asn1Encodable privateKey)
             : this(privateKeyAlgorithm, privateKey, null, null)
         {
         }
 
+        /// <summary>Create a new <see cref="PrivateKeyInfo"/>.</summary>
+        /// <param name="privateKeyAlgorithm">The private key algorithm.</param>
+        /// <param name="privateKey">The private key.</param>
+        /// <param name="attributes">The attributes.</param>
         public PrivateKeyInfo(AlgorithmIdentifier privateKeyAlgorithm, Asn1Encodable privateKey, Asn1Set attributes)
             : this(privateKeyAlgorithm, privateKey, attributes, null)
         {
         }
 
+        /// <summary>Create a new <see cref="PrivateKeyInfo"/>.</summary>
+        /// <param name="privateKeyAlgorithm">The private key algorithm.</param>
+        /// <param name="privateKey">The private key.</param>
+        /// <param name="attributes">The attributes.</param>
+        /// <param name="publicKey">The public key.</param>
         public PrivateKeyInfo(AlgorithmIdentifier privateKeyAlgorithm, Asn1Encodable privateKey, Asn1Set attributes,
             byte[] publicKey)
         {
-            m_version = new DerInteger(publicKey != null ? 1 : 0);
+            m_version = DerInteger.ValueOf(publicKey != null ? 1 : 0);
             m_privateKeyAlgorithm = privateKeyAlgorithm ?? throw new ArgumentNullException(nameof(privateKeyAlgorithm));
             m_privateKey = new DerOctetString(privateKey);
             m_attributes = attributes;
-            m_publicKey = publicKey == null ? null : new DerBitString(publicKey);
+            m_publicKey = DerBitString.FromContentsOptional(publicKey);
         }
 
         private PrivateKeyInfo(DerInteger version, AlgorithmIdentifier privateKeyAlgorithm, Asn1OctetString privateKey,
@@ -139,22 +176,30 @@ namespace Org.BouncyCastle.Asn1.Pkcs
             m_publicKey = publicKey;
         }
 
+        /// <summary>Gets the version.</summary>
         public virtual DerInteger Version => m_version;
 
+        /// <summary>Gets the attributes.</summary>
         public virtual Asn1Set Attributes => m_attributes;
 
         /// <summary>Return true if a public key is present, false otherwise.</summary>
         public virtual bool HasPublicKey => m_publicKey != null;
 
+        /// <summary>Gets the private key algorithm.</summary>
         public virtual AlgorithmIdentifier PrivateKeyAlgorithm => m_privateKeyAlgorithm;
 
+        /// <summary>Gets the private key.</summary>
         public virtual Asn1OctetString PrivateKey => m_privateKey;
 
+        /// <summary>Gets the private key data.</summary>
         [Obsolete("Use 'PrivateKey' instead")]
         public virtual Asn1OctetString PrivateKeyData => m_privateKey;
 
+        /// <summary>Gets the private key length.</summary>
         public virtual int PrivateKeyLength => m_privateKey.GetOctetsLength();
 
+        /// <summary>Parse the encoded private key.</summary>
+        /// <returns>The ASN.1 object that the private key decodes to.</returns>
         public virtual Asn1Object ParsePrivateKey() => Asn1Object.FromByteArray(m_privateKey.GetOctets());
 
         /// <summary>For when the public key is an ASN.1 encoding.</summary>
@@ -163,12 +208,14 @@ namespace Org.BouncyCastle.Asn1.Pkcs
             return m_publicKey == null ? null : Asn1Object.FromMemoryStream(m_publicKey.GetOctetMemoryStream());
         }
 
+        /// <summary>Gets the public key.</summary>
         public virtual DerBitString PublicKey => m_publicKey;
 
         /// <summary>Return the public key as a raw bit string.</summary>
         [Obsolete("Use 'PublicKey' instead")]
         public virtual DerBitString PublicKeyData => m_publicKey;
 
+        /// <inheritdoc/>
         public override Asn1Object ToAsn1Object()
         {
             Asn1EncodableVector v = new Asn1EncodableVector(5);

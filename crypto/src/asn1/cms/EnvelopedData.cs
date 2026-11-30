@@ -2,9 +2,15 @@ using System;
 
 namespace Org.BouncyCastle.Asn1.Cms
 {
+    /// <summary>The EnvelopedData structure of RFC 5652.</summary>
     public class EnvelopedData
         : Asn1Encodable
     {
+        /// <summary>Return an <see cref="EnvelopedData"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="EnvelopedData"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="EnvelopedData"/>, or null if <paramref name="obj"/> is null.</returns>
         public static EnvelopedData GetInstance(object obj)
         {
             if (obj == null)
@@ -14,9 +20,17 @@ namespace Org.BouncyCastle.Asn1.Cms
             return new EnvelopedData(Asn1Sequence.GetInstance(obj));
         }
 
+        /// <summary>Return an <see cref="EnvelopedData"/> from a tagged object.</summary>
+        /// <param name="obj">The tagged object.</param>
+        /// <param name="explicitly">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="EnvelopedData"/>.</returns>
         public static EnvelopedData GetInstance(Asn1TaggedObject obj, bool explicitly) =>
             new EnvelopedData(Asn1Sequence.GetInstance(obj, explicitly));
 
+        /// <summary>Return an <see cref="EnvelopedData"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="EnvelopedData"/>.</returns>
         public static EnvelopedData GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new EnvelopedData(Asn1Sequence.GetTagged(taggedObject, declaredExplicit));
 
@@ -26,6 +40,11 @@ namespace Org.BouncyCastle.Asn1.Cms
         private readonly EncryptedContentInfo m_encryptedContentInfo;
         private readonly Asn1Set m_unprotectedAttrs;
 
+        /// <summary>Create a new <see cref="EnvelopedData"/>.</summary>
+        /// <param name="originatorInfo">The originator info.</param>
+        /// <param name="recipientInfos">The recipient infos.</param>
+        /// <param name="encryptedContentInfo">The encrypted content info.</param>
+        /// <param name="unprotectedAttrs">The unprotected attrs.</param>
         public EnvelopedData(OriginatorInfo originatorInfo, Asn1Set recipientInfos,
             EncryptedContentInfo encryptedContentInfo, Asn1Set unprotectedAttrs)
         {
@@ -36,6 +55,11 @@ namespace Org.BouncyCastle.Asn1.Cms
             m_unprotectedAttrs = unprotectedAttrs;
         }
 
+        /// <summary>Create a new <see cref="EnvelopedData"/>.</summary>
+        /// <param name="originatorInfo">The originator info.</param>
+        /// <param name="recipientInfos">The recipient infos.</param>
+        /// <param name="encryptedContentInfo">The encrypted content info.</param>
+        /// <param name="unprotectedAttrs">The unprotected attrs.</param>
         public EnvelopedData(OriginatorInfo originatorInfo, Asn1Set recipientInfos,
             EncryptedContentInfo encryptedContentInfo, Attributes unprotectedAttrs)
             : this(originatorInfo, recipientInfos, encryptedContentInfo, Asn1Set.GetInstance(unprotectedAttrs))
@@ -48,38 +72,43 @@ namespace Org.BouncyCastle.Asn1.Cms
             if (count < 3 || count > 5)
                 throw new ArgumentException("Bad sequence size: " + count, nameof(seq));
 
-            m_version = DerInteger.GetInstance(seq[pos++]);
+            m_version = Asn1Utilities.Read(seq, ref pos, DerInteger.GetInstance);
             m_originatorInfo = Asn1Utilities.ReadOptionalContextTagged(seq, ref pos, 0, false, OriginatorInfo.GetTagged);
-            m_recipientInfos = Asn1Set.GetInstance(seq[pos++]);
-            m_encryptedContentInfo = EncryptedContentInfo.GetInstance(seq[pos++]);
+            m_recipientInfos = Asn1Utilities.Read(seq, ref pos, Asn1Set.GetInstance);
+            m_encryptedContentInfo = Asn1Utilities.Read(seq, ref pos, EncryptedContentInfo.GetInstance);
             m_unprotectedAttrs = Asn1Utilities.ReadOptionalContextTagged(seq, ref pos, 1, false, Asn1Set.GetTagged);
 
             if (pos != count)
                 throw new ArgumentException("Unexpected elements in sequence", nameof(seq));
         }
 
+        /// <summary>Gets the version.</summary>
         public DerInteger Version => m_version;
 
+        /// <summary>Gets the originator info.</summary>
         public OriginatorInfo OriginatorInfo => m_originatorInfo;
 
+        /// <summary>Gets the recipient infos.</summary>
         public Asn1Set RecipientInfos => m_recipientInfos;
 
+        /// <summary>Gets the encrypted content info.</summary>
         public EncryptedContentInfo EncryptedContentInfo => m_encryptedContentInfo;
 
+        /// <summary>Gets the unprotected attrs.</summary>
         public Asn1Set UnprotectedAttrs => m_unprotectedAttrs;
 
-        /**
-         * Produce an object suitable for an Asn1OutputStream.
-         * <pre>
-         * EnvelopedData ::= Sequence {
-         *     version CMSVersion,
-         *     originatorInfo [0] IMPLICIT OriginatorInfo OPTIONAL,
-         *     recipientInfos RecipientInfos,
-         *     encryptedContentInfo EncryptedContentInfo,
-         *     unprotectedAttrs [1] IMPLICIT UnprotectedAttributes OPTIONAL
-         * }
-         * </pre>
-         */
+        /// <summary>Produce an object suitable for an <see cref="Asn1OutputStream"/>.</summary>
+        /// <remarks>
+        /// <code>
+        /// EnvelopedData::= Sequence {
+        ///     version CMSVersion,
+        ///     originatorInfo [0] IMPLICIT OriginatorInfo OPTIONAL,
+        ///     recipientInfos RecipientInfos,
+        ///     encryptedContentInfo EncryptedContentInfo,
+        ///     unprotectedAttrs[1] IMPLICIT UnprotectedAttributes OPTIONAL
+        /// }
+        /// </code>
+        /// </remarks>
         public override Asn1Object ToAsn1Object()
         {
             Asn1EncodableVector v = new Asn1EncodableVector(5);
@@ -90,6 +119,11 @@ namespace Org.BouncyCastle.Asn1.Cms
             return new BerSequence(v);
         }
 
+        /// <summary>Calculate the version number to use for enveloped data.</summary>
+        /// <param name="originatorInfo">The originator information, or null.</param>
+        /// <param name="recipientInfos">The recipient infos.</param>
+        /// <param name="unprotectedAttrs">The unprotected attributes, or null.</param>
+        /// <returns>The version number.</returns>
         public static int CalculateVersion(OriginatorInfo originatorInfo, Asn1Set recipientInfos,
             Asn1Set unprotectedAttrs)
         {
@@ -118,45 +152,15 @@ namespace Org.BouncyCastle.Asn1.Cms
              *       ELSE version is 2
              */
 
-            if (originatorInfo != null)
+            int contents = OriginatorInfoContents.Classify(originatorInfo);
+            switch (contents)
             {
-                var crls = originatorInfo.Crls;
-                if (crls != null)
-                {
-                    foreach (var element in crls)
-                    {
-                        var tagged = Asn1TaggedObject.GetOptional(element);
-                        if (tagged != null)
-                        {
-                            // RevocationInfoChoice.other
-                            if (tagged.HasContextTag(1))
-                                return DerInteger.Four;
-                        }
-                    }
-                }
-
-                var certs = originatorInfo.Certificates;
-                if (certs != null)
-                {
-                    bool anyV2AttrCerts = false;
-
-                    foreach (var element in certs)
-                    {
-                        var tagged = Asn1TaggedObject.GetOptional(element);
-                        if (tagged != null)
-                        {
-                            // CertificateChoices.other
-                            if (tagged.HasContextTag(3))
-                                return DerInteger.Four;
-
-                            // CertificateChoices.v2AttrCert
-                            anyV2AttrCerts = anyV2AttrCerts || tagged.HasContextTag(2);
-                        }
-                    }
-
-                    if (anyV2AttrCerts)
-                        return DerInteger.Three;
-                }
+            case OriginatorInfoContents.Other:
+                return DerInteger.Four;
+            case OriginatorInfoContents.V2AttributeCertificate:
+                return DerInteger.Three;
+            default:
+                break;
             }
 
             bool allV0Recipients = true;

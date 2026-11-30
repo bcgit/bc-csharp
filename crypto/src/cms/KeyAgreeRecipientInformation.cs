@@ -14,13 +14,13 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Pkcs;
 using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Cms
 {
-    /**
-    * the RecipientInfo class for a recipient who has been sent a message
-    * encrypted using key agreement.
-    */
+    /// <summary>
+    /// CMS recipient information for key agreement, where a sender and recipient derive the key-encryption key.
+    /// </summary>
     public class KeyAgreeRecipientInformation
         : RecipientInformation
     {
@@ -69,20 +69,23 @@ namespace Org.BouncyCastle.Cms
             m_encryptedKey = encryptedKey;
         }
 
-        private AsymmetricKeyParameter GetSenderPublicKey(AsymmetricKeyParameter receiverPrivateKey,
+        /// <summary>Return the originator details for this recipient.</summary>
+        public OriginatorIdentifierOrKey Originator => m_info.Originator;
+
+        private static AsymmetricKeyParameter GetSenderPublicKey(AsymmetricKeyParameter receiverPrivateKey,
             OriginatorIdentifierOrKey originator)
         {
-            OriginatorPublicKey opk = originator.OriginatorPublicKey;
-            if (opk != null)
-                return GetPublicKeyFromOriginatorPublicKey(receiverPrivateKey, opk);
+            OriginatorPublicKey originatorKey = originator.OriginatorKey;
+            if (originatorKey != null)
+                return GetPublicKeyFromOriginatorPublicKey(receiverPrivateKey, originatorKey);
 
             OriginatorID origID = new OriginatorID();
 
-            Asn1.Cms.IssuerAndSerialNumber iAndSN = originator.IssuerAndSerialNumber;
-            if (iAndSN != null)
+            Asn1.Cms.IssuerAndSerialNumber issuerAndSerialNumber = originator.IssuerAndSerialNumber;
+            if (issuerAndSerialNumber != null)
             {
-                origID.Issuer = iAndSN.Issuer;
-                origID.SerialNumber = iAndSN.SerialNumber.Value;
+                origID.Issuer = issuerAndSerialNumber.Issuer;
+                origID.SerialNumber = issuerAndSerialNumber.SerialNumber.Value;
             }
             else
             {
@@ -92,7 +95,7 @@ namespace Org.BouncyCastle.Cms
             return GetPublicKeyFromOriginatorID(origID);
         }
 
-        private AsymmetricKeyParameter GetPublicKeyFromOriginatorPublicKey(AsymmetricKeyParameter receiverPrivateKey,
+        private static AsymmetricKeyParameter GetPublicKeyFromOriginatorPublicKey(AsymmetricKeyParameter receiverPrivateKey,
             OriginatorPublicKey originatorPublicKey)
         {
             PrivateKeyInfo privInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(receiverPrivateKey);
@@ -101,28 +104,44 @@ namespace Org.BouncyCastle.Cms
             return PublicKeyFactory.CreateKey(pubInfo);
         }
 
-        private AsymmetricKeyParameter GetPublicKeyFromOriginatorID(
-            OriginatorID origID)
+        private static AsymmetricKeyParameter GetPublicKeyFromOriginatorID(OriginatorID origID)
         {
             // TODO Support all alternatives for OriginatorIdentifierOrKey
             // see RFC 3852 6.2.2
             throw new CmsException("No support for 'originator' as IssuerAndSerialNumber or SubjectKeyIdentifier");
         }
 
-        private KeyParameter CalculateAgreedWrapKey(DerObjectIdentifier wrapAlgOid,
-            AsymmetricKeyParameter senderPublicKey, AsymmetricKeyParameter receiverPrivateKey)
+        private static KeyParameter CalculateAgreedWrapKey(DerObjectIdentifier agreeAlgOid,
+            AlgorithmIdentifier wrapAlgID, AsymmetricKeyParameter senderPublicKey, Asn1OctetString userKeyingMaterial,
+            AsymmetricKeyParameter receiverPrivateKey, bool rawUkm)
         {
-            DerObjectIdentifier agreeAlgID = keyEncAlg.Algorithm;
-
             ICipherParameters senderPublicParams = senderPublicKey;
             ICipherParameters receiverPrivateParams = receiverPrivateKey;
 
-            if (agreeAlgID.Id.Equals(CmsEnvelopedGenerator.ECMqvSha1Kdf))
+            // RFC 8418 sec. 2.2: for the HKDF schemes a ukm is both the entityUInfo of the
+            // ECC-CMS-SharedInfo and the HKDF salt
+            if (userKeyingMaterial != null && CmsUtilities.IsHkdf(agreeAlgOid))
             {
-                MQVuserKeyingMaterial ukm = MQVuserKeyingMaterial.GetInstance(m_info.UserKeyingMaterial.GetOctets());
+                // TODO[cms] Add HKDF support, with some way to handle UKM
+                throw new NotImplementedException();
+            }
+
+            byte[] kdfUkm = userKeyingMaterial?.GetOctets();
+
+            if (CmsUtilities.IsMqv(agreeAlgOid))
+            {
+                // RFC 5753 sec. 3.2.1: for 1-Pass ECMQV the ukm MUST be present
+                if (userKeyingMaterial == null)
+                    throw new CmsException("User keying material must be present for MQV.");
+
+                // The MQVuserKeyingMaterial is received DER-encoded in KeyAgreeRecipientInfo.ukm
+                MQVuserKeyingMaterial mqvUkm = MQVuserKeyingMaterial.GetInstance(userKeyingMaterial.GetOctets());
+
+                // RFC 5753 7.2: for ECMQV, entityUInfo is the addedukm (not the ukm field)
+                kdfUkm = mqvUkm.AddedUkm?.GetOctets();
 
                 AsymmetricKeyParameter ephemeralKey = GetPublicKeyFromOriginatorPublicKey(
-                    receiverPrivateKey, ukm.EphemeralPublicKey);
+                    receiverPrivateKey, mqvUkm.EphemeralPublicKey);
 
                 senderPublicParams = new MqvPublicParameters(
                     (ECPublicKeyParameters)senderPublicParams,
@@ -132,10 +151,13 @@ namespace Org.BouncyCastle.Cms
                     (ECPrivateKeyParameters)receiverPrivateParams);
             }
 
-            IBasicAgreement agreement = AgreementUtilities.GetBasicAgreementWithKdf(agreeAlgID, wrapAlgOid);
+            receiverPrivateParams = ParameterUtilities.WithUkm(receiverPrivateParams, kdfUkm);
+
+            IBasicAgreement agreement = AgreementUtilities.GetBasicAgreementWithKdf(agreeAlgOid, wrapAlgID, rawUkm);
             agreement.Init(receiverPrivateParams);
             BigInteger agreedValue = agreement.CalculateAgreement(senderPublicParams);
 
+            DerObjectIdentifier wrapAlgOid = wrapAlgID.Algorithm;
             int wrapKeySize = GeneratorUtilities.GetDefaultKeySize(wrapAlgOid) / 8;
             byte[] wrapKeyBytes = X9IntegerConverter.IntegerToBytes(agreedValue, wrapKeySize);
             return ParameterUtilities.CreateKeyParameter(wrapAlgOid, wrapKeyBytes);
@@ -155,11 +177,15 @@ namespace Org.BouncyCastle.Cms
         {
             try
             {
-                var wrapAlgOid = DerObjectIdentifier.GetInstance(Asn1Sequence.GetInstance(keyEncAlg.Parameters)[0]);
+                AlgorithmIdentifier wrapAlgID = AlgorithmIdentifier.GetInstance(keyEncAlg.Parameters);
 
                 AsymmetricKeyParameter senderPublicKey = GetSenderPublicKey(receiverPrivateKey, m_info.Originator);
 
-                KeyParameter agreedWrapKey = CalculateAgreedWrapKey(wrapAlgOid, senderPublicKey, receiverPrivateKey);
+                DerObjectIdentifier agreeAlgOid = keyEncAlg.Algorithm;
+                DerObjectIdentifier wrapAlgOid = wrapAlgID.Algorithm;
+
+                KeyParameter agreedWrapKey = CalculateAgreedWrapKey(agreeAlgOid, wrapAlgID, senderPublicKey,
+                    m_info.UserKeyingMaterial, receiverPrivateKey, rawUkm: false);
 
                 if (CryptoProObjectIdentifiers.id_Gost28147_89_None_KeyWrap.Equals(wrapAlgOid) ||
                     CryptoProObjectIdentifiers.id_Gost28147_89_CryptoPro_KeyWrap.Equals(wrapAlgOid))
@@ -167,7 +193,60 @@ namespace Org.BouncyCastle.Cms
                     // TODO[cms] GOST key wrapping
                 }
 
-                return UnwrapSessionKey(wrapAlgOid, agreedWrapKey);
+                try
+                {
+                    return UnwrapSessionKey(wrapAlgOid, agreedWrapKey);
+                }
+                catch (InvalidCipherTextException)
+                    when (Properties.GetBoolean(Properties.CmsAllowLegacyKeyAgreeKdf, true))
+                {
+                    // TODO[api] Consider defaulting CmsAllowLegacyKeyAgreeKdf to false (or removing the retries)
+
+                    /*
+                     * bc-csharp until 2.7.0 derived the KEK as though the key-wrap AlgorithmIdentifier carried NULL
+                     * parameters, even when it was encoded with absent parameters (github bc-csharp #697). Retry with
+                     * that derivation so that messages from those versions remain readable.
+                     */
+                    if (wrapAlgID.Parameters == null)
+                    {
+                        try
+                        {
+                            var legacyWrapAlgID = new AlgorithmIdentifier(wrapAlgOid, DerNull.Instance);
+
+                            KeyParameter legacyWrapKey = CalculateAgreedWrapKey(agreeAlgOid, legacyWrapAlgID,
+                                senderPublicKey, m_info.UserKeyingMaterial, receiverPrivateKey, rawUkm: false);
+
+                            return UnwrapSessionKey(wrapAlgOid, legacyWrapKey);
+                        }
+                        catch (Exception)
+                        {
+                            // Ignore any exception during the retry
+                        }
+                    }
+
+                    /*
+                     * Some senders give the KDF the ukm itself (for 1-Pass ECMQV, the addedukm, or nothing) as its
+                     * SharedInfo, in place of the ECC-CMS-SharedInfo of RFC 5753 sec. 7.2; among them bc-java 1.53 to
+                     * 1.86 for ECMQV. Retry with that derivation, as bc-java does, so that such messages are readable.
+                     */
+                    if (m_info.UserKeyingMaterial != null)
+                    {
+                        try
+                        {
+                            KeyParameter rawUkmWrapKey = CalculateAgreedWrapKey(agreeAlgOid, wrapAlgID,
+                                senderPublicKey, m_info.UserKeyingMaterial, receiverPrivateKey, rawUkm: true);
+
+                            return UnwrapSessionKey(wrapAlgOid, rawUkmWrapKey);
+                        }
+                        catch (Exception)
+                        {
+                            // Ignore any exception during the retry
+                        }
+                    }
+
+                    // Re-throw original InvalidCipherTextException
+                    throw;
+                }
             }
             catch (SecurityUtilityException e)
             {
@@ -177,23 +256,30 @@ namespace Org.BouncyCastle.Cms
             {
                 throw new CmsException("key invalid in message.", e);
             }
+            catch (CmsException)
+            {
+                throw;
+            }
             catch (Exception e)
             {
                 throw new CmsException("originator key invalid.", e);
             }
         }
 
-        /**
-        * decrypt the content and return an input stream.
-        */
+        /// <summary>Decrypts the content using the recipient's key-agreement private key.</summary>
+        /// <param name="key">The recipient's private asymmetric key.</param>
+        /// <returns>A typed stream over the decrypted content.</returns>
+        /// <exception cref="ArgumentException">Thrown if <paramref name="key"/> is not a private asymmetric key.
+        /// </exception>
+        /// <exception cref="CmsException">Thrown if key agreement or content-key recovery fails.</exception>
         public override CmsTypedStream GetContentStream(
             ICipherParameters key)
         {
             if (!(key is AsymmetricKeyParameter receiverPrivateKey))
-                throw new ArgumentException("KeyAgreement requires asymmetric key", "key");
+                throw new ArgumentException("KeyAgreement requires asymmetric key", nameof(key));
 
             if (!receiverPrivateKey.IsPrivate)
-                throw new ArgumentException("Expected private key", "key");
+                throw new ArgumentException("Expected private key", nameof(key));
 
             KeyParameter sKey = GetSessionKey(receiverPrivateKey);
 

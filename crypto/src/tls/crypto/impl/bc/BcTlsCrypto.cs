@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 using Org.BouncyCastle.Crypto;
@@ -27,11 +27,14 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
     {
         private readonly SecureRandom m_entropySource;
 
+        /// <summary>Create a new <see cref="BcTlsCrypto"/>.</summary>
         public BcTlsCrypto()
             : this(CryptoServicesRegistrar.GetSecureRandom())
         {
         }
 
+        /// <summary>Create a new <see cref="BcTlsCrypto"/>.</summary>
+        /// <param name="entropySource">The entropy source.</param>
         public BcTlsCrypto(SecureRandom entropySource)
         {
             if (entropySource == null)
@@ -45,11 +48,13 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new BcTlsSecret(this, data);
         }
 
+        /// <summary>Gets the source of randomness used by this crypto.</summary>
         public override SecureRandom SecureRandom
         {
             get { return m_entropySource; }
         }
 
+        /// <inheritdoc/>
         public override TlsCertificate CreateCertificate(short type, byte[] encoding)
         {
             switch (type)
@@ -63,6 +68,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override TlsCipher CreateCipher(TlsCryptoParameters cryptoParams, int encryptionAlgorithm,
             int macAlgorithm)
         {
@@ -118,6 +124,12 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
                 return CreateChaCha20Poly1305(cryptoParams);
             case EncryptionAlgorithm.NULL:
                 return CreateNullCipher(cryptoParams, macAlgorithm);
+            case EncryptionAlgorithm.NULL_HMAC_SHA256:
+                // NOTE: Ignores macAlgorithm
+                return Create13NullCipher(cryptoParams, MacAlgorithm.hmac_sha256);
+            case EncryptionAlgorithm.NULL_HMAC_SHA384:
+                // NOTE: Ignores macAlgorithm
+                return Create13NullCipher(cryptoParams, MacAlgorithm.hmac_sha384);
             case EncryptionAlgorithm.SM4_CCM:
                 // NOTE: Ignores macAlgorithm
                 return CreateCipher_SM4_Ccm(cryptoParams);
@@ -139,11 +151,13 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override TlsDHDomain CreateDHDomain(TlsDHConfig dhConfig)
         {
             return new BcTlsDHDomain(this, dhConfig);
         }
 
+        /// <inheritdoc/>
         public override TlsECDomain CreateECDomain(TlsECConfig ecConfig)
         {
             switch (ecConfig.NamedGroup)
@@ -157,11 +171,13 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override TlsKemDomain CreateKemDomain(TlsKemConfig kemConfig)
         {
             return new BcTlsMLKemDomain(this, kemConfig);
         }
 
+        /// <inheritdoc/>
         public override TlsNonceGenerator CreateNonceGenerator(byte[] additionalSeedMaterial)
         {
             // TODO[api] Require non-null additionalSeedMaterial
@@ -189,6 +205,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public override TlsNonceGenerator CreateNonceGenerator(ReadOnlySpan<byte> additionalSeedMaterial)
         {
             int cryptoHashAlgorithm = CryptoHashAlgorithm.sha256;
@@ -208,6 +225,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
         }
 #endif
 
+        /// <inheritdoc/>
         public override bool HasAnyStreamVerifiers(IList<SignatureAndHashAlgorithm> signatureAndHashAlgorithms)
         {
             foreach (SignatureAndHashAlgorithm algorithm in signatureAndHashAlgorithms)
@@ -222,11 +240,13 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return false;
         }
 
+        /// <inheritdoc/>
         public override bool HasAnyStreamVerifiersLegacy(short[] clientCertificateTypes)
         {
             return false;
         }
 
+        /// <inheritdoc/>
         public override bool HasCryptoHashAlgorithm(int cryptoHashAlgorithm)
         {
             switch (cryptoHashAlgorithm)
@@ -246,6 +266,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasCryptoSignatureAlgorithm(int cryptoSignatureAlgorithm)
         {
             switch (cryptoSignatureAlgorithm)
@@ -261,30 +282,31 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             case CryptoSignatureAlgorithm.rsa_pss_pss_sha256:
             case CryptoSignatureAlgorithm.rsa_pss_pss_sha384:
             case CryptoSignatureAlgorithm.rsa_pss_pss_sha512:
+            case CryptoSignatureAlgorithm.sm2: // RFC 8998
                 return true;
 
             // TODO[RFC 9189]
             case CryptoSignatureAlgorithm.gostr34102012_256:
             case CryptoSignatureAlgorithm.gostr34102012_512:
 
-            // TODO[RFC 8998]
-            case CryptoSignatureAlgorithm.sm2:
-
             default:
                 return false;
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasDHAgreement()
         {
             return true;
         }
 
+        /// <inheritdoc/>
         public override bool HasECDHAgreement()
         {
             return true;
         }
 
+        /// <inheritdoc/>
         public override bool HasEncryptionAlgorithm(int encryptionAlgorithm)
         {
             switch (encryptionAlgorithm)
@@ -314,6 +336,12 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             case EncryptionAlgorithm.SM4_GCM:
                 return true;
 
+            case EncryptionAlgorithm.NULL_HMAC_SHA256:
+                return HasMacAlgorithm(MacAlgorithm.hmac_sha256);
+
+            case EncryptionAlgorithm.NULL_HMAC_SHA384:
+                return HasMacAlgorithm(MacAlgorithm.hmac_sha384);
+
             case EncryptionAlgorithm.cls_28147_CNT_IMIT:
             case EncryptionAlgorithm.DES_CBC:
             case EncryptionAlgorithm.DES40_CBC:
@@ -328,6 +356,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasHkdfAlgorithm(int cryptoHashAlgorithm)
         {
             switch (cryptoHashAlgorithm)
@@ -343,11 +372,13 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasKemAgreement()
         {
             return true;
         }
 
+        /// <inheritdoc/>
         public override bool HasMacAlgorithm(int macAlgorithm)
         {
             switch (macAlgorithm)
@@ -364,16 +395,21 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasNamedGroup(int namedGroup)
         {
-            return NamedGroup.RefersToASpecificGroup(namedGroup);
+            return NamedGroup.RefersToASpecificCurve(namedGroup)
+                || NamedGroup.RefersToASpecificFiniteField(namedGroup)
+                || NamedGroup.RefersToASpecificKem(namedGroup);
         }
 
+        /// <inheritdoc/>
         public override bool HasRsaEncryption()
         {
             return true;
         }
 
+        /// <inheritdoc/>
         public override bool HasSignatureAlgorithm(short signatureAlgorithm)
         {
             switch (signatureAlgorithm)
@@ -398,16 +434,21 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             case SignatureAlgorithm.gostr34102012_256:
             case SignatureAlgorithm.gostr34102012_512:
 
-            // TODO[RFC 8998]
-            //case SignatureAlgorithm.sm2:
-
             default:
                 return false;
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasSignatureAndHashAlgorithm(SignatureAndHashAlgorithm sigAndHashAlgorithm)
         {
+            int signatureScheme = SignatureScheme.From(sigAndHashAlgorithm);
+            if (SignatureScheme.IsMLDsaScheme(signatureScheme) ||
+                SignatureScheme.IsSlhDsa(signatureScheme))
+            {
+                return HasSignatureScheme(signatureScheme);
+            }
+
             short signature = sigAndHashAlgorithm.Signature;
 
             switch (sigAndHashAlgorithm.Hash)
@@ -419,21 +460,33 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasSignatureScheme(int signatureScheme)
         {
             switch (signatureScheme)
             {
-            case SignatureScheme.sm2sig_sm3:
-            // TODO[tls] Test coverage before adding
             case SignatureScheme.mldsa44:
             case SignatureScheme.mldsa65:
             case SignatureScheme.mldsa87:
-                return false;
+            case SignatureScheme.slhdsa_sha2_128s:
+            case SignatureScheme.slhdsa_sha2_128f:
+            case SignatureScheme.slhdsa_sha2_192s:
+            case SignatureScheme.slhdsa_sha2_192f:
+            case SignatureScheme.slhdsa_sha2_256s:
+            case SignatureScheme.slhdsa_sha2_256f:
+            case SignatureScheme.slhdsa_shake_128s:
+            case SignatureScheme.slhdsa_shake_128f:
+            case SignatureScheme.slhdsa_shake_192s:
+            case SignatureScheme.slhdsa_shake_192f:
+            case SignatureScheme.slhdsa_shake_256s:
+            case SignatureScheme.slhdsa_shake_256f:
+            case SignatureScheme.sm2sig_sm3:
+                return true;
             default:
             {
                 short signature = SignatureScheme.GetSignatureAlgorithm(signatureScheme);
 
-                switch(SignatureScheme.GetCryptoHashAlgorithm(signatureScheme))
+                switch (SignatureScheme.GetCryptoHashAlgorithm(signatureScheme))
                 {
                 case CryptoHashAlgorithm.md5:
                     return SignatureAlgorithm.rsa == signature && HasSignatureAlgorithm(signature);
@@ -444,11 +497,19 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override bool HasSrpAuthentication()
         {
             return true;
         }
 
+        /// <inheritdoc/>
+        public override TlsSecret CreateHybridSecret(TlsSecret s1, TlsSecret s2)
+        {
+            return AdoptLocalSecret(Arrays.Concatenate(s1.Extract(), s2.Extract()));
+        }
+
+        /// <inheritdoc/>
         public override TlsSecret CreateSecret(byte[] data)
         {
             try
@@ -465,6 +526,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override TlsSecret GenerateRsaPreMasterSecret(ProtocolVersion version)
         {
             byte[] data = new byte[48];
@@ -473,6 +535,10 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return AdoptLocalSecret(data);
         }
 
+        /// <summary>Create a copy of a digest with its current state.</summary>
+        /// <param name="cryptoHashAlgorithm">The crypto hash algorithm.</param>
+        /// <param name="digest">The digest to copy.</param>
+        /// <returns>The copy.</returns>
         public virtual IDigest CloneDigest(int cryptoHashAlgorithm, IDigest digest)
         {
             switch (cryptoHashAlgorithm)
@@ -498,6 +564,9 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <summary>Create a digest for a hash algorithm.</summary>
+        /// <param name="cryptoHashAlgorithm">The crypto hash algorithm.</param>
+        /// <returns>The digest.</returns>
         public virtual IDigest CreateDigest(int cryptoHashAlgorithm)
         {
             switch (cryptoHashAlgorithm)
@@ -523,11 +592,15 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override TlsHash CreateHash(int cryptoHashAlgorithm)
         {
             return new BcTlsHash(this, cryptoHashAlgorithm);
         }
 
+        /// <summary>Create a block cipher engine for an encryption algorithm.</summary>
+        /// <param name="encryptionAlgorithm">The encryption algorithm.</param>
+        /// <returns>The engine.</returns>
         protected virtual IBlockCipher CreateBlockCipher(int encryptionAlgorithm)
         {
             switch (encryptionAlgorithm)
@@ -552,16 +625,25 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <summary>Create a CBC block cipher around an engine, or for an encryption algorithm.</summary>
+        /// <param name="blockCipher">The engine.</param>
+        /// <returns>The CBC block cipher.</returns>
         protected virtual IBlockCipher CreateCbcBlockCipher(IBlockCipher blockCipher)
         {
             return new CbcBlockCipher(blockCipher);
         }
 
+        /// <summary>Create a CBC block cipher around an engine, or for an encryption algorithm.</summary>
+        /// <param name="encryptionAlgorithm">The encryption algorithm.</param>
+        /// <returns>The CBC block cipher.</returns>
         protected virtual IBlockCipher CreateCbcBlockCipher(int encryptionAlgorithm)
         {
             return CreateCbcBlockCipher(CreateBlockCipher(encryptionAlgorithm));
         }
 
+        /// <summary>Create a ChaCha20-Poly1305 cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsCipher CreateChaCha20Poly1305(TlsCryptoParameters cryptoParams)
         {
             BcChaCha20Poly1305 encrypt = new BcChaCha20Poly1305(true);
@@ -570,6 +652,11 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsAeadCipher(cryptoParams, encrypt, decrypt, 32, 16, TlsAeadCipher.AEAD_CHACHA20_POLY1305);
         }
 
+        /// <summary>Create an AEAD cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="cipherKeySize">The size of the key in bytes.</param>
+        /// <param name="macSize">The size of the MAC in bytes.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsAeadCipher CreateCipher_Aes_Ccm(TlsCryptoParameters cryptoParams, int cipherKeySize,
             int macSize)
         {
@@ -579,6 +666,11 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsAeadCipher(cryptoParams, encrypt, decrypt, cipherKeySize, macSize, TlsAeadCipher.AEAD_CCM);
         }
 
+        /// <summary>Create an AEAD cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="cipherKeySize">The size of the key in bytes.</param>
+        /// <param name="macSize">The size of the MAC in bytes.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsAeadCipher CreateCipher_Aes_Gcm(TlsCryptoParameters cryptoParams, int cipherKeySize,
             int macSize)
         {
@@ -588,6 +680,11 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsAeadCipher(cryptoParams, encrypt, decrypt, cipherKeySize, macSize, TlsAeadCipher.AEAD_GCM);
         }
 
+        /// <summary>Create an AEAD cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="cipherKeySize">The size of the key in bytes.</param>
+        /// <param name="macSize">The size of the MAC in bytes.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsAeadCipher CreateCipher_Aria_Gcm(TlsCryptoParameters cryptoParams, int cipherKeySize,
             int macSize)
         {
@@ -597,6 +694,11 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsAeadCipher(cryptoParams, encrypt, decrypt, cipherKeySize, macSize, TlsAeadCipher.AEAD_GCM);
         }
 
+        /// <summary>Create an AEAD cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="cipherKeySize">The size of the key in bytes.</param>
+        /// <param name="macSize">The size of the MAC in bytes.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsAeadCipher CreateCipher_Camellia_Gcm(TlsCryptoParameters cryptoParams, int cipherKeySize,
             int macSize)
         {
@@ -606,6 +708,12 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsAeadCipher(cryptoParams, encrypt, decrypt, cipherKeySize, macSize, TlsAeadCipher.AEAD_GCM);
         }
 
+        /// <summary>Create a CBC cipher with a MAC.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="encryptionAlgorithm">The encryption algorithm.</param>
+        /// <param name="cipherKeySize">The size of the key in bytes.</param>
+        /// <param name="macAlgorithm">The MAC algorithm.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsCipher CreateCipher_Cbc(TlsCryptoParameters cryptoParams, int encryptionAlgorithm,
             int cipherKeySize, int macAlgorithm)
         {
@@ -618,6 +726,9 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsBlockCipher(cryptoParams, encrypt, decrypt, clientMac, serverMac, cipherKeySize);
         }
 
+        /// <summary>Create an SM4 AEAD cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsAeadCipher CreateCipher_SM4_Ccm(TlsCryptoParameters cryptoParams)
         {
             var encrypt = new BcTlsCcmImpl(CreateAeadCipher_SM4_Ccm(), true);
@@ -626,6 +737,9 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsAeadCipher(cryptoParams, encrypt, decrypt, 16, 16, TlsAeadCipher.AEAD_CCM);
         }
 
+        /// <summary>Create an SM4 AEAD cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsAeadCipher CreateCipher_SM4_Gcm(TlsCryptoParameters cryptoParams)
         {
             BcTlsAeadCipherImpl encrypt = new BcTlsAeadCipherImpl(CreateAeadCipher_SM4_Gcm(), true);
@@ -634,82 +748,124 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new TlsAeadCipher(cryptoParams, encrypt, decrypt, 16, 16, TlsAeadCipher.AEAD_GCM);
         }
 
+        /// <summary>Create a TLS 1.3 null cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="macAlgorithm">The MAC algorithm.</param>
+        /// <returns>The cipher.</returns>
+        protected virtual Tls13NullCipher Create13NullCipher(TlsCryptoParameters cryptoParams, int macAlgorithm) =>
+            new Tls13NullCipher(cryptoParams, CreateHmac(macAlgorithm), CreateHmac(macAlgorithm));
+
+        /// <summary>Create a null cipher.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="macAlgorithm">The MAC algorithm.</param>
+        /// <returns>The cipher.</returns>
         protected virtual TlsNullCipher CreateNullCipher(TlsCryptoParameters cryptoParams, int macAlgorithm)
         {
             return new TlsNullCipher(cryptoParams, CreateMac(cryptoParams, macAlgorithm),
                 CreateMac(cryptoParams, macAlgorithm));
         }
 
+        /// <summary>Create an AES engine.</summary>
+        /// <returns>The engine.</returns>
         protected virtual IBlockCipher CreateAesEngine()
         {
             return AesUtilities.CreateEngine();
         }
 
+        /// <summary>Create an ARIA engine.</summary>
+        /// <returns>The engine.</returns>
         protected virtual IBlockCipher CreateAriaEngine()
         {
             return new AriaEngine();
         }
 
+        /// <summary>Create a Camellia engine.</summary>
+        /// <returns>The engine.</returns>
         protected virtual IBlockCipher CreateCamelliaEngine()
         {
             return new CamelliaEngine();
         }
 
+        /// <summary>Create a Triple DES (DESede) engine.</summary>
+        /// <returns>The engine.</returns>
         protected virtual IBlockCipher CreateDesEdeEngine()
         {
             return new DesEdeEngine();
         }
 
+        /// <summary>Create a SEED engine.</summary>
+        /// <returns>The engine.</returns>
         protected virtual IBlockCipher CreateSeedEngine()
         {
             return new SeedEngine();
         }
 
+        /// <summary>Create an SM4 engine.</summary>
+        /// <returns>The engine.</returns>
         protected virtual IBlockCipher CreateSM4Engine()
         {
             return new SM4Engine();
         }
 
+        /// <summary>Create a CCM mode cipher around an engine.</summary>
+        /// <param name="engine">The engine.</param>
+        /// <returns>The cipher.</returns>
         protected virtual CcmBlockCipher CreateCcmMode(IBlockCipher engine)
         {
             return new CcmBlockCipher(engine);
         }
 
+        /// <summary>Create a GCM mode cipher around an engine.</summary>
+        /// <param name="engine">The engine.</param>
+        /// <returns>The cipher.</returns>
         protected virtual IAeadCipher CreateGcmMode(IBlockCipher engine)
         {
             return new GcmBlockCipher(engine);
         }
 
+        /// <summary>Create an AES-CCM AEAD cipher.</summary>
+        /// <returns>The cipher.</returns>
         protected virtual CcmBlockCipher CreateAeadCipher_Aes_Ccm()
         {
             return CreateCcmMode(CreateAesEngine());
         }
 
+        /// <summary>Create an AES-GCM AEAD cipher.</summary>
+        /// <returns>The cipher.</returns>
         protected virtual IAeadCipher CreateAeadCipher_Aes_Gcm()
         {
             return CreateGcmMode(CreateAesEngine());
         }
 
+        /// <summary>Create an ARIA-GCM AEAD cipher.</summary>
+        /// <returns>The cipher.</returns>
         protected virtual IAeadCipher CreateAeadCipher_Aria_Gcm()
         {
             return CreateGcmMode(CreateAriaEngine());
         }
 
+        /// <summary>Create a Camellia-GCM AEAD cipher.</summary>
+        /// <returns>The cipher.</returns>
         protected virtual IAeadCipher CreateAeadCipher_Camellia_Gcm()
         {
             return CreateGcmMode(CreateCamelliaEngine());
         }
 
+        /// <summary>Create an SM4-CCM AEAD cipher.</summary>
+        /// <returns>The cipher.</returns>
         protected virtual CcmBlockCipher CreateAeadCipher_SM4_Ccm()
         {
             return CreateCcmMode(CreateSM4Engine());
         }
 
+        /// <summary>Create an SM4-GCM AEAD cipher.</summary>
+        /// <returns>The cipher.</returns>
         protected virtual IAeadCipher CreateAeadCipher_SM4_Gcm()
         {
             return CreateGcmMode(CreateSM4Engine());
         }
 
+        /// <inheritdoc/>
         public override TlsHmac CreateHmac(int macAlgorithm)
         {
             switch (macAlgorithm)
@@ -726,11 +882,15 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override TlsHmac CreateHmacForHash(int cryptoHashAlgorithm)
         {
             return new BcTlsHmac(new HMac(CreateDigest(cryptoHashAlgorithm)));
         }
 
+        /// <summary>Create an HMAC for the SSL 3.0 MAC construction.</summary>
+        /// <param name="macAlgorithm">The MAC algorithm.</param>
+        /// <returns>The HMAC.</returns>
         protected virtual TlsHmac CreateHmac_Ssl(int macAlgorithm)
         {
             switch (macAlgorithm)
@@ -750,6 +910,10 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <summary>Create the HMAC for a MAC algorithm.</summary>
+        /// <param name="cryptoParams">The crypto parameters.</param>
+        /// <param name="macAlgorithm">The MAC algorithm.</param>
+        /// <returns>The HMAC.</returns>
         protected virtual TlsHmac CreateMac(TlsCryptoParameters cryptoParams, int macAlgorithm)
         {
             if (TlsImplUtilities.IsSsl(cryptoParams))
@@ -762,6 +926,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             }
         }
 
+        /// <inheritdoc/>
         public override TlsSrp6Client CreateSrp6Client(TlsSrpConfig srpConfig)
         {
             BigInteger[] ng = srpConfig.GetExplicitNG();
@@ -773,6 +938,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new BcTlsSrp6Client(srp6Client);
         }
 
+        /// <inheritdoc/>
         public override TlsSrp6Server CreateSrp6Server(TlsSrpConfig srpConfig, BigInteger srpVerifier)
         {
             BigInteger[] ng = srpConfig.GetExplicitNG();
@@ -784,6 +950,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new BcTlsSrp6Server(srp6Server);
         }
 
+        /// <inheritdoc/>
         public override TlsSrp6VerifierGenerator CreateSrp6VerifierGenerator(TlsSrpConfig srpConfig)
         {
             BigInteger[] ng = srpConfig.GetExplicitNG();
@@ -794,6 +961,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
             return new BcTlsSrp6VerifierGenerator(srp6VerifierGenerator);
         }
 
+        /// <inheritdoc/>
         public override TlsSecret HkdfInit(int cryptoHashAlgorithm)
         {
             return AdoptLocalSecret(new byte[TlsCryptoUtilities.GetHashOutputSize(cryptoHashAlgorithm)]);

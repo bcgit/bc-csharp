@@ -4,33 +4,36 @@ using Org.BouncyCastle.Crypto;
 
 namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
 {
+    /// <summary>Base class for TLS signers using the Bouncy Castle implementation.</summary>
     public abstract class BcTlsSigner
         : TlsSigner
     {
+        /// <summary>The crypto.</summary>
         protected readonly BcTlsCrypto m_crypto;
+        /// <summary>The private key.</summary>
         protected readonly AsymmetricKeyParameter m_privateKey;
 
+        /// <summary>Create a new <see cref="BcTlsSigner"/>.</summary>
+        /// <param name="crypto">The crypto.</param>
+        /// <param name="privateKey">The private key.</param>
         protected BcTlsSigner(BcTlsCrypto crypto, AsymmetricKeyParameter privateKey)
         {
             if (crypto == null)
-                throw new ArgumentNullException("crypto");
+                throw new ArgumentNullException(nameof(crypto));
             if (privateKey == null)
-                throw new ArgumentNullException("privateKey");
+                throw new ArgumentNullException(nameof(privateKey));
             if (!privateKey.IsPrivate)
-                throw new ArgumentException("must be private", "privateKey");
+                throw new ArgumentException("must be private", nameof(privateKey));
 
-            this.m_crypto = crypto;
-            this.m_privateKey = privateKey;
+            m_crypto = crypto;
+            m_privateKey = privateKey;
         }
 
-        public virtual byte[] GenerateRawSignature(SignatureAndHashAlgorithm algorithm, byte[] hash)
-        {
+        /// <inheritdoc/>
+        public virtual byte[] GenerateRawSignature(SignatureAndHashAlgorithm algorithm, byte[] hash) =>
             throw new NotSupportedException();
-        }
 
-        public virtual TlsStreamSigner GetStreamSigner(SignatureAndHashAlgorithm algorithm)
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual TlsStreamSigner GetStreamSigner(SignatureAndHashAlgorithm algorithm) => null;
     }
 }

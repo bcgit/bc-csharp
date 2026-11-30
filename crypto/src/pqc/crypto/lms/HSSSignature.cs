@@ -1,12 +1,12 @@
 using System;
 using System.IO;
-using System.Text;
 
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.IO;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Lms
 {
+    /// <summary>An HSS signature.</summary>
     // TODO[api] Make internal
     public sealed class HssSignature
         : IEncodable
@@ -15,6 +15,10 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
         private readonly LmsSignedPubKey[] m_signedPubKeys;
         private readonly LmsSignature m_signature;
 
+        /// <summary>Create a new <see cref="HssSignature"/>.</summary>
+        /// <param name="lMinus1">The l minus 1.</param>
+        /// <param name="signedPubKey">The signed pub key.</param>
+        /// <param name="signature">The signature.</param>
         // TODO[api] signedPubKeys
         public HssSignature(int lMinus1, LmsSignedPubKey[] signedPubKey, LmsSignature signature)
         {
@@ -38,10 +42,10 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
                 return Parse(L, binaryReader);
 
             if (src is Stream stream)
-                return Parse(L, stream, leaveOpen: true);
+                return Parse(L, stream);
 
             if (src is byte[] bytes)
-                return Parse(L, new MemoryStream(bytes, false), leaveOpen: false);
+                return Parse(L, bytes);
 
             throw new ArgumentException($"cannot parse {src}");
         }
@@ -50,7 +54,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
         {
             int lMinus1 = BinaryReaders.ReadInt32BigEndian(binaryReader);
             if (lMinus1 != L - 1)
-                throw new Exception("nspk exceeded maxNspk");
+                throw new InvalidOperationException("nspk exceeded maxNspk");
 
             var signedPubKeys = new LmsSignedPubKey[lMinus1];
             for (int t = 0; t < lMinus1; t++)
@@ -68,28 +72,46 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
             }
         }
 
-        private static HssSignature Parse(int L, Stream stream, bool leaveOpen)
+        internal static HssSignature Parse(int L, Stream stream)
         {
-            using (var binaryReader = new BinaryReader(stream, Encoding.UTF8, leaveOpen))
+            using (var binaryReader = new BinaryReader(stream, Strings.UTF8, leaveOpen: true))
             {
                 return Parse(L, binaryReader);
             }
         }
 
+        internal static HssSignature Parse(int L, byte[] buf) => Parse(L, buf, 0, buf.Length);
+
+        internal static HssSignature Parse(int L, byte[] buf, int off, int len)
+        {
+            using (var stream = new MemoryStream(buf, off, len, false))
+            {
+                var signature = Parse(L, stream);
+                if (stream.Position != stream.Length)
+                    throw new IOException("unexpected data found after HSS signature");
+                return signature;
+            }
+        }
+
+        /// <summary>Return the l minus 1.</summary>
         [Obsolete("Use 'LMinus1' instead")]
         public int GetLMinus1()
         {
             return m_lMinus1;
         }
 
+        /// <summary>Gets the l minus 1.</summary>
         public int LMinus1 => m_lMinus1;
 
+        /// <summary>Return the signed pub keys.</summary>
         public LmsSignedPubKey[] GetSignedPubKeys() => (LmsSignedPubKey[])m_signedPubKeys?.Clone();
 
         internal LmsSignedPubKey[] SignedPubKeys => m_signedPubKeys;
 
+        /// <summary>Gets the signature.</summary>
         public LmsSignature Signature => m_signature;
 
+        /// <inheritdoc/>
         // TODO[api] Fix parameter name
         public override bool Equals(object other)
         {
@@ -102,6 +124,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
                 && Objects.Equals(this.m_signature, that.m_signature);
         }
 
+        /// <inheritdoc/>
         public override int GetHashCode()
         {
             int result = m_lMinus1;
@@ -110,6 +133,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
             return result;
         }
 
+        /// <inheritdoc/>
         public byte[] GetEncoded()
         {
             Composer composer = Composer.Compose();

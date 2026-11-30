@@ -23,7 +23,8 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
             IAsymmetricCipherKeyPairGenerator kpGen = new LmsKeyPairGenerator();
 
             kpGen.Init(new LmsKeyGenerationParameters(
-                new LmsParameters(LMSigParameters.lms_sha256_n32_h5, LMOtsParameters.sha256_n32_w4), new SecureRandom()));
+                LmsParameters.Create(LMSigParameters.lms_sha256_n32_h5, LMOtsParameters.sha256_n32_w4),
+                new SecureRandom()));
 
             AsymmetricCipherKeyPair kp = kpGen.GenerateKeyPair();
 
@@ -45,7 +46,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
 
             IAsymmetricCipherKeyPairGenerator kpGen = new LmsKeyPairGenerator();
             kpGen.Init(new LmsKeyGenerationParameters(
-                new LmsParameters(LMSigParameters.lms_sha256_n24_h5, LMOtsParameters.sha256_n24_w4),
+                LmsParameters.Create(LMSigParameters.lms_sha256_n24_h5, LMOtsParameters.sha256_n24_w4),
                 new SecureRandom()));
 
             AsymmetricCipherKeyPair kp = kpGen.GenerateKeyPair();
@@ -65,7 +66,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
 
             IAsymmetricCipherKeyPairGenerator kpGen = new LmsKeyPairGenerator();
             kpGen.Init(new LmsKeyGenerationParameters(
-                new LmsParameters(LMSigParameters.lms_shake256_n24_h5, LMOtsParameters.shake256_n24_w4),
+                LmsParameters.Create(LMSigParameters.lms_shake256_n24_h5, LMOtsParameters.shake256_n24_w4),
                 new SecureRandom()));
 
             AsymmetricCipherKeyPair kp = kpGen.GenerateKeyPair();
@@ -87,7 +88,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
             IAsymmetricCipherKeyPairGenerator kpGen = new LmsKeyPairGenerator();
 
             kpGen.Init(new LmsKeyGenerationParameters(
-                new LmsParameters(LMSigParameters.lms_sha256_n32_h5, LMOtsParameters.sha256_n32_w4), new SecureRandom()));
+                LmsParameters.Create(LMSigParameters.lms_sha256_n32_h5, LMOtsParameters.sha256_n32_w4), new SecureRandom()));
 
             AsymmetricCipherKeyPair kp = kpGen.GenerateKeyPair();
 
@@ -121,6 +122,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
 
             Assert.True(signer.VerifySignature(msg2, sig));
 
+            signer.Init(true, privKey);
             try
             {
                 sig = signer.GenerateSignature(msg2);
@@ -172,6 +174,56 @@ namespace Org.BouncyCastle.Pqc.Crypto.Tests
             lmsSigner.Init(false, pup);
 
             Assert.IsFalse(lmsSigner.VerifySignature(msg, sig));
+        }
+
+        // a valid LMS/HSS signature with appended trailing bytes must not verify (signature malleability)
+        [Test]
+        public void ShouldRejectTrailingBytesAndMalformedSignature()
+        {
+            SecureRandom rnd = new SecureRandom();
+            byte[] msg = Strings.ToByteArray("the message that was signed");
+
+            LmsKeyPairGenerator lmsKpg = new LmsKeyPairGenerator();
+            lmsKpg.Init(new LmsKeyGenerationParameters(
+                LmsParameters.Create(LMSigParameters.lms_sha256_n32_h5, LMOtsParameters.sha256_n32_w4), rnd));
+            AsymmetricCipherKeyPair lmsKp = lmsKpg.GenerateKeyPair();
+
+            LmsSigner lmsSigner = new LmsSigner();
+            lmsSigner.Init(true, lmsKp.Private);
+            byte[] lmsSig = lmsSigner.GenerateSignature(msg);
+
+            LmsSigner lmsVerifier = new LmsSigner();
+            lmsVerifier.Init(false, lmsKp.Public);
+            Assert.True(lmsVerifier.VerifySignature(msg, lmsSig), "pristine LMS signature should verify");
+
+            Assert.False(lmsVerifier.VerifySignature(msg, Arrays.CopyOf(lmsSig, lmsSig.Length + 16)),
+                "LMS signature with trailing bytes must be rejected (malleability)");
+            Assert.False(lmsVerifier.VerifySignature(msg, Arrays.CopyOf(lmsSig, lmsSig.Length + 1)),
+                "LMS signature with a single trailing byte must be rejected");
+            Assert.False(lmsVerifier.VerifySignature(msg, new byte[0]), "empty signature must be rejected");
+            Assert.False(lmsVerifier.VerifySignature(msg, Arrays.CopyOf(lmsSig, lmsSig.Length / 2)),
+                "truncated signature must be rejected");
+            Assert.False(lmsVerifier.VerifySignature(msg, new byte[lmsSig.Length]),
+                "all-zero signature must be rejected");
+
+            HssKeyPairGenerator hssKpg = new HssKeyPairGenerator();
+            hssKpg.Init(new HssKeyGenerationParameters(
+                new LmsParameters[]{
+                    LmsParameters.Create(LMSigParameters.lms_sha256_n32_h5, LMOtsParameters.sha256_n32_w4),
+                    LmsParameters.Create(LMSigParameters.lms_sha256_n32_h5, LMOtsParameters.sha256_n32_w4),
+                },
+                rnd));
+            AsymmetricCipherKeyPair hssKp = hssKpg.GenerateKeyPair();
+
+            HssSigner hssSigner = new HssSigner();
+            hssSigner.Init(true, hssKp.Private);
+            byte[] hssSig = hssSigner.GenerateSignature(msg);
+
+            HssSigner hssVerifier = new HssSigner();
+            hssVerifier.Init(false, hssKp.Public);
+            Assert.True(hssVerifier.VerifySignature(msg, hssSig), "pristine HSS signature should verify");
+            Assert.False(hssVerifier.VerifySignature(msg, Arrays.CopyOf(hssSig, hssSig.Length + 16)),
+                "HSS signature with trailing bytes must be rejected");
         }
 
         [Test]

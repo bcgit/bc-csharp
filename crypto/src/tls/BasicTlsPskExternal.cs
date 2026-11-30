@@ -1,42 +1,47 @@
-﻿using System;
-
-using Org.BouncyCastle.Tls.Crypto;
+﻿using Org.BouncyCastle.Tls.Crypto;
 using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Tls
 {
+    /// <summary>
+    /// A basic implementation of <see cref="TlsPskExternal"/>, an externally established pre-shared key.
+    /// </summary>
     public class BasicTlsPskExternal
         : TlsPskExternal
     {
+        /// <summary>The identity.</summary>
         protected readonly byte[] m_identity;
+        /// <summary>The key.</summary>
         protected readonly TlsSecret m_key;
-        protected readonly int m_prfAlgorithm; 
+        /// <summary>The prf algorithm.</summary>
+        protected readonly int m_prfAlgorithm;
 
+        /// <summary>Create a new <see cref="BasicTlsPskExternal"/>.</summary>
+        /// <param name="identity">The identity.</param>
+        /// <param name="key">The key.</param>
         public BasicTlsPskExternal(byte[] identity, TlsSecret key)
             : this(identity, key, Tls.PrfAlgorithm.tls13_hkdf_sha256)
         {
         }
 
+        /// <summary>Create a new <see cref="BasicTlsPskExternal"/>.</summary>
+        /// <param name="identity">The identity.</param>
+        /// <param name="key">The key.</param>
+        /// <param name="prfAlgorithm">The prf algorithm.</param>
         public BasicTlsPskExternal(byte[] identity, TlsSecret key, int prfAlgorithm)
         {
-            this.m_identity = Arrays.Clone(identity);
-            this.m_key = key;
-            this.m_prfAlgorithm = prfAlgorithm;
+            m_identity = Arrays.Clone(identity);
+            m_key = key;
+            m_prfAlgorithm = prfAlgorithm;
         }
 
-        public virtual byte[] Identity
-        {
-            get { return m_identity; }
-        }
+        /// <inheritdoc/>
+        public virtual byte[] Identity => m_identity;
 
-        public virtual TlsSecret Key
-        {
-            get { return m_key; }
-        }
+        /// <inheritdoc/>
+        public virtual TlsSecret Key => m_key;
 
-        public virtual int PrfAlgorithm
-        {
-            get { return m_prfAlgorithm; }
-        }
+        /// <inheritdoc/>
+        public virtual int PrfAlgorithm => m_prfAlgorithm;
     }
 }

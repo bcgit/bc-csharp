@@ -1,22 +1,13 @@
-using System;
-using System.IO;
-
 namespace Org.BouncyCastle.Bcpg
 {
     /// <remarks>Base class for a PGP object.</remarks>
     public abstract class BcpgObject
     {
-        public virtual byte[] GetEncoded()
-        {
-            MemoryStream bOut = new MemoryStream();
-            BcpgOutputStream pOut = new BcpgOutputStream(bOut);
+        /// <summary>Return the encoded.</summary>
+        public virtual byte[] GetEncoded() => BcpgOutputStream.GetEncoded(this);
 
-            pOut.WriteObject(this);
-
-            return bOut.ToArray();
-        }
-
+        /// <summary>Write the encoding of this object.</summary>
+        /// <param name="bcpgOut">The stream to write to.</param>
         public abstract void Encode(BcpgOutputStream bcpgOut);
     }
 }
-

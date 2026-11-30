@@ -1,22 +1,27 @@
 namespace Org.BouncyCastle.Asn1
 {
-	public abstract class DerStringBase
-		: Asn1Object, IAsn1String
-	{
-		protected DerStringBase()
-		{
-		}
+    /// <summary>Base class for the ASN.1 character string types.</summary>
+    public abstract class DerStringBase
+        : Asn1Object, IAsn1String
+    {
+        /// <summary>Create a new <see cref="DerStringBase"/>.</summary>
+        protected DerStringBase()
+        {
+        }
 
-		public abstract string GetString();
+        /// <inheritdoc/>
+        public abstract string GetString();
 
-		public override string ToString()
-		{
-			return GetString();
-		}
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            return GetString();
+        }
 
-		protected override int Asn1GetHashCode()
-		{
-			return GetString().GetHashCode();
-		}
-	}
+        /// <inheritdoc/>
+        protected override int Asn1GetHashCode()
+        {
+            return GetString().GetHashCode();
+        }
+    }
 }

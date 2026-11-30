@@ -5,155 +5,140 @@ using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.IO;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
-using Org.BouncyCastle.Utilities.IO;
 
 namespace Org.BouncyCastle.Bcpg.OpenPgp
 {
-	/// <remarks>A password based encryption object.</remarks>
+    /// <remarks>A password based encryption object.</remarks>
     public class PgpPbeEncryptedData
         : PgpEncryptedData
     {
-        private readonly SymmetricKeyEncSessionPacket keyData;
+        private readonly SymmetricKeyEncSessionPacket m_keyData;
 
-		internal PgpPbeEncryptedData(
-			SymmetricKeyEncSessionPacket	keyData,
-			InputStreamPacket				encData)
-			: base(encData)
-		{
-			this.keyData = keyData;
-		}
+        internal PgpPbeEncryptedData(SymmetricKeyEncSessionPacket keyData, InputStreamPacket encData)
+            : base(encData)
+        {
+            m_keyData = keyData;
+        }
 
-		/// <summary>Return the raw input stream for the data stream.</summary>
-		public override Stream GetInputStream()
-		{
-			return encData.GetInputStream();
-		}
+        /// <summary>Gets the algorithm.</summary>
+        public SymmetricKeyAlgorithmTag Algorithm => m_keyData.EncAlgorithm;
 
-		/// <summary>Return the decrypted input stream, using the passed in passphrase.</summary>
+        /// <summary>Gets the version.</summary>
+        public int Version => m_keyData.Version;
+
+        /// <summary>Gets the version byte.</summary>
+        public byte VersionByte => m_keyData.VersionByte;
+
+        /// <summary>Return the decrypted input stream, using the passed in passphrase.</summary>
         /// <remarks>
         /// Conversion of the passphrase characters to bytes is performed using Convert.ToByte(), which is
         /// the historical behaviour of the library (1.7 and earlier).
         /// </remarks>
         public Stream GetDataStream(char[] passPhrase)
         {
-            return DoGetDataStream(PgpUtilities.EncodePassPhrase(passPhrase, false), true);
+            var rawPassPhrase = PgpUtilities.EncodePassPhrase(passPhrase, utf8: false);
+
+            return ImplGetDataStream(rawPassPhrase, clearPassPhrase: true);
         }
 
-		/// <summary>Return the decrypted input stream, using the passed in passphrase.</summary>
+        /// <summary>Return the decrypted input stream, using the passed in passphrase.</summary>
         /// <remarks>
-        /// The passphrase is encoded to bytes using UTF8 (Encoding.UTF8.GetBytes).
+        /// The passphrase is encoded to bytes using UTF8.
         /// </remarks>
         public Stream GetDataStreamUtf8(char[] passPhrase)
         {
-            return DoGetDataStream(PgpUtilities.EncodePassPhrase(passPhrase, true), true);
+            var rawPassPhrase = PgpUtilities.EncodePassPhrase(passPhrase, utf8: true);
+
+            return ImplGetDataStream(rawPassPhrase, clearPassPhrase: true);
         }
 
-		/// <summary>Return the decrypted input stream, using the passed in passphrase.</summary>
+        /// <summary>Return the decrypted input stream, using the passed in passphrase.</summary>
         /// <remarks>
         /// Allows the caller to handle the encoding of the passphrase to bytes.
         /// </remarks>
-        public Stream GetDataStreamRaw(byte[] rawPassPhrase)
+        public Stream GetDataStreamRaw(byte[] rawPassPhrase) =>
+            ImplGetDataStream(rawPassPhrase, clearPassPhrase: false);
+
+        internal Stream ImplGetDataStream(byte[] rawPassPhrase, bool clearPassPhrase)
         {
-            return DoGetDataStream(rawPassPhrase, false);
+            try
+            {
+                SymmetricKeyAlgorithmTag keyAlgorithm = m_keyData.EncAlgorithm;
+
+                KeyParameter key = PgpUtilities.DoMakeKeyFromPassPhrase(keyAlgorithm, m_keyData.S2k, rawPassPhrase,
+                    clearPassPhrase);
+
+                byte[] secKeyData = m_keyData.GetSecKeyData();
+                if (secKeyData != null && secKeyData.Length > 0)
+                {
+                    IBufferedCipher keyCipher = CipherUtilities.GetCipher(
+                        PgpUtilities.GetSymmetricCipherName(keyAlgorithm) + "/CFB/NoPadding");
+
+                    keyCipher.Init(forEncryption: false, new ParametersWithIV(key, new byte[keyCipher.GetBlockSize()]));
+
+                    byte[] keyBytes = keyCipher.DoFinal(secKeyData);
+
+                    keyAlgorithm = (SymmetricKeyAlgorithmTag)keyBytes[0];
+
+                    key = ParameterUtilities.CreateKeyParameter(
+                        PgpUtilities.GetSymmetricCipherName(keyAlgorithm),
+                        keyBytes, 1, keyBytes.Length - 1);
+                }
+
+                string cipherName = PgpUtilities.GetSymmetricCipherName(keyAlgorithm);
+                IBufferedCipher cipher = CreateBufferedCipher(cipherName);
+                cipher.Init(forEncryption: false, new ParametersWithIV(key, iv: new byte[cipher.GetBlockSize()]));
+
+                var decStream = InitDecStream(new CipherStream(GetInputStream(), cipher, null));
+
+                byte[] prefix = StreamUtilities.RequireBytes(decStream, cipher.GetBlockSize() + 2);
+
+                /*
+                 * The oracle attack on the "quick check" bytes is not deemed a security risk for PBE.
+                 */
+                QuickCheck(prefix);
+
+                return decStream;
+            }
+            catch (PgpException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                throw new PgpException("Exception creating cipher", e);
+            }
         }
 
-        internal Stream DoGetDataStream(byte[] rawPassPhrase, bool clearPassPhrase)
+        /// <exception cref="PgpException" />
+        private KeyParameter GetSessionKey(byte[] rawPassPhrase, bool clearPassPhrase)
         {
-			try
-			{
-				SymmetricKeyAlgorithmTag keyAlgorithm = keyData.EncAlgorithm;
+            //byte[] key = dataDecryptorFactory.makeKeyFromPassPhrase(keyData.getEncAlgorithm(), keyData.getS2K());
+            KeyParameter key = PgpUtilities.DoMakeKeyFromPassPhrase(m_keyData.EncAlgorithm, m_keyData.S2k, rawPassPhrase,
+                clearPassPhrase);
 
-				KeyParameter key = PgpUtilities.DoMakeKeyFromPassPhrase(
-					keyAlgorithm, keyData.S2k, rawPassPhrase, clearPassPhrase);
+            throw new NotImplementedException();
 
-                byte[] secKeyData = keyData.GetSecKeyData();
-				if (secKeyData != null && secKeyData.Length > 0)
-				{
-					IBufferedCipher keyCipher = CipherUtilities.GetCipher(
-						PgpUtilities.GetSymmetricCipherName(keyAlgorithm) + "/CFB/NoPadding");
-
-					keyCipher.Init(false,
-						new ParametersWithIV(key, new byte[keyCipher.GetBlockSize()]));
-
-					byte[] keyBytes = keyCipher.DoFinal(secKeyData);
-
-					keyAlgorithm = (SymmetricKeyAlgorithmTag) keyBytes[0];
-
-					key = ParameterUtilities.CreateKeyParameter(
-						PgpUtilities.GetSymmetricCipherName(keyAlgorithm),
-						keyBytes, 1, keyBytes.Length - 1);
-				}
-
-
-				IBufferedCipher c = CreateStreamCipher(keyAlgorithm);
-
-				byte[] iv = new byte[c.GetBlockSize()];
-
-				c.Init(false, new ParametersWithIV(key, iv));
-
-				encStream = BcpgInputStream.Wrap(new CipherStream(encData.GetInputStream(), c, null));
-
-				if (encData is SymmetricEncIntegrityPacket)
-				{
-					truncStream = new TruncatedStream(encStream);
-
-                    IDigest digest = PgpUtilities.CreateDigest(HashAlgorithmTag.Sha1);
-
-                    encStream = new DigestStream(truncStream, digest, null);
-				}
-
-				if (Streams.ReadFully(encStream, iv, 0, iv.Length) < iv.Length)
-					throw new EndOfStreamException("unexpected end of stream.");
-
-				int v1 = encStream.ReadByte();
-				int v2 = encStream.ReadByte();
-
-				if (v1 < 0 || v2 < 0)
-					throw new EndOfStreamException("unexpected end of stream.");
-
-
-				// Note: the oracle attack on the "quick check" bytes is not deemed
-				// a security risk for PBE (see PgpPublicKeyEncryptedData)
-
-				bool repeatCheckPassed =
-						iv[iv.Length - 2] == (byte)v1
-					&&	iv[iv.Length - 1] == (byte)v2;
-
-				// Note: some versions of PGP appear to produce 0 for the extra
-				// bytes rather than repeating the two previous bytes
-				bool zeroesCheckPassed =
-						v1 == 0
-					&&	v2 == 0;
-
-				if (!repeatCheckPassed && !zeroesCheckPassed)
-				{
-					throw new PgpDataValidationException("quick check failed.");
-				}
-
-
-				return encStream;
-			}
-			catch (PgpException)
-			{
-				throw;
-			}
-			catch (Exception e)
-			{
-				throw new PgpException("Exception creating cipher", e);
-			}
-		}
-
-		private IBufferedCipher CreateStreamCipher(
-			SymmetricKeyAlgorithmTag keyAlgorithm)
-		{
-			string mode = (encData is SymmetricEncIntegrityPacket)
-				? "CFB"
-				: "OpenPGPCFB";
-
-			string cName = PgpUtilities.GetSymmetricCipherName(keyAlgorithm)
-				+ "/" + mode + "/NoPadding";
-
-			return CipherUtilities.GetCipher(cName);
-		}
-	}
+            //int version = Version;
+            //switch (version)
+            //{
+            //case SymmetricKeyEncSessionPacket.Version4:
+            //{
+            //    byte[] sessionData = dataDecryptorFactory.recoverSessionData(keyData.getEncAlgorithm(), key, keyData.getSecKeyData());
+            //    int sessionKeyAlg = sessionData[0] & 0xff;
+            //    byte[] sessionKey = Arrays.copyOfRange(sessionData, 1, sessionData.length);
+            //    return new PGPSessionKey(sessionKeyAlg, sessionKey);
+            //}
+            //case SymmetricKeyEncSessionPacket.Version5:
+            //case SymmetricKeyEncSessionPacket.Version6:
+            //{
+            //    int sessionKeyAlg = getSymmetricAlgorithm(dataDecryptorFactory);
+            //    byte[] sessionKey = dataDecryptorFactory.recoverAEADEncryptedSessionData(keyData, key);
+            //    return new PGPSessionKey(sessionKeyAlg, sessionKey);
+            //}
+            //default:
+            //    throw new UnsupportedPacketVersionException("Unsupported packet version: " + version);
+            //}
+        }
+    }
 }

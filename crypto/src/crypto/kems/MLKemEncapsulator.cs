@@ -7,39 +7,43 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Kems
 {
+    /// <summary>Encapsulator for the ML-KEM key encapsulation mechanism.</summary>
     public sealed class MLKemEncapsulator
         : IKemEncapsulator
     {
         private readonly MLKemParameters m_parameters;
 
         private MLKemPublicKeyParameters m_publicKey;
+        private SecureRandom m_random;
         private MLKemEngine m_engine;
 
+        /// <summary>Create a new <see cref="MLKemEncapsulator"/>.</summary>
+        /// <param name="parameters">The parameters.</param>
         public MLKemEncapsulator(MLKemParameters parameters)
         {
             m_parameters = parameters;
         }
 
+        /// <inheritdoc/>
         public void Init(ICipherParameters parameters)
         {
-            SecureRandom providedRandom = null;
-            if (parameters is ParametersWithRandom withRandom)
-            {
-                providedRandom = withRandom.Random;
-                parameters = withRandom.Parameters;
-            }
+            parameters = ParameterUtilities.GetRandom(parameters, out var providedRandom);
 
             if (!(parameters is MLKemPublicKeyParameters publicKey))
-                throw new ArgumentException($"{nameof(MLKemDecapsulator)} expects {nameof(MLKemPublicKeyParameters)}");
+                throw new ArgumentException($"{nameof(MLKemEncapsulator)} expects {nameof(MLKemPublicKeyParameters)}");
 
             m_publicKey = publicKey;
-            m_engine = GetEngine(m_publicKey.Parameters, CryptoServicesRegistrar.GetSecureRandom(providedRandom));
+            m_random = CryptoServicesRegistrar.GetSecureRandom(providedRandom);
+            m_engine = GetEngine(m_publicKey.Parameters);
         }
 
-        public int EncapsulationLength => m_engine.CryptoCipherTextBytes;
+        /// <inheritdoc/>
+        public int EncapsulationLength => m_engine.CipherTextBytes;
 
-        public int SecretLength => m_engine.CryptoBytes;
+        /// <inheritdoc/>
+        public int SecretLength => MLKemEngine.SharedSecretBytes;
 
+        /// <inheritdoc/>
         public void Encapsulate(byte[] encBuf, int encOff, int encLen, byte[] secBuf, int secOff, int secLen)
         {
             Arrays.ValidateSegment(encBuf, encOff, encLen);
@@ -49,38 +53,41 @@ namespace Org.BouncyCastle.Crypto.Kems
             Encapsulate(encBuf.AsSpan(encOff, encLen), secBuf.AsSpan(secOff, secLen));
 #else
             if (EncapsulationLength != encLen)
-                throw new ArgumentException(nameof(encLen));
+                throw new ArgumentException($"Expected {EncapsulationLength}", nameof(encLen));
             if (SecretLength != secLen)
-                throw new ArgumentException(nameof(secLen));
+                throw new ArgumentException($"Expected {SecretLength}", nameof(secLen));
 
-            byte[] r = new byte[32];
-            m_engine.RandomBytes(r, r.Length);
-            m_engine.KemEncrypt(encBuf, encOff, secBuf, secOff, m_publicKey.GetEncoded(), r);
+            byte[] randBytes = new byte[MLKemEngine.SymBytes];
+            m_random.NextBytes(randBytes);
+
+            m_engine.KemEncrypt(m_publicKey.Encoding, randBytes, encBuf, encOff, secBuf, secOff);
 #endif
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public void Encapsulate(Span<byte> encapsulation, Span<byte> secret)
         {
             if (EncapsulationLength != encapsulation.Length)
-                throw new ArgumentException(nameof(encapsulation));
+                throw new ArgumentException($"Expected length {EncapsulationLength}", nameof(encapsulation));
             if (SecretLength != secret.Length)
-                throw new ArgumentException(nameof(secret));
+                throw new ArgumentException($"Expected length {SecretLength}", nameof(secret));
 
-            byte[] r = new byte[32];
-            m_engine.RandomBytes(r, r.Length);
-            m_engine.KemEncrypt(encapsulation, secret, m_publicKey.GetEncoded(), r);
+            Span<byte> randBytes = stackalloc byte[MLKemEngine.SymBytes];
+            m_random.NextBytes(randBytes);
+
+            m_engine.KemEncrypt(m_publicKey.Encoding.AsSpan(), randBytes, encapsulation, secret);
         }
 #endif
 
-        private MLKemEngine GetEngine(MLKemParameters keyParameters, SecureRandom random)
+        private MLKemEngine GetEngine(MLKemParameters keyParameters)
         {
             var keyParameterSet = keyParameters.ParameterSet;
 
-            if (keyParameters.ParameterSet != m_parameters.ParameterSet)
+            if (keyParameterSet != m_parameters.ParameterSet)
                 throw new ArgumentException("Mismatching key parameter set", nameof(keyParameters));
 
-            return keyParameterSet.GetEngine(random);
+            return keyParameterSet.Engine;
         }
     }
 }

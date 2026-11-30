@@ -2,16 +2,22 @@
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Crmf;
+using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Operators;
 
 namespace Org.BouncyCastle.Crmf
 {
+    /// <summary>A certificate request message (CertReqMsg, RFC 4211): a template, controls and a proof of possession.
+    /// </summary>
     public class CertificateRequestMessage
     {
+        /// <summary>Proof-of-possession type: the RA has already verified possession.</summary>
         public static readonly int popRaVerified = Asn1.Crmf.ProofOfPossession.TYPE_RA_VERIFIED;
+        /// <summary>Proof-of-possession type: a signature made with the private key.</summary>
         public static readonly int popSigningKey = Asn1.Crmf.ProofOfPossession.TYPE_SIGNING_KEY;
+        /// <summary>Proof-of-possession type: demonstrated by key encipherment.</summary>
         public static readonly int popKeyEncipherment = Asn1.Crmf.ProofOfPossession.TYPE_KEY_ENCIPHERMENT;
+        /// <summary>Proof-of-possession type: demonstrated by key agreement.</summary>
         public static readonly int popKeyAgreement = Asn1.Crmf.ProofOfPossession.TYPE_KEY_AGREEMENT;
 
         private readonly CertReqMsg m_certReqMsg;
@@ -28,6 +34,8 @@ namespace Org.BouncyCastle.Crmf
         {
         }
 
+        /// <summary>Wrap a CertReqMsg structure.</summary>
+        /// <param name="certReqMsg">The ASN.1 structure.</param>
         public CertificateRequestMessage(CertReqMsg certReqMsg)
         {
             m_certReqMsg = certReqMsg;
@@ -85,28 +93,47 @@ namespace Org.BouncyCastle.Crmf
 
                 if (CrmfObjectIdentifiers.id_regCtrl_authenticator.Equals(oid))
                     return new AuthenticatorControl(DerUtf8String.GetInstance(found.Value));
+
+                if (CrmfObjectIdentifiers.id_regCtrl_protocolEncrKey.Equals(oid))
+                    return new ProtocolEncrKeyControl(SubjectPublicKeyInfo.GetInstance(found.Value));
+
+                if (CrmfObjectIdentifiers.id_regCtrl_pkiPublicationInfo.Equals(oid))
+                    return new PkiPublicationInfoControl(PkiPublicationInfo.GetInstance(found.Value));
+
+                if (CrmfObjectIdentifiers.id_regCtrl_oldCertID.Equals(oid))
+                    return new OldCertIDControl(CertId.GetInstance(found.Value));
             }
             return null;
         }
 
+        /// <summary>
+        /// Return the raw value of the control of passed in type, if present.
+        /// </summary>
+        /// <remarks>
+        /// Unlike <see cref="GetControl(DerObjectIdentifier)"/> this makes no attempt to interpret the value, so a
+        /// control this class has no <see cref="IControl"/> implementation for can still be read, and a null return
+        /// means the control is absent rather than unrecognised.
+        /// </remarks>
+        /// <param name="type">The type OID of the control to look for.</param>
+        /// <returns>
+        /// The value of the control of the passed in type, null if the control is not present.
+        /// </returns>
+        public Asn1Encodable GetControlValue(DerObjectIdentifier type) => FindControl(type)?.Value;
+
+        /// <summary>Find the raw control of the specified type.</summary>
+        /// <param name="type">The type OID of the control.</param>
+        /// <returns>The control if present, null otherwise.</returns>
         public AttributeTypeAndValue FindControl(DerObjectIdentifier type)
         {
-            if (m_controls == null)
-                return null;
-
-            AttributeTypeAndValue[] tAndV = m_controls.ToAttributeTypeAndValueArray();
-            AttributeTypeAndValue found = null;
-
-            for (int i = 0; i < tAndV.Length; i++)
+            if (m_controls != null)
             {
-                if (tAndV[i].Type.Equals(type))
+                foreach (var atav in m_controls.ToAttributeTypeAndValueArray())
                 {
-                    found = tAndV[i];
-                    break;
+                    if (atav.Type.Equals(type))
+                        return atav;
                 }
             }
-
-            return found;
+            return null;
         }
 
         /// <summary>
@@ -132,21 +159,29 @@ namespace Org.BouncyCastle.Crmf
             {
                 ProofOfPossession pop = m_certReqMsg.Pop;
 
-                if (pop.Type != popSigningKey)
+                // POP is OPTIONAL, and for a signing-key POP poposkInput is [0] OPTIONAL (RFC 4211: it MUST be
+                // omitted when the signature is over the certReq directly - the common case). This is a total
+                // predicate, so guard both nullable optionals and answer false rather than throwing NPE - the
+                // same guarding isValidSigningKeyPOP already applies to getPoposkInput().
+                if (pop == null || pop.Type != popSigningKey)
                     return false;
 
                 PopoSigningKey popoSign = PopoSigningKey.GetInstance(pop.Object);
 
-                return popoSign.PoposkInput.PublicKeyMac != null;
+                return popoSign.PoposkInput?.PublicKeyMac != null;
             }
         }
 
         /// <summary>
         /// Return whether or not a signing key proof-of-possession (POP) is valid.
         /// </summary>
-        /// <param name="verifierProvider">a provider that can produce content verifiers for the signature contained in this POP.</param>
+        /// <param name="verifierProvider">
+        /// a provider that can produce content verifiers for the signature contained in this POP.
+        /// </param>
         /// <returns>true if the POP is valid, false otherwise.</returns>
-        /// <exception cref="InvalidOperationException">if there is a problem in verification or content verifier creation.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// if there is a problem in verification or content verifier creation.
+        /// </exception>
         /// <exception cref="InvalidOperationException">if POP not appropriate.</exception>
         public bool IsValidSigningKeyPop(IVerifierFactoryProvider verifierProvider)
         {
@@ -164,11 +199,15 @@ namespace Org.BouncyCastle.Crmf
         /// <summary>
         /// Return whether or not a signing key proof-of-possession (POP), with an associated PKMAC, is valid.
         /// </summary>
-        /// <param name="verifierProvider">a provider that can produce content verifiers for the signature contained in this POP.</param>
+        /// <param name="verifierProvider">
+        /// a provider that can produce content verifiers for the signature contained in this POP.
+        /// </param>
         /// <param name="macBuilder">a suitable PKMacBuilder to create the MAC verifier.</param>
         /// <param name="password">the password used to key the MAC calculation.</param>
         /// <returns>true if the POP is valid, false otherwise.</returns>
-        /// <exception cref="InvalidOperationException">if there is a problem in verification or content verifier creation.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// if there is a problem in verification or content verifier creation.
+        /// </exception>
         /// <exception cref="InvalidOperationException">if POP not appropriate.</exception>
         public bool IsValidSigningKeyPop(IVerifierFactoryProvider verifierProvider, PKMacBuilder macBuilder,
             char[] password)
@@ -196,11 +235,15 @@ namespace Org.BouncyCastle.Crmf
         /// <summary>
         /// Return whether or not a signing key proof-of-possession (POP), with an associated PKMAC, is valid.
         /// </summary>
-        /// <param name="verifierProvider">a provider that can produce content verifiers for the signature contained in this POP.</param>
+        /// <param name="verifierProvider">
+        /// a provider that can produce content verifiers for the signature contained in this POP.
+        /// </param>
         /// <param name="macBuilder">a suitable PKMacBuilder to create the MAC verifier.</param>
         /// <param name="password">the password used to key the MAC calculation.</param>
         /// <returns>true if the POP is valid, false otherwise.</returns>
-        /// <exception cref="InvalidOperationException">if there is a problem in verification or content verifier creation.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// if there is a problem in verification or content verifier creation.
+        /// </exception>
         /// <exception cref="InvalidOperationException">if POP not appropriate.</exception>
         public bool IsValidSigningKeyPop(IVerifierFactoryProvider verifierProvider, PKMacBuilder macBuilder,
             ReadOnlySpan<char> password)

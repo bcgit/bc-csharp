@@ -5,6 +5,10 @@ using System.Runtime.Intrinsics.X86;
 
 namespace Org.BouncyCastle.Crypto.Modes.Gcm
 {
+    /// <summary>
+    /// A GCM multiplier that computes the carry-less product directly (using x86 PCLMULQDQ where available), without
+    /// precomputed tables or secret-dependent table lookups.
+    /// </summary>
     [Obsolete("Will be removed")]
     public class BasicGcmMultiplier
         : IGcmMultiplier
@@ -17,11 +21,13 @@ namespace Org.BouncyCastle.Crypto.Modes.Gcm
 
         private GcmUtilities.FieldElement H;
 
+        /// <inheritdoc/>
         public void Init(byte[] H)
         {
             GcmUtilities.AsFieldElement(H, out this.H);
         }
 
+        /// <inheritdoc/>
         public void MultiplyH(byte[] x)
         {
             GcmUtilities.AsFieldElement(x, out var T);

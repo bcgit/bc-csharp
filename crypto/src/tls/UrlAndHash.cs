@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 
 using Org.BouncyCastle.Utilities;
@@ -11,26 +11,25 @@ namespace Org.BouncyCastle.Tls
         private readonly string m_url;
         private readonly byte[] m_sha1Hash;
 
+        /// <summary>Create a new <see cref="UrlAndHash"/>.</summary>
+        /// <param name="url">The url.</param>
+        /// <param name="sha1Hash">The sha 1 hash.</param>
         public UrlAndHash(string url, byte[] sha1Hash)
         {
             if (TlsUtilities.IsNullOrEmpty(url) || url.Length >= (1 << 16))
-                throw new ArgumentException("must have length from 1 to (2^16 - 1)", "url");
+                throw new ArgumentException("must have length from 1 to (2^16 - 1)", nameof(url));
             if (sha1Hash != null && sha1Hash.Length != 20)
-                throw new ArgumentException("must have length == 20, if present", "sha1Hash");
+                throw new ArgumentException("must have length == 20, if present", nameof(sha1Hash));
 
-            this.m_url = url;
-            this.m_sha1Hash = sha1Hash;
+            m_url = url;
+            m_sha1Hash = sha1Hash;
         }
 
-        public string Url
-        {
-            get { return m_url; }
-        }
+        /// <summary>Gets the url.</summary>
+        public string Url => m_url;
 
-        public byte[] Sha1Hash
-        {
-            get { return m_sha1Hash; }
-        }
+        /// <summary>Gets the sha 1 hash.</summary>
+        public byte[] Sha1Hash => m_sha1Hash;
 
         /// <summary>Encode this <see cref="UrlAndHash"/> to a <see cref="Stream"/>.</summary>
         /// <param name="output">the <see cref="Stream"/> to encode to.</param>

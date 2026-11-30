@@ -16,6 +16,7 @@ using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Crypto.Encodings;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -25,8 +26,21 @@ using Org.BouncyCastle.Utilities.Collections;
 namespace Org.BouncyCastle.Security
 {
     /// <summary>
-    ///  Signer Utility class contains methods that can not be specifically grouped into other classes.
+    /// Factory for <see cref="ISigner"/> instances and helpers for resolving signature algorithm metadata
+    /// (X.509 algorithm parameters, OID lookup) from algorithm names or OIDs.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Algorithm names follow the JCA-style <c>DIGESTwithCIPHER</c> convention (for example
+    /// <c>"SHA256withRSA"</c>, <c>"SHA1withECDSA"</c>, <c>"SHA256withRSAandMGF1"</c>) and a number of common
+    /// aliases are recognised; matching is case-insensitive.
+    /// </para>
+    /// <para>
+    /// The returned <see cref="ISigner"/> is uninitialised — the caller must invoke
+    /// <see cref="ISigner.Init"/> before processing data, or use the higher-level
+    /// <see cref="InitSigner(string, bool, AsymmetricKeyParameter, SecureRandom)"/> overloads.
+    /// </para>
+    /// </remarks>
     public static class SignerUtilities
     {
         private static readonly Dictionary<string, string> AlgorithmMap =
@@ -49,7 +63,7 @@ namespace Org.BouncyCastle.Security
             AlgorithmOidMap[OiwObjectIdentifiers.MD4WithRsa] = "MD4withRSA";
             AlgorithmOidMap[OiwObjectIdentifiers.MD4WithRsaEncryption] = "MD4withRSA";
 
-			AlgorithmMap["MD5WITHRSA"] = "MD5withRSA";
+            AlgorithmMap["MD5WITHRSA"] = "MD5withRSA";
             AlgorithmMap["MD5WITHRSAENCRYPTION"] = "MD5withRSA";
             AlgorithmOidMap[PkcsObjectIdentifiers.MD5WithRsaEncryption] = "MD5withRSA";
             AlgorithmOidMap[OiwObjectIdentifiers.MD5WithRsa] = "MD5withRSA";
@@ -150,6 +164,11 @@ namespace Org.BouncyCastle.Security
             AlgorithmMap["SHA512WITHRSASSA-PSS"] = "SHA-512withRSAandMGF1";
             AlgorithmMap["SHA-512WITHRSASSA-PSS"] = "SHA-512withRSAandMGF1";
 
+            AlgorithmMap["SHA3-224WITHRSAANDMGF1"] = "SHA3-224withRSAandMGF1";
+            AlgorithmMap["SHA3-256WITHRSAANDMGF1"] = "SHA3-256withRSAandMGF1";
+            AlgorithmMap["SHA3-384WITHRSAANDMGF1"] = "SHA3-384withRSAandMGF1";
+            AlgorithmMap["SHA3-512WITHRSAANDMGF1"] = "SHA3-512withRSAandMGF1";
+
             AlgorithmMap["RIPEMD128WITHRSA"] = "RIPEMD128withRSA";
             AlgorithmMap["RIPEMD128WITHRSAENCRYPTION"] = "RIPEMD128withRSA";
             AlgorithmOidMap[TeleTrusTObjectIdentifiers.RsaSignatureWithRipeMD128] = "RIPEMD128withRSA";
@@ -161,6 +180,10 @@ namespace Org.BouncyCastle.Security
             AlgorithmMap["RIPEMD256WITHRSA"] = "RIPEMD256withRSA";
             AlgorithmMap["RIPEMD256WITHRSAENCRYPTION"] = "RIPEMD256withRSA";
             AlgorithmOidMap[TeleTrusTObjectIdentifiers.RsaSignatureWithRipeMD256] = "RIPEMD256withRSA";
+
+            AlgorithmMap["RIPEMD128WITHRSAANDMGF1"] = "RIPEMD128withRSAandMGF1";
+            AlgorithmMap["RIPEMD160WITHRSAANDMGF1"] = "RIPEMD160withRSAandMGF1";
+            AlgorithmMap["RIPEMD256WITHRSAANDMGF1"] = "RIPEMD256withRSAandMGF1";
 
             AlgorithmMap["NONEWITHRSA"] = "RSA";
             AlgorithmMap["RSAWITHNONE"] = "RSA";
@@ -475,10 +498,6 @@ namespace Org.BouncyCastle.Security
             Oids["SHA-512withRSA"] = PkcsObjectIdentifiers.Sha512WithRsaEncryption;
             Oids["SHA-512(224)withRSA"] = PkcsObjectIdentifiers.Sha512_224WithRSAEncryption;
             Oids["SHA-512(256)withRSA"] = PkcsObjectIdentifiers.Sha512_256WithRSAEncryption;
-            Oids["SHA3-224withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_224;
-            Oids["SHA3-256withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_256;
-            Oids["SHA3-384withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_384;
-            Oids["SHA3-512withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_512;
 
             Oids["PSSwithRSA"] = PkcsObjectIdentifiers.IdRsassaPss;
             Oids["SHA-1withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
@@ -487,9 +506,23 @@ namespace Org.BouncyCastle.Security
             Oids["SHA-384withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
             Oids["SHA-512withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
 
+            Oids["SHA3-224withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_224;
+            Oids["SHA3-256withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_256;
+            Oids["SHA3-384withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_384;
+            Oids["SHA3-512withRSA"] = NistObjectIdentifiers.IdRsassaPkcs1V15WithSha3_512;
+
+            Oids["SHA3-224withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
+            Oids["SHA3-256withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
+            Oids["SHA3-384withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
+            Oids["SHA3-512withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
+
             Oids["RIPEMD128withRSA"] = TeleTrusTObjectIdentifiers.RsaSignatureWithRipeMD128;
             Oids["RIPEMD160withRSA"] = TeleTrusTObjectIdentifiers.RsaSignatureWithRipeMD160;
             Oids["RIPEMD256withRSA"] = TeleTrusTObjectIdentifiers.RsaSignatureWithRipeMD256;
+
+            Oids["RIPEMD128withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
+            Oids["RIPEMD160withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
+            Oids["RIPEMD256withRSAandMGF1"] = PkcsObjectIdentifiers.IdRsassaPss;
 
             Oids["SHA-1withDSA"] = X9ObjectIdentifiers.IdDsaWithSha1;
             Oids["SHA-224withDSA"] = NistObjectIdentifiers.DsaWithSha224;
@@ -566,6 +599,14 @@ namespace Org.BouncyCastle.Security
                 AddAlgorithm(slhDsa.Name, slhDsa.Oid, isNoRandom: false);
             }
 
+            /*
+             * Composite ML-DSA
+             */
+            foreach (CompositeMLDsaParameters compositeMLDsa in CompositeMLDsaParameters.ByName.Values)
+            {
+                AddAlgorithm(compositeMLDsa.Name, compositeMLDsa.Oid, isNoRandom: false);
+            }
+
 #if DEBUG
             foreach (var key in AlgorithmMap.Keys)
             {
@@ -612,8 +653,14 @@ namespace Org.BouncyCastle.Security
             }
         }
 
+        /// <summary>The set of canonical signature algorithm names recognised by this factory.</summary>
         public static ICollection<string> Algorithms => CollectionUtilities.ReadOnly(Oids.Keys);
 
+        /// <summary>
+        /// Returns the default X.509 <c>AlgorithmIdentifier</c> parameters block for the given signature
+        /// algorithm OID. For RSASSA-PSS variants this constructs a populated <c>RSASSA-PSS-params</c>
+        /// structure; for most other algorithms <see cref="DerNull.Instance"/> is returned.
+        /// </summary>
         // TODO[api] Change parameter name to 'oid'
         public static Asn1Encodable GetDefaultX509Parameters(DerObjectIdentifier id)
         {
@@ -626,6 +673,10 @@ namespace Org.BouncyCastle.Security
             return GetDefaultX509ParametersForMechanism(mechanism);
         }
 
+        /// <summary>
+        /// Returns the default X.509 <c>AlgorithmIdentifier</c> parameters block for the named signature
+        /// algorithm. See the OID overload for behaviour.
+        /// </summary>
         public static Asn1Encodable GetDefaultX509Parameters(string algorithm)
         {
             if (algorithm == null)
@@ -654,6 +705,10 @@ namespace Org.BouncyCastle.Security
             return DerNull.Instance;
         }
 
+        /// <summary>
+        /// Returns the canonical signature algorithm name registered for the given ASN.1 OID, or <c>null</c>
+        /// if the OID is not mapped.
+        /// </summary>
         public static string GetEncodingName(DerObjectIdentifier oid)
         {
             return CollectionUtilities.GetValueOrNull(AlgorithmOidMap, oid);
@@ -688,8 +743,7 @@ namespace Org.BouncyCastle.Security
             return CollectionUtilities.GetValueOrNull(Oids, mechanism);
         }
 
-        private static Asn1Encodable GetPssX509Parameters(
-            string	digestName)
+        private static Asn1Encodable GetPssX509Parameters(string digestName)
         {
             AlgorithmIdentifier hashAlgorithm = new AlgorithmIdentifier(
                 DigestUtilities.GetObjectIdentifier(digestName), DerNull.Instance);
@@ -700,9 +754,14 @@ namespace Org.BouncyCastle.Security
 
             int saltLen = DigestUtilities.GetDigest(digestName).GetDigestSize();
             return new RsassaPssParameters(hashAlgorithm, maskGenAlgorithm,
-                new DerInteger(saltLen), DerInteger.One);
+                DerInteger.ValueOf(saltLen), RsassaPssParameters.DefaultTrailerField);
         }
 
+        /// <summary>
+        /// Resolve and instantiate an <see cref="ISigner"/> for the given ASN.1 algorithm OID.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">If <paramref name="id"/> is <c>null</c>.</exception>
+        /// <exception cref="SecurityUtilityException">If the OID does not map to a known signer.</exception>
         // TODO[api] Change parameter name to 'oid'
         public static ISigner GetSigner(DerObjectIdentifier id)
         {
@@ -719,6 +778,12 @@ namespace Org.BouncyCastle.Security
             throw new SecurityUtilityException("Signer OID not recognised.");
         }
 
+        /// <summary>
+        /// Resolve and instantiate an <see cref="ISigner"/> by name (e.g. <c>"SHA256withRSA"</c>,
+        /// <c>"SHA1withECDSA"</c>, <c>"Ed25519"</c>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException">If <paramref name="algorithm"/> is <c>null</c>.</exception>
+        /// <exception cref="SecurityUtilityException">If the algorithm name is not recognised.</exception>
         public static ISigner GetSigner(string algorithm)
         {
             if (algorithm == null)
@@ -761,7 +826,7 @@ namespace Org.BouncyCastle.Security
 
             if (mechanism.Equals("RSA"))
             {
-                return (new RsaDigestSigner(new NullDigest(), (AlgorithmIdentifier)null));
+                return new GenericSigner(new Pkcs1Encoding(new RsaBlindedEngine()), new NullDigest());
             }
             if (mechanism.Equals("RAWRSASSA-PSS"))
             {
@@ -887,7 +952,6 @@ namespace Org.BouncyCastle.Security
                 if (preHashOid == null)
                     return new MLDsaSigner(mlDsaParameters, deterministic: false);
 
-                var preHashDigest = DigestUtilities.GetDigest(preHashOid);
                 return new HashMLDsaSigner(mlDsaParameters, deterministic: false);
             }
 
@@ -897,13 +961,29 @@ namespace Org.BouncyCastle.Security
                 if (preHashOid == null)
                     return new SlhDsaSigner(slhDsaParameters, deterministic: false);
 
-                var preHashDigest = DigestUtilities.GetDigest(preHashOid);
                 return new HashSlhDsaSigner(slhDsaParameters, deterministic: false);
+            }
+
+            if (CompositeMLDsaParameters.ByName.TryGetValue(mechanism,
+                out CompositeMLDsaParameters compositeMLDsaParameters))
+            {
+                return new CompositeMLDsaSigner(compositeMLDsaParameters);
             }
 
             return null;
         }
 
+        /// <summary>
+        /// Resolve a signer for the given OID and initialise it for signing or verification.
+        /// </summary>
+        /// <param name="algorithmOid">The signature algorithm OID.</param>
+        /// <param name="forSigning"><c>true</c> to initialise for signing (private key required);
+        /// <c>false</c> for verification (public key).</param>
+        /// <param name="privateKey">The signing or verification key.</param>
+        /// <param name="random">Source of randomness, used by signers that require it; ignored
+        /// otherwise.</param>
+        /// <exception cref="ArgumentNullException">If <paramref name="algorithmOid"/> is <c>null</c>.</exception>
+        /// <exception cref="SecurityUtilityException">If the OID is not recognised.</exception>
         // TODO[api] Rename 'privateKey' to 'key'
         public static ISigner InitSigner(DerObjectIdentifier algorithmOid, bool forSigning,
             AsymmetricKeyParameter privateKey, SecureRandom random)
@@ -917,6 +997,10 @@ namespace Org.BouncyCastle.Security
             return InitSignerForMechanism(mechanism, forSigning, privateKey, random);
         }
 
+        /// <summary>
+        /// Resolve a signer by name and initialise it for signing or verification. See the OID overload for
+        /// parameter semantics.
+        /// </summary>
         // TODO[api] Rename 'privateKey' to 'key'
         public static ISigner InitSigner(string algorithm, bool forSigning, AsymmetricKeyParameter privateKey,
             SecureRandom random)

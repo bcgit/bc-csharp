@@ -25,39 +25,33 @@ namespace Org.BouncyCastle.X509
     /// </summary>
     public class X509Certificate
         : X509ExtensionBase
-    //		, PKCS12BagAttributeCarrier
     {
         private class CachedEncoding
         {
-            private readonly byte[] encoding;
-            private readonly CertificateEncodingException exception;
+            private readonly byte[] m_encoding;
+            private readonly CertificateEncodingException m_exception;
 
             internal CachedEncoding(byte[] encoding, CertificateEncodingException exception)
             {
-                this.encoding = encoding;
-                this.exception = exception;
+                m_encoding = encoding;
+                m_exception = exception;
             }
 
-            internal byte[] Encoding
-            {
-                get { return encoding; }
-            }
+            internal byte[] Encoding => m_encoding;
 
             internal byte[] GetEncoded()
             {
-                if (null != exception)
-                    throw exception;
+                if (null != m_exception)
+                    throw m_exception;
 
-                if (null == encoding)
+                if (null == m_encoding)
                     throw new CertificateEncodingException();
 
-                return encoding;
+                return m_encoding;
             }
         }
 
         private readonly X509CertificateStructure c;
-        //private Dictionary<> pkcs12Attributes = new Dictionary<>();
-        //private List<> pkcs12Ordering = new List<>();
         private readonly byte[] sigAlgParams;
         private readonly BasicConstraints basicConstraints;
         private readonly bool[] keyUsage;
@@ -70,15 +64,21 @@ namespace Org.BouncyCastle.X509
         private volatile bool hashValueSet;
         private volatile int hashValue;
 
+        /// <summary>Default constructor for subclasses.</summary>
         protected X509Certificate()
         {
         }
 
+        /// <summary>Parse a certificate from its encoding.</summary>
+        /// <param name="certData">The encoded certificate.</param>
         public X509Certificate(byte[] certData)
             : this(X509CertificateStructure.GetInstance(certData))
         {
         }
 
+        /// <summary>Wrap an ASN.1 certificate structure.</summary>
+        /// <param name="c">The ASN.1 structure.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="c"/> is null.</exception>
         // TODO[api] Change parameter name to 'certificate'
         public X509Certificate(X509CertificateStructure c)
         {
@@ -96,11 +96,7 @@ namespace Org.BouncyCastle.X509
 
             try
             {
-                Asn1OctetString str = GetExtensionValue(X509Extensions.BasicConstraints);
-                if (str != null)
-                {
-                    basicConstraints = BasicConstraints.GetInstance(X509ExtensionUtilities.FromExtensionValue(str));
-                }
+                basicConstraints = this.GetExtension(X509Extensions.BasicConstraints, BasicConstraints.GetInstance);
             }
             catch (Exception e)
             {
@@ -109,11 +105,9 @@ namespace Org.BouncyCastle.X509
 
             try
             {
-                Asn1OctetString str = GetExtensionValue(X509Extensions.KeyUsage);
-                if (str != null)
+                DerBitString bits = this.GetExtension(X509Extensions.KeyUsage, DerBitString.GetInstance);
+                if (bits != null)
                 {
-                    DerBitString bits = DerBitString.GetInstance(X509ExtensionUtilities.FromExtensionValue(str));
-
                     byte[] bytes = bits.GetBytes();
                     int length = (bytes.Length * 8) - bits.PadBits;
 
@@ -135,73 +129,36 @@ namespace Org.BouncyCastle.X509
             }
         }
 
-        //		internal X509Certificate(
-        //			Asn1Sequence seq)
-        //        {
-        //            this.c = X509CertificateStructure.GetInstance(seq);
-        //        }
-
-        //		/// <summary>
-        //        /// Load certificate from byte array.
-        //        /// </summary>
-        //        /// <param name="encoded">Byte array containing encoded X509Certificate.</param>
-        //        public X509Certificate(
-        //            byte[] encoded)
-        //			: this((Asn1Sequence) new Asn1InputStream(encoded).ReadObject())
-        //		{
-        //        }
-        //
-        //        /// <summary>
-        //        /// Load certificate from Stream.
-        //        /// Must be positioned at start of certificate.
-        //        /// </summary>
-        //        /// <param name="input"></param>
-        //        public X509Certificate(
-        //            Stream input)
-        //			: this((Asn1Sequence) new Asn1InputStream(input).ReadObject())
-        //        {
-        //        }
-
-        public virtual X509CertificateStructure CertificateStructure
-        {
-            get { return c; }
-        }
+        /// <summary>Gets the underlying ASN.1 structure.</summary>
+        public virtual X509CertificateStructure CertificateStructure => c;
 
         /// <summary>
         /// Return true if the current time is within the start and end times nominated on the certificate.
         /// </summary>
         /// <returns>true id certificate is valid for the current time.</returns>
-        public virtual bool IsValidNow
-        {
-            get { return IsValid(DateTime.UtcNow); }
-        }
+        public virtual bool IsValidNow => IsValid(DateTime.UtcNow);
 
         /// <summary>
         /// Return true if the nominated time is within the start and end times nominated on the certificate.
         /// </summary>
         /// <param name="time">The time to test validity against.</param>
         /// <returns>True if certificate is valid for nominated time.</returns>
-        public virtual bool IsValid(
-            DateTime time)
-        {
-            return time.CompareTo(NotBefore) >= 0 && time.CompareTo(NotAfter) <= 0;
-        }
+        public virtual bool IsValid(DateTime time) =>
+            time.CompareTo(NotBefore) >= 0 && time.CompareTo(NotAfter) <= 0;
 
         /// <summary>
         /// Checks if the current date is within certificate's validity period.
         /// </summary>
-        public virtual void CheckValidity()
-        {
-            this.CheckValidity(DateTime.UtcNow);
-        }
+        public virtual void CheckValidity() => CheckValidity(DateTime.UtcNow);
 
         /// <summary>
         /// Checks if the given date is within certificate's validity period.
         /// </summary>
         /// <exception cref="CertificateExpiredException">if the certificate is expired by given date</exception>
-        /// <exception cref="CertificateNotYetValidException">if the certificate is not yet valid on given date</exception>
-        public virtual void CheckValidity(
-            DateTime time)
+        /// <exception cref="CertificateNotYetValidException">
+        /// if the certificate is not yet valid on given date
+        /// </exception>
+        public virtual void CheckValidity(DateTime time)
         {
             if (time.CompareTo(NotAfter) > 0)
                 throw new CertificateExpiredException("certificate expired on " + c.EndDate);
@@ -213,58 +170,41 @@ namespace Org.BouncyCastle.X509
         /// Return the certificate's version.
         /// </summary>
         /// <returns>An integer whose value Equals the version of the cerficate.</returns>
-        public virtual int Version
-        {
-            get { return c.Version; }
-        }
+        public virtual int Version => c.Version;
 
         /// <summary>
         /// Return a <see cref="Org.BouncyCastle.Math.BigInteger">BigInteger</see> containing the serial number.
         /// </summary>
         /// <returns>The Serial number.</returns>
-        public virtual BigInteger SerialNumber
-        {
-            get { return c.SerialNumber.Value; }
-        }
+        public virtual BigInteger SerialNumber => c.SerialNumber.Value;
 
         /// <summary>
         /// Get the Issuer Distinguished Name. (Who signed the certificate.)
         /// </summary>
         /// <returns>And X509Object containing name and value pairs.</returns>
         //        public IPrincipal IssuerDN
-        public virtual X509Name IssuerDN
-        {
-            get { return c.Issuer; }
-        }
+        public virtual X509Name IssuerDN => c.Issuer;
 
         /// <summary>
         /// Get the subject of this certificate.
         /// </summary>
         /// <returns>An X509Name object containing name and value pairs.</returns>
         //        public IPrincipal SubjectDN
-        public virtual X509Name SubjectDN
-        {
-            get { return c.Subject; }
-        }
+        public virtual X509Name SubjectDN => c.Subject;
 
         /// <summary>
         /// The time that this certificate is valid from.
         /// </summary>
         /// <returns>A DateTime object representing that time in the local time zone.</returns>
-        public virtual DateTime NotBefore
-        {
-            get { return c.StartDate.ToDateTime(); }
-        }
+        public virtual DateTime NotBefore => c.StartDate.ToDateTime();
 
         /// <summary>
         /// The time that this certificate is valid up to.
         /// </summary>
         /// <returns>A DateTime object representing that time in the local time zone.</returns>
-        public virtual DateTime NotAfter
-        {
-            get { return c.EndDate.ToDateTime(); }
-        }
+        public virtual DateTime NotAfter => c.EndDate.ToDateTime();
 
+        /// <summary>Gets the to-be-signed part of the certificate.</summary>
         public virtual TbsCertificateStructure TbsCertificate => c.TbsCertificate;
 
         /// <summary>
@@ -273,44 +213,34 @@ namespace Org.BouncyCastle.X509
         /// To Get the whole certificate call the GetEncoded() member.
         /// </summary>
         /// <returns>A byte array containing the Der encoded Certificate component.</returns>
-        public virtual byte[] GetTbsCertificate()
-        {
-            return c.TbsCertificate.GetDerEncoded();
-        }
+        public virtual byte[] GetTbsCertificate() => c.TbsCertificate.GetDerEncoded();
 
         /// <summary>
         /// The signature.
         /// </summary>
         /// <returns>A byte array containg the signature of the certificate.</returns>
-        public virtual byte[] GetSignature()
-        {
-            return c.GetSignatureOctets();
-        }
+        public virtual byte[] GetSignature() => c.GetSignatureOctets();
 
         /// <summary>
-		/// A meaningful version of the Signature Algorithm. (e.g. SHA1WITHRSA)
-		/// </summary>
-		/// <returns>A string representing the signature algorithm.</returns>
-		public virtual string SigAlgName => Objects.EnsureSingletonInitialized(ref m_sigAlgName, SignatureAlgorithm,
+        /// A meaningful version of the Signature Algorithm. (e.g. SHA1WITHRSA)
+        /// </summary>
+        /// <returns>A string representing the signature algorithm.</returns>
+        public virtual string SigAlgName => Objects.EnsureSingletonInitialized(ref m_sigAlgName, SignatureAlgorithm,
             X509SignatureUtilities.GetSignatureName);
 
         /// <summary>
         /// Get the Signature Algorithms Object ID.
         /// </summary>
         /// <returns>A string containg a '.' separated object id.</returns>
-        public virtual string SigAlgOid
-        {
-            get { return c.SignatureAlgorithm.Algorithm.Id; }
-        }
+        public virtual string SigAlgOid => c.SignatureAlgorithm.Algorithm.Id;
 
         /// <summary>
         /// Get the signature algorithms parameters. (EG DSA Parameters)
         /// </summary>
-        /// <returns>A byte array containing the Der encoded version of the parameters or null if there are none.</returns>
-        public virtual byte[] GetSigAlgParams()
-        {
-            return Arrays.Clone(sigAlgParams);
-        }
+        /// <returns>
+        /// A byte array containing the Der encoded version of the parameters or null if there are none.
+        /// </returns>
+        public virtual byte[] GetSigAlgParams() => Arrays.Clone(sigAlgParams);
 
         /// <summary>The signature algorithm.</summary>
         public virtual AlgorithmIdentifier SignatureAlgorithm => c.SignatureAlgorithm;
@@ -319,38 +249,30 @@ namespace Org.BouncyCastle.X509
         /// Get the issuers UID.
         /// </summary>
         /// <returns>A DerBitString.</returns>
-        public virtual DerBitString IssuerUniqueID
-        {
-            get { return c.IssuerUniqueID; }
-        }
+        public virtual DerBitString IssuerUniqueID => c.IssuerUniqueID;
 
         /// <summary>
         /// Get the subjects UID.
         /// </summary>
         /// <returns>A DerBitString.</returns>
-        public virtual DerBitString SubjectUniqueID
-        {
-            get { return c.SubjectUniqueID; }
-        }
+        public virtual DerBitString SubjectUniqueID => c.SubjectUniqueID;
 
         /// <summary>
         /// Get a key usage guidlines.
         /// </summary>
-        public virtual bool[] GetKeyUsage()
-        {
-            return Arrays.Clone(keyUsage);
-        }
+        public virtual bool[] GetKeyUsage() => Arrays.Clone(keyUsage);
 
+        /// <summary>Return the purposes listed in the extended key usage extension.</summary>
+        /// <returns>The purposes, or null if the extension is not present.</returns>
+        /// <exception cref="CertificateParsingException">The extension could not be processed.</exception>
         public virtual IList<DerObjectIdentifier> GetExtendedKeyUsage()
         {
-            Asn1OctetString str = GetExtensionValue(X509Extensions.ExtendedKeyUsage);
-
-            if (str == null)
-                return null;
-
             try
             {
-                Asn1Sequence seq = Asn1Sequence.GetInstance(X509ExtensionUtilities.FromExtensionValue(str));
+                // TODO Use ExtendedKeyUsage type?
+                Asn1Sequence seq = this.GetExtension(X509Extensions.ExtendedKeyUsage, Asn1Sequence.GetInstance);
+                if (seq == null)
+                    return null;
 
                 var result = new List<DerObjectIdentifier>();
                 foreach (var element in seq)
@@ -365,6 +287,11 @@ namespace Org.BouncyCastle.X509
             }
         }
 
+        /// <summary>Return the maximum path length from the basic constraints extension.</summary>
+        /// <returns>
+        /// -1 if the certificate is not a CA certificate, <see cref="int.MaxValue"/> if it is a CA certificate with no
+        /// path length limit, otherwise the limit.
+        /// </returns>
         public virtual int GetBasicConstraints()
         {
             if (basicConstraints == null || !basicConstraints.IsCA())
@@ -377,37 +304,34 @@ namespace Org.BouncyCastle.X509
             return pathLenConstraint.IntPositiveValueExact;
         }
 
-        public virtual GeneralNames GetIssuerAlternativeNameExtension()
-        {
-            return GetAlternativeNameExtension(X509Extensions.IssuerAlternativeName);
-        }
+        /// <summary>Return the issuer alternative names extension, or null if not present.</summary>
+        public virtual GeneralNames GetIssuerAlternativeNameExtension() =>
+            GetAlternativeNameExtension(X509Extensions.IssuerAlternativeName);
 
-        public virtual GeneralNames GetSubjectAlternativeNameExtension()
-        {
-            return GetAlternativeNameExtension(X509Extensions.SubjectAlternativeName);
-        }
+        /// <summary>Return the subject alternative names extension, or null if not present.</summary>
+        public virtual GeneralNames GetSubjectAlternativeNameExtension() =>
+            GetAlternativeNameExtension(X509Extensions.SubjectAlternativeName);
 
-        public virtual IList<IList<object>> GetIssuerAlternativeNames()
-        {
-            return GetAlternativeNames(X509Extensions.IssuerAlternativeName);
-        }
+        /// <summary>Return the issuer alternative names as a list of (tag number, name) pairs.</summary>
+        /// <returns>The names, or null if the extension is not present.</returns>
+        public virtual IList<IList<object>> GetIssuerAlternativeNames() =>
+            GetAlternativeNames(X509Extensions.IssuerAlternativeName);
 
-        public virtual IList<IList<object>> GetSubjectAlternativeNames()
-        {
-            return GetAlternativeNames(X509Extensions.SubjectAlternativeName);
-        }
+        /// <summary>Return the subject alternative names as a list of (tag number, name) pairs.</summary>
+        /// <returns>The names, or null if the extension is not present.</returns>
+        public virtual IList<IList<object>> GetSubjectAlternativeNames() =>
+            GetAlternativeNames(X509Extensions.SubjectAlternativeName);
 
-        protected virtual GeneralNames GetAlternativeNameExtension(DerObjectIdentifier oid)
-        {
-            Asn1OctetString altNames = GetExtensionValue(oid);
-            if (altNames == null)
-                return null;
+        /// <summary>Return the alternative names extension with the given object identifier.</summary>
+        /// <param name="oid">The object identifier of the extension.</param>
+        // TODO[api] Remove protected access
+        protected virtual GeneralNames GetAlternativeNameExtension(DerObjectIdentifier oid) =>
+            this.GetExtension(oid, GeneralNames.GetInstance);
 
-            Asn1Object asn1Object = X509ExtensionUtilities.FromExtensionValue(altNames);
-
-            return GeneralNames.GetInstance(asn1Object);
-        }
-
+        /// <summary>Return the names in the alternative names extension with the given object identifier.</summary>
+        /// <param name="oid">The object identifier of the extension.</param>
+        /// <returns>The names as (tag number, name) pairs, or null if the extension is not present.</returns>
+        // TODO[api] Remove protected access
         protected virtual IList<IList<object>> GetAlternativeNames(DerObjectIdentifier oid)
         {
             var generalNames = GetAlternativeNameExtension(oid);
@@ -456,6 +380,7 @@ namespace Org.BouncyCastle.X509
             return result;
         }
 
+        /// <summary>Returns the extensions of the certificate, or null for a certificate before version 3.</summary>
         protected override X509Extensions GetX509Extensions() => c.Version >= 3 ? c.Extensions : null;
 
         /// <summary>
@@ -483,6 +408,7 @@ namespace Org.BouncyCastle.X509
             return Arrays.Clone(GetCachedEncoding().GetEncoded());
         }
 
+        /// <summary>Two certificates are equal if their DER encodings are equal.</summary>
         public override bool Equals(object other)
         {
             if (this == other)
@@ -512,6 +438,7 @@ namespace Org.BouncyCastle.X509
                 && Arrays.AreEqual(thisEncoding, thatEncoding);
         }
 
+        /// <summary>Returns a hash code derived from the DER encoding.</summary>
         public override int GetHashCode()
         {
             if (!hashValueSet)
@@ -525,45 +452,30 @@ namespace Org.BouncyCastle.X509
             return hashValue;
         }
 
-        //		public void setBagAttribute(
-        //			DERObjectIdentifier oid,
-        //			DEREncodable        attribute)
-        //		{
-        //			pkcs12Attributes.put(oid, attribute);
-        //			pkcs12Ordering.addElement(oid);
-        //		}
-        //
-        //		public DEREncodable getBagAttribute(
-        //			DERObjectIdentifier oid)
-        //		{
-        //			return (DEREncodable)pkcs12Attributes.get(oid);
-        //		}
-        //
-        //		public Enumeration getBagAttributeKeys()
-        //		{
-        //			return pkcs12Ordering.elements();
-        //		}
-
+        /// <summary>Returns a textual description of the certificate.</summary>
         public override string ToString()
         {
             StringBuilder buf = new StringBuilder();
 
-            buf.Append("  [0]         Version: ").Append(this.Version).AppendLine();
-            buf.Append("         SerialNumber: ").Append(this.SerialNumber).AppendLine();
-            buf.Append("             IssuerDN: ").Append(this.IssuerDN).AppendLine();
-            buf.Append("           Start Date: ").Append(this.NotBefore).AppendLine();
-            buf.Append("           Final Date: ").Append(this.NotAfter).AppendLine();
-            buf.Append("            SubjectDN: ").Append(this.SubjectDN).AppendLine();
-            buf.Append("           Public Key: ").Append(this.GetPublicKey()).AppendLine();
-            buf.Append("  Signature Algorithm: ").Append(this.SigAlgName).AppendLine();
+            buf.Append("  [0]         Version: ").Append(Version).AppendLine();
+            buf.Append("         SerialNumber: ").Append(SerialNumber).AppendLine();
+            buf.Append("             IssuerDN: ").Append(IssuerDN).AppendLine();
+            buf.Append("           Start Date: ").Append(NotBefore).AppendLine();
+            buf.Append("           Final Date: ").Append(NotAfter).AppendLine();
+            buf.Append("            SubjectDN: ").Append(SubjectDN).AppendLine();
+            buf.Append("           Public Key: ").Append(GetPublicKey()).AppendLine();
+            buf.Append("  Signature Algorithm: ").Append(SigAlgName).AppendLine();
 
-            byte[] sig = this.GetSignature();
-            buf.Append("            Signature: ").AppendLine(Hex.ToHexString(sig, 0, 20));
+            byte[] sig = GetSignature();
+            int sigPos = System.Math.Min(20, sig.Length);
 
-            for (int i = 20; i < sig.Length; i += 20)
+            buf.Append("            Signature: ").AppendLine(Hex.ToHexString(sig, 0, sigPos));
+
+            while (sigPos < sig.Length)
             {
-                int len = System.Math.Min(20, sig.Length - i);
-                buf.Append("                       ").AppendLine(Hex.ToHexString(sig, i, len));
+                int next = System.Math.Min(20, sig.Length - sigPos);
+                buf.Append("                       ").AppendLine(Hex.ToHexString(sig, sigPos, next));
+                sigPos += next;
             }
 
             X509Extensions extensions = c.Extensions;
@@ -611,15 +523,14 @@ namespace Org.BouncyCastle.X509
                             }
                             else
                             {
-                                buf.Append(oid.Id);
-                                buf.Append(" value = ").Append(Asn1Dump.DumpAsString(obj));
-                                //buf.Append(" value = ").Append("*****").AppendLine();
+                                buf.Append(oid.GetID());
+                                buf.Append(" value = ");
+                                Asn1Dump.AppendAsString(buf, obj);
                             }
                         }
                         catch (Exception)
                         {
-                            buf.Append(oid.Id);
-                            //buf.Append(" value = ").Append(new string(Hex.encode(ext.getValue().getOctets()))).AppendLine();
+                            buf.Append(oid.GetID());
                             buf.Append(" value = ").Append("*****");
                         }
                     }
@@ -632,16 +543,39 @@ namespace Org.BouncyCastle.X509
             return buf.ToString();
         }
 
+        /// <summary>Check whether the certificate signature is valid for the given public key.</summary>
+        /// <param name="key">The public key of the issuer.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="CertificateException">The signature algorithms in the certificate do not match.</exception>
         // TODO[api] Rename 'key' to 'publicKey'
         public virtual bool IsSignatureValid(AsymmetricKeyParameter key) =>
             CheckSignatureValid(new Asn1VerifierFactory(c.SignatureAlgorithm, key));
 
+        /// <summary>Check whether the certificate signature is valid, using a verifier from the given provider.
+        /// </summary>
+        /// <param name="verifierProvider">A provider of signature verifier factories.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="CertificateException">The signature algorithms in the certificate do not match.</exception>
         public virtual bool IsSignatureValid(IVerifierFactoryProvider verifierProvider) =>
             CheckSignatureValid(verifierProvider.CreateVerifierFactory(c.SignatureAlgorithm));
 
+        /// <summary>Check whether the alternative signature in the certificate's extensions is valid.</summary>
+        /// <remarks>
+        /// The certificate must carry an alternative signature. If the AltSignatureAlgorithm or AltSignatureValue
+        /// extension is missing, this method currently throws <see cref="NullReferenceException"/>.
+        /// </remarks>
+        /// <param name="publicKey">The public key for the alternative signature.</param>
+        /// <returns>true if the alternative signature is valid, false otherwise.</returns>
         public virtual bool IsAlternativeSignatureValid(AsymmetricKeyParameter publicKey) =>
             IsAlternativeSignatureValid(new Asn1VerifierFactoryProvider(publicKey));
 
+        /// <summary>Check whether the alternative signature in the certificate's extensions is valid.</summary>
+        /// <remarks>
+        /// The certificate must carry an alternative signature. If the AltSignatureAlgorithm or AltSignatureValue
+        /// extension is missing, this method currently throws <see cref="NullReferenceException"/>.
+        /// </remarks>
+        /// <param name="verifierProvider">A provider of signature verifier factories.</param>
+        /// <returns>true if the alternative signature is valid, false otherwise.</returns>
         public virtual bool IsAlternativeSignatureValid(IVerifierFactoryProvider verifierProvider)
         {
             var tbsCertificate = c.TbsCertificate;
@@ -671,9 +605,12 @@ namespace Org.BouncyCastle.X509
         /// <summary>
         /// Verify the certificate's signature using the nominated public key.
         /// </summary>
-        /// <param name="key">An appropriate public key parameter object, RsaPublicKeyParameters, DsaPublicKeyParameters or ECDsaPublicKeyParameters</param>
-        /// <returns>True if the signature is valid.</returns>
-        /// <exception cref="Exception">If key submitted is not of the above nominated types.</exception>
+        /// <param name="key">
+        /// An appropriate public key parameter object, RsaPublicKeyParameters, DsaPublicKeyParameters or
+        /// ECDsaPublicKeyParameters
+        /// </param>
+        /// <exception cref="InvalidKeyException">The certificate does not verify with the key.</exception>
+        /// <exception cref="CertificateException">The signature algorithms in the certificate do not match.</exception>
         // TODO[api] Rename 'key' to 'publicKey'
         public virtual void Verify(AsymmetricKeyParameter key)
         {
@@ -693,6 +630,10 @@ namespace Org.BouncyCastle.X509
 
         /// <summary>Verify the certificate's alternative signature using a verifier created using the passed in
         /// verifier provider.</summary>
+        /// <remarks>
+        /// The certificate must carry an alternative signature. If the AltSignatureAlgorithm or AltSignatureValue
+        /// extension is missing, this method currently throws <see cref="NullReferenceException"/>.
+        /// </remarks>
         /// <param name="verifierProvider">An appropriate provider for verifying the certificate's alternative
         /// signature.</param>
         /// <exception cref="Exception">If verifier provider is not appropriate or the certificate alternative signature
@@ -703,12 +644,19 @@ namespace Org.BouncyCastle.X509
                 throw new InvalidKeyException("Public key presented not for certificate alternative signature");
         }
 
+        /// <summary>Verify the certificate signature using the given verifier factory.</summary>
+        /// <param name="verifier">The verifier factory.</param>
+        /// <exception cref="InvalidKeyException">The certificate does not verify.</exception>
         protected virtual void CheckSignature(IVerifierFactory verifier)
         {
             if (!CheckSignatureValid(verifier))
                 throw new InvalidKeyException("Public key presented not for certificate signature");
         }
 
+        /// <summary>Check the certificate signature using the given verifier factory.</summary>
+        /// <param name="verifier">The verifier factory.</param>
+        /// <returns>true if the signature is valid, false otherwise.</returns>
+        /// <exception cref="CertificateException">The signature algorithms in the certificate do not match.</exception>
         protected virtual bool CheckSignatureValid(IVerifierFactory verifier)
         {
             var tbsCertificate = c.TbsCertificate;

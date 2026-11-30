@@ -1,38 +1,43 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 
 namespace Org.BouncyCastle.Bcpg.OpenPgp
 {
-	/// <remarks>
+    /// <remarks>
     /// General class for reading a PGP object stream.
     /// <p>
     /// Note: if this class finds a PgpPublicKey or a PgpSecretKey it
     /// will create a PgpPublicKeyRing, or a PgpSecretKeyRing for each
     /// key found. If all you are trying to do is read a key ring file use
     /// either PgpPublicKeyRingBundle or PgpSecretKeyRingBundle.</p>
-	/// </remarks>
-	public class PgpObjectFactory
+    /// </remarks>
+    public class PgpObjectFactory
     {
         private readonly BcpgInputStream bcpgIn;
 
-		public PgpObjectFactory(Stream inputStream)
+        private bool m_throwForUnknownCriticalPackets = false;
+
+        /// <summary>Create a new <see cref="PgpObjectFactory"/>.</summary>
+        /// <param name="inputStream">The input stream.</param>
+        public PgpObjectFactory(Stream inputStream)
         {
             this.bcpgIn = BcpgInputStream.Wrap(inputStream);
         }
 
+        /// <summary>Create a new <see cref="PgpObjectFactory"/>.</summary>
+        /// <param name="bytes">The bytes.</param>
         public PgpObjectFactory(byte[] bytes)
             : this(new MemoryStream(bytes, false))
         {
         }
 
-		/// <summary>Return the next object in the stream, or null if the end is reached.</summary>
-		/// <exception cref="IOException">On a parse error</exception>
+        /// <summary>Return the next object in the stream, or null if the end is reached.</summary>
+        /// <exception cref="IOException">On a parse error</exception>
         public PgpObject NextPgpObject()
         {
             PacketTag tag = bcpgIn.NextPacketTag();
 
-            if ((int) tag == -1)
+            if ((int)tag == -1)
                 return null;
 
             switch (tag)
@@ -72,14 +77,19 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
             case PacketTag.PublicKey:
                 return new PgpPublicKeyRing(bcpgIn);
-			case PacketTag.PublicSubkey:
-				return PgpPublicKeyRing.ReadSubkey(bcpgIn);
+            case PacketTag.PublicSubkey:
+                return PgpPublicKeyRing.ReadSubkey(bcpgIn);
             case PacketTag.CompressedData:
                 return new PgpCompressedData(bcpgIn);
             case PacketTag.LiteralData:
                 return new PgpLiteralData(bcpgIn);
+            case PacketTag.Trust:
+                return new PgpTrust(bcpgIn);
             case PacketTag.PublicKeyEncryptedSession:
             case PacketTag.SymmetricKeyEncryptedSessionKey:
+            case PacketTag.SymmetricKeyEncrypted:
+            case PacketTag.SymmetricEncryptedIntegrityProtected:
+            case PacketTag.AeadEncData:
                 return new PgpEncryptedDataList(bcpgIn);
             case PacketTag.OnePassSignature:
             {
@@ -93,38 +103,44 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                     }
                     catch (PgpException e)
                     {
-						throw new IOException("can't create one pass signature object: " + e);
-					}
+                        throw new IOException("can't create one pass signature object: " + e);
+                    }
                 }
 
-				return new PgpOnePassSignatureList(l.ToArray());
+                return new PgpOnePassSignatureList(l.ToArray());
             }
             case PacketTag.Marker:
                 return new PgpMarker(bcpgIn);
+            case PacketTag.Padding:
+                return new PgpPadding(bcpgIn);
             case PacketTag.Experimental1:
             case PacketTag.Experimental2:
             case PacketTag.Experimental3:
             case PacketTag.Experimental4:
-				return new PgpExperimental(bcpgIn);
+                return new PgpExperimental(bcpgIn);
+            case PacketTag.ModificationDetectionCode:
+            case PacketTag.UserId:
+            case PacketTag.UserAttribute:
+                return new PgpUnknown(bcpgIn, false);
+            default:
+                return new PgpUnknown(bcpgIn, m_throwForUnknownCriticalPackets);
             }
-
-            throw new IOException("unknown object in stream " + bcpgIn.NextPacketTag());
         }
 
-		/// <summary>
-		/// Return all available objects in a list.
-		/// </summary>
-		/// <returns>An <c>IList</c> containing all objects from this factory, in order.</returns>
-		public IList<PgpObject> AllPgpObjects()
-		{
+        /// <summary>
+        /// Return all available objects in a list.
+        /// </summary>
+        /// <returns>An <c>IList</c> containing all objects from this factory, in order.</returns>
+        public IList<PgpObject> AllPgpObjects()
+        {
             var result = new List<PgpObject>();
-			PgpObject pgpObject;
-			while ((pgpObject = NextPgpObject()) != null)
-			{
-				result.Add(pgpObject);
-			}
-			return result;
-		}
+            PgpObject pgpObject;
+            while ((pgpObject = NextPgpObject()) != null)
+            {
+                result.Add(pgpObject);
+            }
+            return result;
+        }
 
         /// <summary>
         /// Read all available objects, returning only those that are assignable to the specified type.
@@ -143,6 +159,16 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
             }
             return result;
+        }
+
+        /// <summary>
+        /// If set to <c>true</c>, the object factory will throw an <see cref="IOException"/> if it encounters an
+        /// unknown packet with a packet tag within the critical range (0 - 39).
+        /// </summary>
+        public PgpObjectFactory SetThrowForUnknownCriticalPackets(bool throwException)
+        {
+            m_throwForUnknownCriticalPackets = throwException;
+            return this;
         }
     }
 }

@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Pkcs;
@@ -17,10 +16,14 @@ using Org.BouncyCastle.X509;
 
 namespace Org.BouncyCastle.Security
 {
+    /// <summary>A reader and writer for Java KeyStore (JKS) files.</summary>
+    /// <remarks>Entries are looked up by alias, ignoring case.</remarks>
     public class JksStore
     {
         private static readonly int Magic = unchecked((int)0xFEEDFEED);
 
+        /// <remarks>keytool >= v20 removed the NULL parameters from the AlgorithmIdentifier.</remarks>
+        // TODO[api] Follow keytool v20 and remove the NULL parameters as of next major version
         private static readonly AlgorithmIdentifier JksObfuscationAlg = new AlgorithmIdentifier(
             new DerObjectIdentifier("1.3.6.1.4.1.42.2.17.1.1"), DerNull.Instance);
 
@@ -29,6 +32,7 @@ namespace Org.BouncyCastle.Security
         private readonly Dictionary<string, JksKeyEntry> m_keyEntries =
             new Dictionary<string, JksKeyEntry>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Create an empty store.</summary>
         public JksStore()
         {
         }
@@ -63,7 +67,7 @@ namespace Org.BouncyCastle.Security
                 return null;
 
             var epki = keyEntry.keyInfo;
-            if (!JksObfuscationAlg.Equals(epki.EncryptionAlgorithm))
+            if (!X509Utilities.AreEquivalentAlgorithms(JksObfuscationAlg, epki.EncryptionAlgorithm))
                 throw new IOException("unknown encryption algorithm");
 
             byte[] encryptedData = epki.GetEncryptedData();
@@ -105,7 +109,7 @@ namespace Org.BouncyCastle.Security
                 return null;
 
             var epki = keyEntry.keyInfo;
-            if (!JksObfuscationAlg.Equals(epki.EncryptionAlgorithm))
+            if (!X509Utilities.AreEquivalentAlgorithms(JksObfuscationAlg, epki.EncryptionAlgorithm))
                 throw new IOException("unknown encryption algorithm");
 
             byte[] encryptedData = epki.GetEncryptedData();
@@ -199,6 +203,9 @@ namespace Org.BouncyCastle.Security
         }
 #endif
 
+        /// <summary>Return the certificate chain of the key entry with the given alias.</summary>
+        /// <param name="alias">The alias.</param>
+        /// <returns>A copy of the chain, or null if there is no such key entry.</returns>
         public X509Certificate[] GetCertificateChain(string alias)
         {
             if (m_keyEntries.TryGetValue(alias, out var keyEntry))
@@ -207,6 +214,11 @@ namespace Org.BouncyCastle.Security
             return null;
         }
 
+        /// <summary>Return the certificate for the given alias.</summary>
+        /// <param name="alias">The alias.</param>
+        /// <returns>
+        /// The trusted certificate, or the first certificate of a key entry's chain, or null if there is none.
+        /// </returns>
         public X509Certificate GetCertificate(string alias)
         {
             if (m_certificateEntries.TryGetValue(alias, out var certEntry))
@@ -221,6 +233,9 @@ namespace Org.BouncyCastle.Security
             return null;
         }
 
+        /// <summary>Return the creation date of the entry with the given alias.</summary>
+        /// <param name="alias">The alias.</param>
+        /// <returns>The date, or null if there is no such entry.</returns>
         public DateTime? GetCreationDate(string alias)
         {
             if (m_certificateEntries.TryGetValue(alias, out var certEntry))
@@ -338,6 +353,8 @@ namespace Org.BouncyCastle.Security
             m_certificateEntries.Add(alias, new JksTrustedCertEntry(DateTime.UtcNow, cert));
         }
 
+        /// <summary>Delete the entry with the given alias, if there is one.</summary>
+        /// <param name="alias">The alias.</param>
         public void DeleteEntry(string alias)
         {
             if (!m_keyEntries.Remove(alias))
@@ -346,6 +363,7 @@ namespace Org.BouncyCastle.Security
             }
         }
 
+        /// <summary>Gets the aliases of all the entries in the store.</summary>
         public IEnumerable<string> Aliases
         {
             get
@@ -356,26 +374,36 @@ namespace Org.BouncyCastle.Security
             }
         }
 
+        /// <summary>Return whether the store has an entry with the given alias.</summary>
+        /// <param name="alias">The alias.</param>
         public bool ContainsAlias(string alias)
         {
             return IsCertificateEntry(alias) || IsKeyEntry(alias);
         }
 
+        /// <summary>Gets the number of entries in the store.</summary>
         public int Count
         {
             get { return m_certificateEntries.Count + m_keyEntries.Count; }
         }
 
+        /// <summary>Return whether the entry with the given alias is a key entry.</summary>
+        /// <param name="alias">The alias.</param>
         public bool IsKeyEntry(string alias)
         {
             return m_keyEntries.ContainsKey(alias);
         }
 
+        /// <summary>Return whether the entry with the given alias is a trusted certificate entry.</summary>
+        /// <param name="alias">The alias.</param>
         public bool IsCertificateEntry(string alias)
         {
             return m_certificateEntries.ContainsKey(alias);
         }
 
+        /// <summary>Return the alias of the trusted certificate entry holding the given certificate.</summary>
+        /// <param name="cert">The certificate.</param>
+        /// <returns>The alias, or null if the certificate is not in a trusted certificate entry.</returns>
         public string GetCertificateAlias(X509Certificate cert)
         {
             foreach (var entry in m_certificateEntries)
@@ -419,8 +447,18 @@ namespace Org.BouncyCastle.Security
 
         private void SaveStream(Stream stream, IDigest checksumDigest)
         {
-            BinaryWriter bw = new BinaryWriter(new DigestStream(stream, null, checksumDigest));
+            var ds = new DigestStream(stream, null, checksumDigest);
+            using (var bw = new BinaryWriter(ds, Strings.UTF8, leaveOpen: true))
+            {
+                SaveStreamContents(bw);
+            }
 
+            byte[] checksum = DigestUtilities.DoFinal(checksumDigest);
+            stream.Write(checksum, 0, checksum.Length);
+        }
+
+        private void SaveStreamContents(BinaryWriter bw)
+        {
             BinaryWriters.WriteInt32BigEndian(bw, Magic);
             BinaryWriters.WriteInt32BigEndian(bw, 2);
 
@@ -455,10 +493,6 @@ namespace Org.BouncyCastle.Security
                 WriteDateTime(bw, certEntry.date);
                 WriteTypedCertificate(bw, certEntry.cert);
             }
-
-            byte[] checksum = DigestUtilities.DoFinal(checksumDigest);
-            bw.Write(checksum);
-            bw.Flush();
         }
 
         /// <remarks>WARNING: If <paramref name="password"/> is <c>null</c>, no integrity check is performed.</remarks>
@@ -573,7 +607,10 @@ namespace Org.BouncyCastle.Security
         private ErasableByteStream ValidateStream(Stream inputStream, char[] password)
         {
             byte[] rawStore = Streams.ReadAll(inputStream);
-            int checksumPos = rawStore.Length - 20;
+
+            // Only SHA-1 is supported
+            int checksumSize = 20;
+            int checksumPos = GetChecksumPos(rawStore, checksumSize);
 
             if (password != null)
             {
@@ -583,7 +620,7 @@ namespace Org.BouncyCastle.Security
                 byte[] checksum = CalculateChecksum(password, rawStore, 0, checksumPos);
 #endif
 
-                if (!Arrays.FixedTimeEquals(20, checksum, 0, rawStore, checksumPos))
+                if (!Arrays.FixedTimeEquals(checksumSize, checksum, 0, rawStore, checksumPos))
                 {
                     Array.Clear(rawStore, 0, rawStore.Length);
                     throw new IOException("password incorrect or store tampered with");
@@ -598,11 +635,14 @@ namespace Org.BouncyCastle.Security
         private ErasableByteStream ValidateStream(Stream inputStream, ReadOnlySpan<char> password)
         {
             byte[] rawStore = Streams.ReadAll(inputStream);
-            int checksumPos = rawStore.Length - 20;
+
+            // Only SHA-1 is supported
+            int checksumSize = 20;
+            int checksumPos = GetChecksumPos(rawStore, checksumSize);
 
             byte[] checksum = CalculateChecksum(password, rawStore.AsSpan(0, checksumPos));
 
-            if (!Arrays.FixedTimeEquals(20, checksum, 0, rawStore, checksumPos))
+            if (!Arrays.FixedTimeEquals(checksumSize, checksum, 0, rawStore, checksumPos))
             {
                 Array.Clear(rawStore, 0, rawStore.Length);
                 throw new IOException("password incorrect or store tampered with");
@@ -655,6 +695,16 @@ namespace Org.BouncyCastle.Security
             return (X509Certificate[])chain?.Clone();
         }
 
+        /// <exception cref="EndOfStreamException"/>
+        private static int GetChecksumPos(byte[] rawStore, int checksumSize)
+        {
+            // A store is at least the 12-byte header (magic, version, entry count) plus a checksum
+            if (rawStore.Length - checksumSize < 12)
+                throw new EndOfStreamException("Invalid keystore format");
+
+            return rawStore.Length - checksumSize;
+        }
+
         private static string ConvertAlias(string alias)
         {
             return alias.ToLowerInvariant();
@@ -671,7 +721,7 @@ namespace Org.BouncyCastle.Security
             // first java betas in the mid 90's, why who knows? But see
             // https://cryptosense.com/mighty-aphrodite-dark-secrets-of-the-java-keystore/
             //
-            byte[] prefix = Encoding.UTF8.GetBytes("Mighty Aphrodite");
+            byte[] prefix = Strings.ToUtf8ByteArray("Mighty Aphrodite");
             digest.BlockUpdate(prefix);
             return digest;
         }
@@ -686,21 +736,24 @@ namespace Org.BouncyCastle.Security
             // first java betas in the mid 90's, why who knows? But see
             // https://cryptosense.com/mighty-aphrodite-dark-secrets-of-the-java-keystore/
             //
-            byte[] prefix = Encoding.UTF8.GetBytes("Mighty Aphrodite");
+            byte[] prefix = Strings.ToUtf8ByteArray("Mighty Aphrodite");
             digest.BlockUpdate(prefix, 0, prefix.Length);
             return digest;
         }
 #endif
 
-        private static byte[] ReadBufferWithInt16Length(BinaryReader br)
+        private static byte[] ReadBufferWithUInt16Length(BinaryReader br)
         {
-            int length = BinaryReaders.ReadInt16BigEndian(br);
+            int length = BinaryReaders.ReadUInt16BigEndian(br);
             return BinaryReaders.ReadBytesFully(br, length);
         }
 
         private static byte[] ReadBufferWithInt32Length(BinaryReader br)
         {
             int length = BinaryReaders.ReadInt32BigEndian(br);
+            if (length < 0)
+                throw new IOException($"negative length: {length}");
+
             return BinaryReaders.ReadBytesFully(br, length);
         }
 
@@ -732,7 +785,8 @@ namespace Org.BouncyCastle.Security
 
         private static string ReadUtf(BinaryReader br)
         {
-            byte[] mUtfBytes = ReadBufferWithInt16Length(br);
+            // DataInput.readUTF reads an unsigned length
+            byte[] mUtfBytes = ReadBufferWithUInt16Length(br);
 
             int i = 0;
             MemoryStream utfBytes = new MemoryStream(mUtfBytes.Length);
@@ -806,13 +860,26 @@ namespace Org.BouncyCastle.Security
                 }
             }
 
-            return Encoding.UTF8.GetString(utfBytes.ToArray());
+            return Strings.FromByteArray(utfBytes.ToArray());
         }
 
         private static void WriteBufferWithInt32Length(BinaryWriter bw, byte[] buffer)
         {
             BinaryWriters.WriteInt32BigEndian(bw, buffer.Length);
             bw.Write(buffer);
+        }
+
+        /// <exception cref="IOException"/>
+        private static void WriteBufferWithUInt16Length(BinaryWriter bw, byte[] buffer, int length)
+        {
+            if (length < 0 || length > buffer.Length)
+                throw new ArgumentOutOfRangeException(nameof(length));
+
+            if (length > ushort.MaxValue)
+                throw new IOException($"encoded string too long: {length} bytes");
+
+            BinaryWriters.WriteUInt16BigEndian(bw, (ushort)length);
+            bw.Write(buffer, 0, length);
         }
 
         private static void WriteDateTime(BinaryWriter bw, DateTime dateTime)
@@ -829,7 +896,7 @@ namespace Org.BouncyCastle.Security
 
         private static void WriteUtf(BinaryWriter bw, string s)
         {
-            byte[] utfBytes = Encoding.UTF8.GetBytes(s);
+            byte[] utfBytes = Strings.ToUtf8ByteArray(s);
 
             int i = 0;
             MemoryStream mUtfBytes = new MemoryStream();
@@ -887,11 +954,8 @@ namespace Org.BouncyCastle.Security
                 }
             }
 
-            byte[] buffer = mUtfBytes.GetBuffer();
-            short length = Convert.ToInt16(mUtfBytes.Length);
-
-            BinaryWriters.WriteInt16BigEndian(bw, length);
-            bw.Write(buffer, 0, length);
+            // DataOutput.writeUTF writes an unsigned length
+            WriteBufferWithUInt16Length(bw, mUtfBytes.GetBuffer(), Convert.ToInt32(mUtfBytes.Length));
         }
 
         /**
@@ -936,6 +1000,7 @@ namespace Org.BouncyCastle.Security
             {
             }
 
+            /// <summary>Wipe the buffered store contents on disposal.</summary>
             protected override void Dispose(bool disposing)
             {
                 if (disposing)

@@ -49,6 +49,10 @@ namespace Org.BouncyCastle.Crypto.Modes
         private byte[] Stretch = new byte[24];
         private byte[] OffsetMAIN_0 = new byte[16];
 
+        // Previous (nonce, key) seen on Init(true, ...) - used only to reject nonce reuse for encryption.
+        private byte[] lastN = null;
+        private byte[] lastKey = null;
+
         /*
          * PER-ENCRYPTION/DECRYPTION
          */
@@ -63,6 +67,9 @@ namespace Org.BouncyCastle.Crypto.Modes
         // NOTE: The MAC value is preserved after doFinal
         private byte[] macBlock;
 
+        /// <summary>Create a new <see cref="OcbBlockCipher"/>.</summary>
+        /// <param name="hashCipher">The hash cipher.</param>
+        /// <param name="mainCipher">The main cipher.</param>
         public OcbBlockCipher(IBlockCipher hashCipher, IBlockCipher mainCipher)
         {
             if (hashCipher == null)
@@ -81,18 +88,20 @@ namespace Org.BouncyCastle.Crypto.Modes
             this.mainCipher = mainCipher;
         }
 
+        /// <inheritdoc/>
         public virtual string AlgorithmName => mainCipher.AlgorithmName + "/OCB";
 
+        /// <inheritdoc/>
         public virtual IBlockCipher UnderlyingCipher => mainCipher;
 
+        /// <inheritdoc/>
         public virtual void Init(bool forEncryption, ICipherParameters parameters)
         {
             bool oldForEncryption = this.forEncryption;
             this.forEncryption = forEncryption;
             this.macBlock = null;
 
-            KeyParameter keyParameter;
-
+            KeyParameter keyParameter = null;
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             ReadOnlySpan<byte> N;
 #else
@@ -100,30 +109,34 @@ namespace Org.BouncyCastle.Crypto.Modes
 #endif
             if (parameters is AeadParameters aeadParameters)
             {
+                int macSizeInBits = aeadParameters.MacSize;
+                if (macSizeInBits < 64 || macSizeInBits > 128 || macSizeInBits % 8 != 0)
+                    throw new ArgumentException("Invalid value for MAC size: " + macSizeInBits);
+
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
                 N = aeadParameters.Nonce;
 #else
                 N = aeadParameters.GetNonce();
 #endif
                 initialAssociatedText = aeadParameters.GetAssociatedText();
-
-                int macSizeBits = aeadParameters.MacSize;
-                if (macSizeBits < 64 || macSizeBits > 128 || macSizeBits % 8 != 0)
-                    throw new ArgumentException("Invalid value for MAC size: " + macSizeBits);
-
-                macSize = macSizeBits / 8;
+                macSize = macSizeInBits / 8;
                 keyParameter = aeadParameters.Key;
             }
-            else if (parameters is ParametersWithIV parametersWithIV)
+            else if (parameters is ParametersWithIV withIV)
             {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                N = parametersWithIV.IV;
+                N = withIV.InternalIV;
 #else
-                N = parametersWithIV.GetIV();
+                N = withIV.GetIV();
 #endif
                 initialAssociatedText = null;
                 macSize = 16;
-                keyParameter = (KeyParameter) parametersWithIV.Parameters;
+
+                if (withIV.Parameters != null)
+                {
+                    keyParameter = withIV.Parameters as KeyParameter
+                        ?? throw new ArgumentException("invalid parameters passed to OCB");
+                }
             }
             else
             {
@@ -135,6 +148,39 @@ namespace Org.BouncyCastle.Crypto.Modes
 
             if (N.Length > 15)
                 throw new ArgumentException("IV must be no more than 15 bytes");
+
+            // RFC 7253 sec. 5.1 ("It is crucial that, as one encrypts, one does not repeat a nonce"),
+            // and the general AEAD rule of RFC 5116 sec. 2.1, require a distinct nonce per encryption
+            // under a given key; reuse collapses OCB's security (offset and keystream reuse, and per
+            // RFC 7253 makes forgery trivial). That obligation is the caller's, so this guard enforces
+            // it defensively, mirroring GcmBlockCipher. A null key parameter (explicit key re-use) with
+            // a repeated nonce is also caught. A fresh nonce or key, Reset(), or Init for decryption are
+            // all unaffected.
+            if (forEncryption)
+            {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                if (lastN != null && N.SequenceEqual(lastN))
+#else
+                if (lastN != null && Arrays.AreEqual(lastN, N))
+#endif
+                {
+                    if (keyParameter == null)
+                        throw new ArgumentException("cannot reuse nonce for OCB encryption");
+
+                    if (lastKey != null && keyParameter.FixedTimeEquals(lastKey))
+                        throw new ArgumentException("cannot reuse nonce for OCB encryption");
+                }
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            lastN = N.ToArray();
+#else
+            lastN = N;
+#endif
+            if (keyParameter != null)
+            {
+                lastKey = keyParameter.GetKey();
+            }
 
             /*
              * KEY-DEPENDENT INITIALISATION
@@ -198,6 +244,9 @@ namespace Org.BouncyCastle.Crypto.Modes
             }
         }
 
+        /// <summary>Process the nonce.</summary>
+        /// <param name="N">The nonce.</param>
+        /// <returns>The bit offset ("bottom") into the stretched nonce from which Offset_0 is taken.</returns>
         protected virtual int ProcessNonce(byte[] N)
         {
             byte[] nonce = new byte[16];
@@ -262,11 +311,13 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
+        /// <inheritdoc/>
         public virtual int GetBlockSize()
         {
             return BLOCK_SIZE;
         }
 
+        /// <inheritdoc/>
         public virtual byte[] GetMac()
         {
             return macBlock == null
@@ -274,6 +325,7 @@ namespace Org.BouncyCastle.Crypto.Modes
                 : Arrays.Clone(macBlock);
         }
 
+        /// <inheritdoc/>
         public virtual int GetOutputSize(int len)
         {
             int totalData = len + mainBlockPos;
@@ -284,6 +336,7 @@ namespace Org.BouncyCastle.Crypto.Modes
             return totalData < macSize ? 0 : totalData - macSize;
         }
 
+        /// <inheritdoc/>
         public virtual int GetUpdateOutputSize(int len)
         {
             int totalData = len + mainBlockPos;
@@ -298,6 +351,7 @@ namespace Org.BouncyCastle.Crypto.Modes
             return totalData - totalData % BLOCK_SIZE;
         }
 
+        /// <inheritdoc/>
         public virtual void ProcessAadByte(byte input)
         {
             hashBlock[hashBlockPos] = input;
@@ -307,6 +361,7 @@ namespace Org.BouncyCastle.Crypto.Modes
             }
         }
 
+        /// <inheritdoc/>
         public virtual void ProcessAadBytes(byte[] input, int off, int len)
         {
             for (int i = 0; i < len; ++i)
@@ -320,6 +375,7 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual void ProcessAadBytes(ReadOnlySpan<byte> input)
         {
             for (int i = 0; i < input.Length; ++i)
@@ -333,6 +389,7 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
+        /// <inheritdoc/>
         public virtual int ProcessByte(byte input, byte[] output, int outOff)
         {
             mainBlock[mainBlockPos] = input;
@@ -345,6 +402,7 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual int ProcessByte(byte input, Span<byte> output)
         {
             mainBlock[mainBlockPos] = input;
@@ -357,8 +415,11 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
+        /// <inheritdoc/>
         public virtual int ProcessBytes(byte[] input, int inOff, int len, byte[] output, int outOff)
         {
+            Check.DataLength(input, inOff, len, "input buffer too short");
+
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             return ProcessBytes(input.AsSpan(inOff, len), Spans.FromNullable(output, outOff));
 #else
@@ -379,6 +440,7 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual int ProcessBytes(ReadOnlySpan<byte> input, Span<byte> output)
         {
             int len = input.Length;
@@ -398,6 +460,7 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
+        /// <inheritdoc/>
         public virtual int DoFinal(byte[] output, int outOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -491,6 +554,7 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual int DoFinal(Span<byte> output)
         {
             /*
@@ -580,11 +644,14 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
+        /// <inheritdoc/>
         public virtual void Reset()
         {
             Reset(true);
         }
 
+        /// <summary>Set all the bytes of a block to zero.</summary>
+        /// <param name="bs">The block.</param>
         protected virtual void Clear(byte[] bs)
         {
             if (bs != null)
@@ -593,6 +660,9 @@ namespace Org.BouncyCastle.Crypto.Modes
             }
         }
 
+        /// <summary>Get the L value for the given index, extending the table of L values if necessary.</summary>
+        /// <param name="n">The index.</param>
+        /// <returns>The L value.</returns>
         protected virtual byte[] GetLSub(int n)
         {
             while (n >= L.Count)
@@ -602,6 +672,7 @@ namespace Org.BouncyCastle.Crypto.Modes
             return L[n];
         }
 
+        /// <summary>Process a full block of associated data.</summary>
         protected virtual void ProcessHashBlock()
         {
             /*
@@ -611,6 +682,9 @@ namespace Org.BouncyCastle.Crypto.Modes
             hashBlockPos = 0;
         }
 
+        /// <summary>Process a full block of the main message.</summary>
+        /// <param name="output">The buffer to receive the output.</param>
+        /// <param name="outOff">The offset into <paramref name="output"/> at which to start writing.</param>
         protected virtual void ProcessMainBlock(byte[] output, int outOff)
         {
             Check.OutputLength(output, outOff, BLOCK_SIZE, "output buffer too short");
@@ -642,6 +716,8 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Process a full block of the main message.</summary>
+        /// <param name="output">The buffer to receive the output.</param>
         protected virtual void ProcessMainBlock(Span<byte> output)
         {
             Check.OutputLength(output, BLOCK_SIZE, "output buffer too short");
@@ -673,6 +749,8 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
+        /// <summary>Reset the cipher.</summary>
+        /// <param name="clearMac">true to clear the MAC value as well.</param>
         protected virtual void Reset(bool clearMac)
         {
             Clear(hashBlock);
@@ -700,6 +778,8 @@ namespace Org.BouncyCastle.Crypto.Modes
             }
         }
 
+        /// <summary>Update the hash of the associated data with an L value.</summary>
+        /// <param name="LSub">The L value to use.</param>
         protected virtual void UpdateHASH(byte[] LSub)
         {
             Xor(OffsetHASH, LSub);
@@ -708,6 +788,9 @@ namespace Org.BouncyCastle.Crypto.Modes
             Xor(Sum, hashBlock);
         }
 
+        /// <summary>Double a block in GF(2^128).</summary>
+        /// <param name="block">The block.</param>
+        /// <returns>The doubled block.</returns>
         protected static byte[] OCB_double(byte[] block)
         {
             byte[] result = new byte[16];
@@ -721,6 +804,12 @@ namespace Org.BouncyCastle.Crypto.Modes
             return result;
         }
 
+        /// <summary>
+        /// Pad a partial block in place with OCB 10* padding: a 0x80 byte at pos, then zero bytes up to the end of
+        /// the 16-byte block.
+        /// </summary>
+        /// <param name="block">The block, whose first <paramref name="pos"/> bytes hold the partial data.</param>
+        /// <param name="pos">The position at which the padding starts.</param>
         protected static void OCB_extend(byte[] block, int pos)
         {
             block[pos] = (byte) 0x80;
@@ -730,11 +819,18 @@ namespace Org.BouncyCastle.Crypto.Modes
             }
         }
 
+        /// <summary>Count the number of trailing zero bits of a value.</summary>
+        /// <param name="x">The value.</param>
+        /// <returns>The number of trailing zero bits.</returns>
         protected static int OCB_ntz(long x)
         {
             return Longs.NumberOfTrailingZeros(x);
         }
 
+        /// <summary>Shift a block one bit to the left.</summary>
+        /// <param name="block">The block to shift.</param>
+        /// <param name="output">The buffer to receive the shifted block.</param>
+        /// <returns>The bit shifted out of the top.</returns>
         protected static int ShiftLeft(byte[] block, byte[] output)
         {
             int i = 16;
@@ -748,6 +844,9 @@ namespace Org.BouncyCastle.Crypto.Modes
             return (int)bit;
         }
 
+        /// <summary>Exclusive-or one block into another.</summary>
+        /// <param name="block">The block that is updated.</param>
+        /// <param name="val">The block to exclusive-or in.</param>
         protected static void Xor(byte[] block, byte[] val)
         {
             Bytes.XorTo(16, val, block);

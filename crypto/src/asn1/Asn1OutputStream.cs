@@ -3,13 +3,14 @@ using System.Diagnostics;
 using System.IO;
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 using System.Buffers.Binary;
-using System.Numerics;
 #endif
 
+using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.IO;
 
 namespace Org.BouncyCastle.Asn1
 {
+    /// <summary>Stream for writing ASN.1 objects with a chosen encoding (BER, DL or DER).</summary>
     public class Asn1OutputStream
         : FilterStream
     {
@@ -17,11 +18,23 @@ namespace Org.BouncyCastle.Asn1
         internal const int EncodingDL = 2;
         internal const int EncodingDer = 3;
 
+        /// <summary>Create an output stream that uses the default encoding.</summary>
+        /// <param name="output">The stream to write to.</param>
+        /// <returns>The new stream.</returns>
         public static Asn1OutputStream Create(Stream output) => new Asn1OutputStream(output, leaveOpen: false);
 
+        /// <summary>Create an output stream that uses the given encoding.</summary>
+        /// <param name="output">The stream to write to.</param>
+        /// <param name="encoding">The encoding to use, for example "DER" or "BER".</param>
+        /// <returns>The new stream.</returns>
         public static Asn1OutputStream Create(Stream output, string encoding) =>
             Create(output, encoding, leaveOpen: false);
 
+        /// <summary>Create an output stream that uses the given encoding.</summary>
+        /// <param name="output">The stream to write to.</param>
+        /// <param name="encoding">The encoding to use, for example "DER" or "BER".</param>
+        /// <param name="leaveOpen">true to leave the underlying stream open when this stream is disposed.</param>
+        /// <returns>The new stream.</returns>
         public static Asn1OutputStream Create(Stream output, string encoding, bool leaveOpen)
         {
             if (Asn1Encodable.Der.Equals(encoding))
@@ -45,6 +58,9 @@ namespace Org.BouncyCastle.Asn1
 
         private readonly bool m_leaveOpen;
 
+        /// <summary>Create a new <see cref="Asn1OutputStream"/>.</summary>
+        /// <param name="output">The buffer to write the output to.</param>
+        /// <param name="leaveOpen">true if leave open, false otherwise.</param>
         protected internal Asn1OutputStream(Stream output, bool leaveOpen)
             : base(output)
         {
@@ -54,6 +70,7 @@ namespace Org.BouncyCastle.Asn1
             m_leaveOpen = leaveOpen;
         }
 
+        /// <inheritdoc/>
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -71,6 +88,8 @@ namespace Org.BouncyCastle.Asn1
             }
         }
 
+        /// <summary>Write an object to the stream.</summary>
+        /// <param name="asn1Encodable">The object to write.</param>
         public virtual void WriteObject(Asn1Encodable asn1Encodable)
         {
             if (null == asn1Encodable)
@@ -80,6 +99,8 @@ namespace Org.BouncyCastle.Asn1
             FlushInternal();
         }
 
+        /// <summary>Write an object to the stream.</summary>
+        /// <param name="asn1Object">The object to write.</param>
         public virtual void WriteObject(Asn1Object asn1Object)
         {
             if (null == asn1Object)
@@ -97,79 +118,16 @@ namespace Org.BouncyCastle.Asn1
             }
         }
 
-        internal virtual int Encoding
-        {
-            get { return EncodingBer; }
-        }
+        internal virtual int Encoding => EncodingBer;
 
         private void FlushInternal()
         {
             // Placeholder to support future internal buffering
         }
 
-        internal void WriteDL(int dl)
-        {
-            if (dl < 128)
-            {
-                Debug.Assert(dl >= 0);
-                WriteByte((byte)dl);
-                return;
-            }
+        internal void WriteDL(int dl) => WriteDL(s, dl);
 
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Span<byte> encoding = stackalloc byte[5];
-            BinaryPrimitives.WriteUInt32BigEndian(encoding[1..], (uint)dl);
-            int leadingZeroBytes = BitOperations.LeadingZeroCount((uint)dl) / 8;
-            encoding[leadingZeroBytes] = (byte)(0x84 - leadingZeroBytes);
-            Write(encoding[leadingZeroBytes..]);
-#else
-            byte[] stack = new byte[5];
-            int pos = stack.Length;
-
-            do
-            {
-                stack[--pos] = (byte)dl;
-                dl >>= 8;
-            }
-            while (dl > 0);
-
-            int count = stack.Length - pos;
-            stack[--pos] = (byte)(0x80 | count);
-
-            Write(stack, pos, count + 1);
-#endif
-        }
-
-        internal void WriteIdentifier(int flags, int tagNo)
-        {
-            if (tagNo < 31)
-            {
-                WriteByte((byte)(flags | tagNo));
-                return;
-            }
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Span<byte> stack = stackalloc byte[6];
-#else
-            byte[] stack = new byte[6];
-#endif
-            int pos = stack.Length;
-
-            stack[--pos] = (byte)(tagNo & 0x7F);
-            while (tagNo > 127)
-            {
-                tagNo >>= 7;
-                stack[--pos] = (byte)(tagNo & 0x7F | 0x80);
-            }
-
-            stack[--pos] = (byte)(flags | 0x1F);
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Write(stack[pos..]);
-#else
-            Write(stack, pos, stack.Length - pos);
-#endif
-        }
+        internal void WriteIdentifier(int flags, int tagNo) => WriteIdentifier(s, flags, tagNo);
 
         internal static IAsn1Encoding[] GetContentsEncodings(int encoding, Asn1Encodable[] elements)
         {
@@ -216,20 +174,14 @@ namespace Org.BouncyCastle.Asn1
             return length;
         }
 
-        internal static int GetLengthOfEncodingDL(int tagNo, int contentsLength)
-        {
-            return GetLengthOfIdentifier(tagNo) + GetLengthOfDL(contentsLength) + contentsLength;
-        }
+        internal static int GetLengthOfEncodingDL(int tagNo, int contentsLength) =>
+            GetLengthOfIdentifier(tagNo) + GetLengthOfDL(contentsLength) + contentsLength;
 
-        internal static int GetLengthOfEncodingIL(int tagNo, IAsn1Encoding contentsEncoding)
-        {
-            return GetLengthOfIdentifier(tagNo) + 3 + contentsEncoding.GetLength();
-        }
+        internal static int GetLengthOfEncodingIL(int tagNo, IAsn1Encoding contentsEncoding) =>
+            GetLengthOfIdentifier(tagNo) + 3 + contentsEncoding.GetLength();
 
-        internal static int GetLengthOfEncodingIL(int tagNo, IAsn1Encoding[] contentsEncodings)
-        {
-            return GetLengthOfIdentifier(tagNo) + 3 + GetLengthOfContents(contentsEncodings);
-        }
+        internal static int GetLengthOfEncodingIL(int tagNo, IAsn1Encoding[] contentsEncodings) =>
+            GetLengthOfIdentifier(tagNo) + 3 + GetLengthOfContents(contentsEncodings);
 
         internal static int GetLengthOfIdentifier(int tagNo)
         {
@@ -242,6 +194,70 @@ namespace Org.BouncyCastle.Asn1
                 ++length;
             }
             return length;
+        }
+
+        internal static void WriteDL(Stream output, int dl)
+        {
+            if (dl < 128)
+            {
+                Debug.Assert(dl >= 0);
+                output.WriteByte((byte)dl);
+                return;
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            Span<byte> encoding = stackalloc byte[5];
+            BinaryPrimitives.WriteUInt32BigEndian(encoding[1..], (uint)dl);
+            int leadingZeroBytes = Integers.NumberOfLeadingZeros(dl) / 8;
+            encoding[leadingZeroBytes] = (byte)(0x84 - leadingZeroBytes);
+            output.Write(encoding[leadingZeroBytes..]);
+#else
+            byte[] stack = new byte[5];
+            int pos = stack.Length;
+
+            do
+            {
+                stack[--pos] = (byte)dl;
+                dl >>= 8;
+            }
+            while (dl > 0);
+
+            int count = stack.Length - pos;
+            stack[--pos] = (byte)(0x80 | count);
+
+            output.Write(stack, pos, count + 1);
+#endif
+        }
+
+        internal static void WriteIdentifier(Stream output, int flags, int tagNo)
+        {
+            if (tagNo < 31)
+            {
+                output.WriteByte((byte)(flags | tagNo));
+                return;
+            }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            Span<byte> stack = stackalloc byte[6];
+#else
+            byte[] stack = new byte[6];
+#endif
+            int pos = stack.Length;
+
+            stack[--pos] = (byte)(tagNo & 0x7F);
+            while (tagNo > 127)
+            {
+                tagNo >>= 7;
+                stack[--pos] = (byte)(tagNo & 0x7F | 0x80);
+            }
+
+            stack[--pos] = (byte)(flags | 0x1F);
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            output.Write(stack[pos..]);
+#else
+            output.Write(stack, pos, stack.Length - pos);
+#endif
         }
     }
 }

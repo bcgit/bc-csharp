@@ -1,6 +1,5 @@
 ﻿using System;
 
-using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Security;
@@ -55,14 +54,22 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
     /// </summary>
     public class JPakeParticipant
     {
+        /// <summary>State value: the participant has been initialized.</summary>
         // Possible internal states.  Used for state checking.
         public static readonly int STATE_INITIALIZED = 0;
+        /// <summary>State value: round 1 payload has been created.</summary>
         public static readonly int STATE_ROUND_1_CREATED = 10;
+        /// <summary>State value: round 1 payload from the other participant has been validated.</summary>
         public static readonly int STATE_ROUND_1_VALIDATED = 20;
+        /// <summary>State value: round 2 payload has been created.</summary>
         public static readonly int STATE_ROUND_2_CREATED = 30;
+        /// <summary>State value: round 2 payload from the other participant has been validated.</summary>
         public static readonly int STATE_ROUND_2_VALIDATED = 40;
+        /// <summary>State value: the shared key has been calculated.</summary>
         public static readonly int STATE_KEY_CALCULATED = 50;
+        /// <summary>State value: round 3 payload has been created.</summary>
         public static readonly int STATE_ROUND_3_CREATED = 60;
+        /// <summary>State value: round 3 payload from the other participant has been validated.</summary>
         public static readonly int STATE_ROUND_3_VALIDATED = 70;
 
         // Unique identifier of this participant.
@@ -78,7 +85,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
 
         // Digest to use during calculations.
         private IDigest digest;
-        
+
         // Source of secure random data.
         private readonly SecureRandom random;
 
@@ -114,7 +121,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
         /// a SHA-256 digest, and a default SecureRandom implementation.
         ///
         /// After construction, the State state will be STATE_INITIALIZED.
-        /// 
+        ///
         /// Throws NullReferenceException if any argument is null. Throws
         /// ArgumentException if password is empty.
         /// </summary>
@@ -131,7 +138,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
         /// a SHA-256 digest, and a default SecureRandom implementation.
         ///
         /// After construction, the State state will be STATE_INITIALIZED.
-        /// 
+        ///
         /// Throws NullReferenceException if any argument is null. Throws
         /// ArgumentException if password is empty.
         /// </summary>
@@ -149,7 +156,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
         /// Constructor for a new JPakeParticipant.
         ///
         /// After construction, the State state will be STATE_INITIALIZED.
-        /// 
+        ///
         /// Throws NullReferenceException if any argument is null. Throws
         /// ArgumentException if password is empty.
         /// </summary>
@@ -177,13 +184,13 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
             this.participantId = participantId;
 
             // Create a defensive copy so as to fully encapsulate the password.
-            // 
+            //
             // This array will contain the password for the lifetime of this
             // participant BEFORE CalculateKeyingMaterial() is called.
-            // 
+            //
             // i.e. When CalculateKeyingMaterial() is called, the array will be cleared
             // in order to remove the password from memory.
-            // 
+            //
             // The caller is responsible for clearing the original password array
             // given as input to this constructor.
             this.password = new char[password.Length];
@@ -222,8 +229,8 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
             this.x1 = JPakeUtilities.GenerateX1(q, random);
             this.x2 = JPakeUtilities.GenerateX2(q, random);
 
-            this.gx1 = JPakeUtilities.CalculateGx(p, g, x1);
-            this.gx2 = JPakeUtilities.CalculateGx(p, g, x2);
+            this.gx1 = JPakeUtilities.CalculateGx(p, q, g, x1, random);
+            this.gx2 = JPakeUtilities.CalculateGx(p, q, g, x2, random);
             BigInteger[] knowledgeProofForX1 = JPakeUtilities.CalculateZeroKnowledgeProof(p, q, g, gx1, x1, participantId, digest, random);
             BigInteger[] knowledgeProofForX2 = JPakeUtilities.CalculateZeroKnowledgeProof(p, q, g, gx2, x2, participantId, digest, random);
 
@@ -238,7 +245,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
         /// Must be called prior to CreateRound2PayloadToSend().
         ///
         /// After execution, the State state will be  STATE_ROUND_1_VALIDATED.
-        /// 
+        ///
         /// Throws CryptoException if validation fails. Throws InvalidOperationException
         /// if called multiple times.
         /// </summary>
@@ -257,7 +264,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
             JPakeUtilities.ValidateParticipantIdsDiffer(participantId, round1PayloadReceived.ParticipantId);
             JPakeUtilities.ValidateGx4(gx4);
             JPakeUtilities.ValidateZeroKnowledgeProof(p, q, g, gx3, knowledgeProofForX3, round1PayloadReceived.ParticipantId, digest);
-            JPakeUtilities.ValidateZeroKnowledgeProof(p, q, g, gx4, knowledgeProofForX4, round1PayloadReceived.ParticipantId, digest); 
+            JPakeUtilities.ValidateZeroKnowledgeProof(p, q, g, gx4, knowledgeProofForX4, round1PayloadReceived.ParticipantId, digest);
             this.state = STATE_ROUND_1_VALIDATED;
         }
 
@@ -280,7 +287,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
             BigInteger gA = JPakeUtilities.CalculateGA(p, gx1, gx3, gx4);
             BigInteger s = JPakeUtilities.CalculateS(q, password);
             BigInteger x2s = JPakeUtilities.CalculateX2s(q, x2, s);
-            BigInteger A = JPakeUtilities.CalculateA(p, q, gA, x2s);
+            BigInteger A = JPakeUtilities.CalculateA(p, q, gA, x2s, random);
             BigInteger[] knowledgeProofForX2s = JPakeUtilities.CalculateZeroKnowledgeProof(p, q, gA, A, x2s, participantId, digest, random);
 
             this.state = STATE_ROUND_2_CREATED;
@@ -337,7 +344,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
         /// The keying material will be in the range <tt>[0, p-1]</tt>.
         ///
         /// ValidateRound2PayloadReceived(JPakeRound2Payload) must be called prior to this method.
-        /// 
+        ///
         /// As a side effect, the internal password array is cleared, since it is no longer needed.
         ///
         /// After execution, the State state will be STATE_KEY_CALCULATED.
@@ -359,12 +366,12 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
             Array.Clear(password, 0, password.Length);
             this.password = null;
 
-            BigInteger keyingMaterial = JPakeUtilities.CalculateKeyingMaterial(p, q, gx4, x2, s, b);
+            BigInteger keyingMaterial = JPakeUtilities.CalculateKeyingMaterial(p, q, gx4, x2, s, b, random);
 
             // Clear the ephemeral private key fields as well.
             // Note that we're relying on the garbage collector to do its job to clean these up.
             // The old objects will hang around in memory until the garbage collector destroys them.
-            // 
+            //
             // If the ephemeral private keys x1 and x2 are leaked,
             // the attacker might be able to brute-force the password.
             this.x1 = null;
@@ -387,7 +394,7 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
         /// Throws InvalidOperationException if called prior to CalculateKeyingMaterial, or multiple
         /// times.
         /// </summary>
-        /// <param name="keyingMaterial">The keying material as returned from CalculateKeyingMaterial().</param> 
+        /// <param name="keyingMaterial">The keying material as returned from CalculateKeyingMaterial().</param>
         public virtual JPakeRound3Payload CreateRound3PayloadToSend(BigInteger keyingMaterial)
         {
             if (this.state >= STATE_ROUND_3_CREATED)
@@ -416,12 +423,12 @@ namespace Org.BouncyCastle.Crypto.Agreement.JPake
         /// See JPakeParticipant for more details on round 3.
         ///
         /// After execution, the State state will be STATE_ROUND_3_VALIDATED.
-        /// 
+        ///
         /// Throws CryptoException if validation fails. Throws InvalidOperationException if called prior to
         /// CalculateKeyingMaterial or multiple times
         /// </summary>
-        /// <param name="round3PayloadReceived">The round 3 payload received from the other participant.</param> 
-        /// <param name="keyingMaterial">The keying material as returned from CalculateKeyingMaterial().</param> 
+        /// <param name="round3PayloadReceived">The round 3 payload received from the other participant.</param>
+        /// <param name="keyingMaterial">The keying material as returned from CalculateKeyingMaterial().</param>
         public virtual void ValidateRound3PayloadReceived(JPakeRound3Payload round3PayloadReceived, BigInteger keyingMaterial)
         {
             if (this.state >= STATE_ROUND_3_VALIDATED)

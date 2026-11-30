@@ -1,9 +1,10 @@
 namespace Org.BouncyCastle.Bcpg.OpenPgp
 {
-	public abstract class PgpObject
-	{
-		internal PgpObject()
-		{
-		}
-	}
+    /// <summary>Base class for OpenPGP objects.</summary>
+    public abstract class PgpObject
+    {
+        internal PgpObject()
+        {
+        }
+    }
 }

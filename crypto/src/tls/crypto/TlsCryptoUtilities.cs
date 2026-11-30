@@ -2,6 +2,7 @@
 using System.IO;
 
 using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.GM;
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.Rosstandart;
@@ -9,11 +10,15 @@ using Org.BouncyCastle.Asn1.X509;
 
 namespace Org.BouncyCastle.Tls.Crypto
 {
+    /// <summary>Utility methods for the TLS crypto layer.</summary>
     public abstract class TlsCryptoUtilities
     {
         // "tls13 "
         private static readonly byte[] Tls13Prefix = new byte[] { 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20 };
 
+        /// <summary>Get the crypto hash algorithm for a TLS hash algorithm.</summary>
+        /// <param name="hashAlgorithm">The TLS hash algorithm.</param>
+        /// <returns>The crypto hash algorithm.</returns>
         public static int GetHash(short hashAlgorithm)
         {
             switch (hashAlgorithm)
@@ -35,6 +40,9 @@ namespace Org.BouncyCastle.Tls.Crypto
             }
         }
 
+        /// <summary>Get the crypto hash algorithm used by an HMAC algorithm.</summary>
+        /// <param name="macAlgorithm">The MAC algorithm.</param>
+        /// <returns>The crypto hash algorithm.</returns>
         public static int GetHashForHmac(int macAlgorithm)
         {
             switch (macAlgorithm)
@@ -54,6 +62,9 @@ namespace Org.BouncyCastle.Tls.Crypto
             }
         }
 
+        /// <summary>Get the crypto hash algorithm used by a PRF algorithm.</summary>
+        /// <param name="prfAlgorithm">The PRF algorithm.</param>
+        /// <returns>The crypto hash algorithm.</returns>
         public static int GetHashForPrf(int prfAlgorithm)
         {
             switch (prfAlgorithm)
@@ -76,6 +87,9 @@ namespace Org.BouncyCastle.Tls.Crypto
             }
         }
 
+        /// <summary>Get the internal block size in bytes of a hash algorithm.</summary>
+        /// <param name="cryptoHashAlgorithm">The crypto hash algorithm.</param>
+        /// <returns>The internal size in bytes.</returns>
         public static int GetHashInternalSize(int cryptoHashAlgorithm)
         {
             switch (cryptoHashAlgorithm)
@@ -95,6 +109,9 @@ namespace Org.BouncyCastle.Tls.Crypto
             }
         }
 
+        /// <summary>Get the output size in bytes of a hash algorithm.</summary>
+        /// <param name="cryptoHashAlgorithm">The crypto hash algorithm.</param>
+        /// <returns>The output size in bytes.</returns>
         public static int GetHashOutputSize(int cryptoHashAlgorithm)
         {
             switch (cryptoHashAlgorithm)
@@ -118,6 +135,9 @@ namespace Org.BouncyCastle.Tls.Crypto
             }
         }
 
+        /// <summary>Get the object identifier of a hash algorithm.</summary>
+        /// <param name="cryptoHashAlgorithm">The crypto hash algorithm.</param>
+        /// <returns>The object identifier.</returns>
         public static DerObjectIdentifier GetOidForHash(int cryptoHashAlgorithm)
         {
             switch (cryptoHashAlgorithm)
@@ -134,9 +154,8 @@ namespace Org.BouncyCastle.Tls.Crypto
                 return NistObjectIdentifiers.IdSha384;
             case CryptoHashAlgorithm.sha512:
                 return NistObjectIdentifiers.IdSha512;
-            // TODO[RFC 8998]
-            //case CryptoHashAlgorithm.sm3:
-            //    return GMObjectIdentifiers.sm3;
+            case CryptoHashAlgorithm.sm3:
+                return GMObjectIdentifiers.sm3;
             case CryptoHashAlgorithm.gostr3411_2012_256:
                 return RosstandartObjectIdentifiers.id_tc26_gost_3411_12_256;
             default:
@@ -144,6 +163,9 @@ namespace Org.BouncyCastle.Tls.Crypto
             }
         }
 
+        /// <summary>Get the crypto signature algorithm for a TLS signature algorithm.</summary>
+        /// <param name="signatureAlgorithm">The TLS signature algorithm.</param>
+        /// <returns>The crypto signature algorithm.</returns>
         public static int GetSignature(short signatureAlgorithm)
         {
             switch (signatureAlgorithm)

@@ -7,14 +7,15 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Asn1
 {
+    /// <summary>ASN.1 BIT STRING with DER encoding.</summary>
     public class DerBitString
-		: DerStringBase, Asn1BitStringParser
+        : DerStringBase, Asn1BitStringParser
     {
         internal class Meta : Asn1UniversalType
         {
             internal static readonly Asn1UniversalType Instance = new Meta();
 
-            private Meta() : base(typeof(DerBitString), Asn1Tags.BitString) { }
+            private Meta() : base(typeof(DerBitString), Asn1Tags.BitString) {}
 
             internal override Asn1Object FromImplicitPrimitive(DerOctetString octetString)
             {
@@ -29,16 +30,38 @@ namespace Org.BouncyCastle.Asn1
 
         internal static readonly byte[] EmptyOctetsContents = new byte[]{ 0x00 };
 
-        private static readonly char[] table
-			= { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
+        private static readonly char[] table =
+        {
+            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'
+        };
 
-		public static DerBitString GetInstance(object obj)
-		{
+        /// <summary>
+        /// Create a DER bit string from its data bytes, with no unused bits, or return null if the data is null.
+        /// </summary>
+        /// <param name="contents">
+        /// The bit string data, without a leading unused-bits byte (0 unused bits is implied), or null.
+        /// </param>
+        /// <returns>The new bit string, or null.</returns>
+        public static DerBitString FromContentsOptional(byte[] contents)
+        {
+            if (contents == null)
+                return null;
+
+            return new DerBitString(contents);
+        }
+
+        /// <summary>Return an <see cref="DerBitString"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="DerBitString"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="DerBitString"/>, or null if <paramref name="obj"/> is null.</returns>
+        public static DerBitString GetInstance(object obj)
+        {
             if (obj == null)
                 return null;
 
-			if (obj is DerBitString derBitString)
-				return derBitString;
+            if (obj is DerBitString derBitString)
+                return derBitString;
 
             if (obj is IAsn1Convertible asn1Convertible)
             {
@@ -53,18 +76,26 @@ namespace Org.BouncyCastle.Asn1
                 }
                 catch (IOException e)
                 {
-                    throw new ArgumentException("failed to construct BIT STRING from byte[]: " + e.Message);
+                    throw new ArgumentException("failed to construct BIT STRING from byte[]", nameof(obj), e);
                 }
             }
 
-            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj));
-		}
-
-        public static DerBitString GetInstance(Asn1TaggedObject obj, bool isExplicit)
-        {
-            return (DerBitString)Meta.Instance.GetContextInstance(obj, isExplicit);
+            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
+        /// <summary>Return an <see cref="DerBitString"/> from a tagged object.</summary>
+        /// <param name="obj">The tagged object.</param>
+        /// <param name="isExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerBitString"/>.</returns>
+        public static DerBitString GetInstance(Asn1TaggedObject obj, bool isExplicit)
+        {
+            return (DerBitString)Meta.Instance.GetContextTagged(obj, isExplicit);
+        }
+
+        /// <summary>Return an <see cref="DerBitString"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>The <see cref="DerBitString"/>, or null if <paramref name="element"/> is of another type.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static DerBitString GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -76,6 +107,10 @@ namespace Org.BouncyCastle.Asn1
             return null;
         }
 
+        /// <summary>Return an <see cref="DerBitString"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerBitString"/>.</returns>
         public static DerBitString GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
             return (DerBitString)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
@@ -83,6 +118,9 @@ namespace Org.BouncyCastle.Asn1
 
         internal readonly byte[] m_contents;
 
+        /// <summary>Create a new <see cref="DerBitString"/>.</summary>
+        /// <param name="data">The data.</param>
+        /// <param name="padBits">The number of unused bits in the last octet.</param>
         public DerBitString(byte data, int padBits)
         {
             if (padBits > 7 || padBits < 0)
@@ -91,17 +129,19 @@ namespace Org.BouncyCastle.Asn1
             m_contents = new byte[]{ (byte)padBits, data };
         }
 
+        /// <summary>Create a new <see cref="DerBitString"/>.</summary>
+        /// <param name="data">The data.</param>
         public DerBitString(byte[] data)
             : this(data, 0)
         {
         }
 
         /**
-		 * @param data the octets making up the bit string.
-		 * @param padBits the number of extra bits at the end of the string.
-		 */
+         * @param data the octets making up the bit string.
+         * @param padBits the number of extra bits at the end of the string.
+         */
         public DerBitString(byte[] data, int padBits)
-		{
+        {
             if (data == null)
                 throw new ArgumentNullException(nameof(data));
             if (padBits < 0 || padBits > 7)
@@ -113,11 +153,16 @@ namespace Org.BouncyCastle.Asn1
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Create a new <see cref="DerBitString"/>.</summary>
+        /// <param name="data">The data.</param>
         public DerBitString(ReadOnlySpan<byte> data)
             : this(data, 0)
         {
         }
 
+        /// <summary>Create a new <see cref="DerBitString"/>.</summary>
+        /// <param name="data">The data.</param>
+        /// <param name="padBits">The number of unused bits in the last octet.</param>
         public DerBitString(ReadOnlySpan<byte> data, int padBits)
         {
             if (padBits < 0 || padBits > 7)
@@ -129,6 +174,8 @@ namespace Org.BouncyCastle.Asn1
         }
 #endif
 
+        /// <summary>Create a new <see cref="DerBitString"/>.</summary>
+        /// <param name="namedBits">The named bits.</param>
         public DerBitString(int namedBits)
         {
             if (namedBits == 0)
@@ -137,7 +184,7 @@ namespace Org.BouncyCastle.Asn1
                 return;
             }
 
-            int bits = 32 - Integers.NumberOfLeadingZeros(namedBits);
+            int bits = Integers.BitLength(namedBits);
             int bytes = (bits + 7) / 8;
             Debug.Assert(0 < bytes && bytes <= 4);
 
@@ -152,23 +199,22 @@ namespace Org.BouncyCastle.Asn1
             Debug.Assert((namedBits & 0xFF) != 0);
             data[bytes] = (byte)namedBits;
 
-            int padBits = 0;
-            while ((namedBits & (1 << padBits)) == 0)
-            {
-                ++padBits;
-            }
-
+            int padBits = Integers.NumberOfTrailingZeros(namedBits);
             Debug.Assert(padBits < 8);
             data[0] = (byte)padBits;
 
             m_contents = data;
         }
 
+        /// <summary>Create a new <see cref="DerBitString"/>.</summary>
+        /// <param name="obj">The object.</param>
         public DerBitString(IAsn1Convertible obj)
             : this(obj.ToAsn1Object())
         {
         }
 
+        /// <summary>Create a new <see cref="DerBitString"/>.</summary>
+        /// <param name="obj">The object.</param>
         public DerBitString(Asn1Encodable obj)
             : this(contents: GetDerContents(obj), check: false)
         {
@@ -228,8 +274,9 @@ namespace Org.BouncyCastle.Asn1
         }
 #endif
 
+        /// <summary>Return the bytes.</summary>
         public virtual byte[] GetBytes()
-		{
+        {
             if (m_contents.Length == 1)
                 return Asn1OctetString.EmptyOctets;
 
@@ -240,19 +287,23 @@ namespace Org.BouncyCastle.Asn1
             return rv;
         }
 
+        /// <summary>Return the bytes length.</summary>
         public virtual int GetBytesLength() => m_contents.Length - 1;
 
+        /// <summary>Determine whether the bit string consists of a whole number of octets.</summary>
+        /// <returns>true if no bits are unused in the last octet, false otherwise.</returns>
         public virtual bool IsOctetAligned() => PadBits == 0;
 
+        /// <inheritdoc/>
         public virtual int PadBits => m_contents[0];
 
-		/**
-		 * @return the value of the bit string as an int (truncating if necessary)
-		 */
+        /**
+         * @return the value of the bit string as an int (truncating if necessary)
+         */
         public virtual int IntValue
-		{
-			get
-			{
+        {
+            get
+            {
                 int value = 0, end = System.Math.Min(5, m_contents.Length - 1);
                 for (int i = 1; i < end; ++i)
                 {
@@ -266,7 +317,7 @@ namespace Org.BouncyCastle.Asn1
                 }
                 return value;
             }
-		}
+        }
 
         internal override IAsn1Encoding GetEncoding(int encoding)
         {
@@ -332,8 +383,9 @@ namespace Org.BouncyCastle.Asn1
             return new PrimitiveDerEncoding(tagClass, tagNo, m_contents);
         }
 
+        /// <inheritdoc/>
         protected override int Asn1GetHashCode()
-		{
+        {
             if (m_contents.Length < 2)
                 return 1;
 
@@ -348,8 +400,9 @@ namespace Org.BouncyCastle.Asn1
             return hc;
         }
 
+        /// <inheritdoc/>
         protected override bool Asn1Equals(Asn1Object asn1Object)
-		{
+        {
             DerBitString that = asn1Object as DerBitString;
             if (null == that)
                 return false;
@@ -376,8 +429,10 @@ namespace Org.BouncyCastle.Asn1
             return thisLastDer == thatLastDer;
         }
 
+        /// <inheritdoc/>
         public Stream GetBitStream() => GetMemoryStream();
 
+        /// <inheritdoc/>
         public Stream GetOctetStream() => GetOctetMemoryStream();
 
         internal MemoryStream GetOctetMemoryStream()
@@ -388,24 +443,34 @@ namespace Org.BouncyCastle.Asn1
 
         private MemoryStream GetMemoryStream() => new MemoryStream(m_contents, 1, m_contents.Length - 1, false);
 
+        /// <summary>Gets the parser.</summary>
         public Asn1BitStringParser Parser => this;
 
+        /// <inheritdoc/>
         public override string GetString()
-		{
-			byte[] str = GetDerEncoded();
+        {
+            byte[] str;
+            try
+            {
+                str = GetEncoded(Der);
+            }
+            catch (IOException e)
+            {
+                throw new Asn1ParsingException("Internal error encoding BitString", e);
+            }
 
             StringBuilder buffer = new StringBuilder(1 + str.Length * 2);
             buffer.Append('#');
 
             for (int i = 0; i != str.Length; i++)
-			{
-				uint u8 = str[i];
-				buffer.Append(table[u8 >> 4]);
-				buffer.Append(table[u8 & 0xF]);
-			}
+            {
+                uint u8 = str[i];
+                buffer.Append(table[u8 >> 4]);
+                buffer.Append(table[u8 & 0xF]);
+            }
 
-			return buffer.ToString();
-		}
+            return buffer.ToString();
+        }
 
         private void CheckOctetAligned()
         {
@@ -414,7 +479,7 @@ namespace Org.BouncyCastle.Asn1
         }
 
         internal static DerBitString CreatePrimitive(byte[] contents)
-		{
+        {
             int length = contents.Length;
             if (length < 1)
                 throw new ArgumentException("truncated BIT STRING detected", nameof(contents));
@@ -431,7 +496,7 @@ namespace Org.BouncyCastle.Asn1
             }
 
             return new DerBitString(contents, false);
-		}
+        }
 
         private static byte[] GetDerContents(Asn1Encodable obj)
         {

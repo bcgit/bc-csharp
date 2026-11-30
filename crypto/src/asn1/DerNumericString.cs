@@ -49,11 +49,11 @@ namespace Org.BouncyCastle.Asn1
                 }
                 catch (IOException e)
                 {
-                    throw new ArgumentException("failed to construct numeric string from byte[]: " + e.Message);
+                    throw new ArgumentException("failed to construct numeric string from byte[]", nameof(obj), e);
                 }
             }
 
-            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj));
+            throw new ArgumentException("illegal object in GetInstance: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
         /**
@@ -65,9 +65,15 @@ namespace Org.BouncyCastle.Asn1
          */
         public static DerNumericString GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
-            return (DerNumericString)Meta.Instance.GetContextInstance(taggedObject, declaredExplicit);
+            return (DerNumericString)Meta.Instance.GetContextTagged(taggedObject, declaredExplicit);
         }
 
+        /// <summary>Return an <see cref="DerNumericString"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="DerNumericString"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static DerNumericString GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -79,6 +85,10 @@ namespace Org.BouncyCastle.Asn1
             return null;
         }
 
+        /// <summary>Return an <see cref="DerNumericString"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="DerNumericString"/>.</returns>
         public static DerNumericString GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit)
         {
             return (DerNumericString)Meta.Instance.GetTagged(taggedObject, declaredExplicit);
@@ -86,19 +96,21 @@ namespace Org.BouncyCastle.Asn1
 
         private readonly byte[] m_contents;
 
+        /// <summary>Create a new <see cref="DerNumericString"/>.</summary>
+        /// <param name="str">The str.</param>
         public DerNumericString(string str)
             : this(str, false)
         {
         }
 
         /**
-		* Constructor with optional validation.
-		*
-		* @param string the base string to wrap.
-		* @param validate whether or not to check the string.
-		* @throws ArgumentException if validate is true and the string
-		* contains characters that should not be in a NumericString.
-		*/
+         * Constructor with optional validation.
+         *
+         * @param string the base string to wrap.
+         * @param validate whether or not to check the string.
+         * @throws ArgumentException if validate is true and the string
+         * contains characters that should not be in a NumericString.
+         */
         public DerNumericString(string str, bool validate)
         {
             if (str == null)
@@ -109,25 +121,29 @@ namespace Org.BouncyCastle.Asn1
             m_contents = Strings.ToAsciiByteArray(str);
         }
 
+        /// <summary>Create a new <see cref="DerNumericString"/>.</summary>
+        /// <param name="contents">The contents.</param>
         public DerNumericString(byte[] contents)
             : this(contents, true)
-		{
-		}
+        {
+        }
 
         internal DerNumericString(byte[] contents, bool clone)
         {
             if (null == contents)
-                throw new ArgumentNullException("contents");
+                throw new ArgumentNullException(nameof(contents));
 
             m_contents = clone ? Arrays.Clone(contents) : contents;
         }
 
+        /// <inheritdoc/>
         public override string GetString()
         {
             return Strings.FromAsciiByteArray(m_contents);
         }
 
-		public byte[] GetOctets()
+        /// <summary>Return the octets.</summary>
+        public byte[] GetOctets()
         {
             return Arrays.Clone(m_contents);
         }
@@ -152,34 +168,36 @@ namespace Org.BouncyCastle.Asn1
             return new PrimitiveDerEncoding(tagClass, tagNo, m_contents);
         }
 
+        /// <inheritdoc/>
         protected override bool Asn1Equals(Asn1Object asn1Object)
-		{
-			DerNumericString that = asn1Object as DerNumericString;
+        {
+            DerNumericString that = asn1Object as DerNumericString;
             return null != that
                 && Arrays.AreEqual(this.m_contents, that.m_contents);
         }
 
+        /// <inheritdoc/>
         protected override int Asn1GetHashCode()
         {
             return Arrays.GetHashCode(m_contents);
         }
 
         /**
-		 * Return true if the string can be represented as a NumericString ('0'..'9', ' ')
-		 *
-		 * @param str string to validate.
-		 * @return true if numeric, fale otherwise.
-		 */
+         * Return true if the string can be represented as a NumericString ('0'..'9', ' ')
+         *
+         * @param str string to validate.
+         * @return true if numeric, fale otherwise.
+         */
         public static bool IsNumericString(string str)
-		{
-			foreach (char ch in str)
-			{
-				if (ch > 0x007f || (ch != ' ' && !char.IsDigit(ch)))
-					return false;
-			}
+        {
+            foreach (char ch in str)
+            {
+                if (ch > 0x007f || (ch != ' ' && !char.IsDigit(ch)))
+                    return false;
+            }
 
-			return true;
-		}
+            return true;
+        }
 
         internal static bool IsNumericString(byte[] contents)
         {

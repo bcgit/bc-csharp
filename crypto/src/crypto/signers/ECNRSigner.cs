@@ -6,6 +6,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Math.EC;
 using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Signers
 {
@@ -15,45 +16,42 @@ namespace Org.BouncyCastle.Crypto.Signers
     public class ECNRSigner
         : IDsa
     {
-        private bool			forSigning;
-        private ECKeyParameters	key;
-        private SecureRandom	random;
+        private bool forSigning;
+        private ECKeyParameters key;
+        private SecureRandom random;
 
+        /// <inheritdoc/>
         public virtual string AlgorithmName
         {
             get { return "ECNR"; }
         }
 
+        /// <inheritdoc/>
         public virtual void Init(bool forSigning, ICipherParameters parameters)
         {
             this.forSigning = forSigning;
 
             if (forSigning)
             {
-                if (parameters is ParametersWithRandom rParam)
-                {
-                    this.random = rParam.Random;
-                    parameters = rParam.Parameters;
-                }
-                else
-                {
-                    this.random = CryptoServicesRegistrar.GetSecureRandom();
-                }
+                parameters = ParameterUtilities.GetRandom(parameters, out var providedRandom);
 
-                if (!(parameters is ECPrivateKeyParameters))
+                if (!(parameters is ECPrivateKeyParameters ecPrivateKey))
                     throw new InvalidKeyException("EC private key required for signing");
 
-                this.key = (ECPrivateKeyParameters) parameters;
+                this.key = ecPrivateKey;
+                this.random = CryptoServicesRegistrar.GetSecureRandom(providedRandom);
             }
             else
             {
-                if (!(parameters is ECPublicKeyParameters))
+                if (!(parameters is ECPublicKeyParameters ecPublicKey))
                     throw new InvalidKeyException("EC public key required for verification");
 
-                this.key = (ECPublicKeyParameters) parameters;
+                this.key = ecPublicKey;
+                this.random = null;
             }
         }
 
+        /// <inheritdoc/>
         public virtual BigInteger Order
         {
             get { return key.Parameters.N; }
@@ -116,7 +114,9 @@ namespace Org.BouncyCastle.Crypto.Signers
             // generate s
             BigInteger x = privKey.D;                // private key value
             BigInteger u = ((ECPrivateKeyParameters) tempPair.Private).D; // temp's private key value
-            s = u.Subtract(r.Multiply(x)).Mod(n);
+            // keeping the secret x and ephemeral u off BigInteger.Mod, whose cost follows the quotient; both are in
+            // [1, n-1] by ValidatePrivateScalar, and r is reduced
+            s = BigIntegers.ModSubtract(n, u, BigIntegers.ModMult(n, r, x));
 
             return new BigInteger[]{ r, s };
         }
@@ -136,9 +136,9 @@ namespace Org.BouncyCastle.Crypto.Signers
          * @exception DataLengthException if the digest is longer than the key allows
          */
         public virtual bool VerifySignature(
-            byte[]		message,
-            BigInteger	r,
-            BigInteger	s)
+            byte[] message,
+            BigInteger r,
+            BigInteger s)
         {
             if (this.forSigning)
             {

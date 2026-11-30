@@ -3,13 +3,18 @@ using System;
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Lms
 {
+    /// <summary>Utility methods for LMS.</summary>
     // TODO[api] Make internal
     public static class LmsUtilities
     {
+        /// <summary>Update a digest with an unsigned 32-bit value in big-endian form.</summary>
+        /// <param name="n">The value.</param>
+        /// <param name="d">The digest.</param>
         public static void U32Str(int n, IDigest d)
         {
             d.Update((byte)(n >> 24));
@@ -18,22 +23,36 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
             d.Update((byte)(n));
         }
 
+        /// <summary>Update a digest with an unsigned 16-bit value in big-endian form.</summary>
+        /// <param name="n">The value.</param>
+        /// <param name="d">The digest.</param>
         public static void U16Str(short n, IDigest d)
         {
             d.Update((byte)(n >> 8));
             d.Update((byte)(n));
         }
 
+        /// <summary>Update a digest with an array or a range of one.</summary>
+        /// <param name="array">The array.</param>
+        /// <param name="digest">The digest.</param>
         public static void ByteArray(byte[] array, IDigest digest)
         {
             digest.BlockUpdate(array, 0, array.Length);
         }
 
+        /// <summary>Update a digest with an array or a range of one.</summary>
+        /// <param name="array">The array.</param>
+        /// <param name="start">The index of the first byte.</param>
+        /// <param name="len">The number of bytes.</param>
+        /// <param name="digest">The digest.</param>
         public static void ByteArray(byte[] array, int start, int len, IDigest digest)
         {
             digest.BlockUpdate(array, start, len);
         }
 
+        /// <summary>Calculate the strength in bits of LMS parameters, as the node size in bits.</summary>
+        /// <param name="lmsParameters">The parameters.</param>
+        /// <returns>The strength in bits.</returns>
         public static int CalculateStrength(LmsParameters lmsParameters)
         {
             if (lmsParameters == null)
@@ -53,79 +72,23 @@ namespace Org.BouncyCastle.Pqc.Crypto.Lms
         {
             // TODO Perhaps support length-specified digests directly in DigestUtilities?
 
-            IDigest digest = CreateDigest(oid);
-
-            if (NistObjectIdentifiers.IdShake256Len.Equals(oid) ||
-                digest.GetDigestSize() != length)
-            {
-                return new WrapperDigest(digest, length);
-            }
-
-            return digest;
-        }
-
-        private static IDigest CreateDigest(DerObjectIdentifier oid)
-        {
             if (NistObjectIdentifiers.IdSha256.Equals(oid))
-                return DigestUtilities.GetDigest(NistObjectIdentifiers.IdSha256);
+            {
+                IDigest digest = DigestUtilities.GetDigest(NistObjectIdentifiers.IdSha256);
+
+                return length == digest.GetDigestSize() ? digest : new ShortenedDigest(digest, length);
+            }
 
             if (NistObjectIdentifiers.IdShake256Len.Equals(oid))
-                return DigestUtilities.GetDigest(NistObjectIdentifiers.IdShake256);
+            {
+                // SP 800-208 takes the first 'length' bytes of the XOF output, which is what a fixed-size XOF
+                // squeezes. The digest size of SHAKE256 is twice its security parameter, so it is never 'length'.
+                IXof xof = (IXof)DigestUtilities.GetDigest(NistObjectIdentifiers.IdShake256);
+
+                return new XofDigest(xof, length);
+            }
 
             throw new LmsException("unrecognized digest OID: " + oid);
-        }
-
-        internal class WrapperDigest
-            : IDigest
-        {
-            private readonly IDigest m_digest;
-            private readonly int m_length;
-
-            internal WrapperDigest(IDigest digest, int length)
-            {
-                m_digest = digest;
-                m_length = length;
-            }
-
-            public string AlgorithmName => m_digest.AlgorithmName;
-
-            public void BlockUpdate(byte[] input, int inOff, int inLen) => m_digest.BlockUpdate(input, inOff, inLen);
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            public void BlockUpdate(ReadOnlySpan<byte> input) => m_digest.BlockUpdate(input);
-#endif
-
-            public int DoFinal(byte[] output, int outOff)
-            {
-                byte[] buf = new byte[m_digest.GetDigestSize()];
-                m_digest.DoFinal(buf, 0);
-
-                Array.Copy(buf, 0, output, outOff, m_length);
-                return m_length;
-            }
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            public int DoFinal(Span<byte> output) 
-            {
-                int digestSize = m_digest.GetDigestSize();
-                Span<byte> buf = digestSize <= 128
-                    ? stackalloc byte[digestSize]
-                    : new byte[digestSize];
-
-                m_digest.DoFinal(buf);
-
-                buf[..m_length].CopyTo(output);
-                return m_length;
-            }
-#endif
-
-            public int GetByteLength() => m_digest.GetByteLength();
-
-            public int GetDigestSize() => m_length;
-
-            public void Reset() => m_digest.Reset();
-
-            public void Update(byte input) => m_digest.Update(input);
         }
     }
 }

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -32,32 +33,39 @@ namespace Org.BouncyCastle.Crypto.Signers
         private ECKeyParameters ecKey;
         private byte[] z;
 
+        /// <summary>Create a new <see cref="SM2Signer"/>.</summary>
         public SM2Signer()
             : this(StandardDsaEncoding.Instance, new SM3Digest())
         {
         }
 
+        /// <summary>Create a new <see cref="SM2Signer"/>.</summary>
+        /// <param name="digest">The digest.</param>
         public SM2Signer(IDigest digest)
             : this(StandardDsaEncoding.Instance, digest)
         {
         }
 
+        /// <summary>Create a new <see cref="SM2Signer"/>.</summary>
+        /// <param name="encoding">The encoding.</param>
         public SM2Signer(IDsaEncoding encoding)
             : this(encoding, new SM3Digest())
         {
         }
 
+        /// <summary>Create a new <see cref="SM2Signer"/>.</summary>
+        /// <param name="encoding">The encoding.</param>
+        /// <param name="digest">The digest.</param>
         public SM2Signer(IDsaEncoding encoding, IDigest digest)
         {
             this.encoding = encoding;
             this.digest = digest;
         }
 
-        public virtual string AlgorithmName
-        {
-            get { return "SM2Sign"; }
-        }
+        /// <inheritdoc/>
+        public virtual string AlgorithmName => "SM2Sign";
 
+        /// <inheritdoc/>
         public virtual void Init(bool forSigning, ICipherParameters parameters)
         {
             ICipherParameters baseParam;
@@ -68,6 +76,7 @@ namespace Org.BouncyCastle.Crypto.Signers
                 baseParam = withID.Parameters;
                 userID = withID.GetID();
 
+                // The length in bits must be expressible in two bytes
                 if (userID.Length >= 8192)
                     throw new ArgumentException("SM2 user ID must be less than 2^16 bits long");
             }
@@ -80,30 +89,27 @@ namespace Org.BouncyCastle.Crypto.Signers
 
             if (forSigning)
             {
-                SecureRandom random = null;
-                if (baseParam is ParametersWithRandom rParam)
-                {
-                    ecKey = (ECKeyParameters)rParam.Parameters;
-                    ecParams = ecKey.Parameters;
-                    random = rParam.Random;
-                }
-                else
-                {
-                    ecKey = (ECKeyParameters)baseParam;
-                    ecParams = ecKey.Parameters;
-                }
-                if (!kCalculator.IsDeterministic)
-                {
-                    random = CryptoServicesRegistrar.GetSecureRandom(random);
-                }
-                kCalculator.Init(ecParams.N, random);
-                pubPoint = CreateBasePointMultiplier().Multiply(ecParams.G, ((ECPrivateKeyParameters)ecKey).D).Normalize();
+                var ecPrivateKey = (ECPrivateKeyParameters)ParameterUtilities.GetRandom(baseParam, out var random);
+
+                ecKey = ecPrivateKey;
+                ecParams = ecPrivateKey.Parameters;
+
+                BigInteger d = ecPrivateKey.D;
+                BigInteger n = ecParams.N;
+
+                if (d.CompareTo(BigInteger.One) < 0 || d.CompareTo(n.Subtract(BigInteger.One)) >= 0)
+                    throw new ArgumentException("SM2 private key out of range");
+
+                kCalculator.Init(n, CryptoServicesRegistrar.GetSecureRandom(random));
+                pubPoint = CreateBasePointMultiplier().Multiply(ecParams.G, d).Normalize();
             }
             else
             {
-                ecKey = (ECKeyParameters)baseParam;
-                ecParams = ecKey.Parameters;
-                pubPoint = ((ECPublicKeyParameters)ecKey).Q;
+                var ecPublicKey = (ECPublicKeyParameters)baseParam;
+
+                ecKey = ecPublicKey;
+                ecParams = ecPublicKey.Parameters;
+                pubPoint = ecPublicKey.Q;
             }
 
             digest.Reset();
@@ -111,6 +117,7 @@ namespace Org.BouncyCastle.Crypto.Signers
             m_state = State.Init;
         }
 
+        /// <inheritdoc/>
         public virtual void Update(byte b)
         {
             CheckData();
@@ -118,6 +125,7 @@ namespace Org.BouncyCastle.Crypto.Signers
             digest.Update(b);
         }
 
+        /// <inheritdoc/>
         public virtual void BlockUpdate(byte[] input, int inOff, int inLen)
         {
             CheckData();
@@ -126,6 +134,7 @@ namespace Org.BouncyCastle.Crypto.Signers
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual void BlockUpdate(ReadOnlySpan<byte> input)
         {
             CheckData();
@@ -134,8 +143,10 @@ namespace Org.BouncyCastle.Crypto.Signers
         }
 #endif
 
+        /// <inheritdoc/>
         public virtual int GetMaxSignatureSize() => encoding.GetMaxEncodingSize(ecParams.N);
 
+        /// <inheritdoc/>
         public virtual byte[] GenerateSignature()
         {
             CheckData();
@@ -170,8 +181,10 @@ namespace Org.BouncyCastle.Crypto.Signers
                 // A6
                 BigInteger dPlus1ModN = BigIntegers.ModOddInverse(n, d.Add(BigIntegers.One));
 
-                s = k.Subtract(r.Multiply(d)).Mod(n);
-                s = dPlus1ModN.Multiply(s).Mod(n);
+                // keeping the secret d and (1 + d)^-1 off BigInteger.Mod, whose cost follows the quotient; d is in
+                // [1, n-1] by ValidatePrivateScalar, k and r are reduced, and ModOddInverse needs n odd
+                s = BigIntegers.ModSubtract(n, k, BigIntegers.ModMult(n, r, d));
+                s = BigIntegers.ModMult(n, dPlus1ModN, s);
             }
             while (s.SignValue == 0);
 
@@ -190,6 +203,7 @@ namespace Org.BouncyCastle.Crypto.Signers
             }
         }
 
+        /// <inheritdoc/>
         public virtual bool VerifySignature(byte[] signature)
         {
             CheckData();
@@ -211,6 +225,7 @@ namespace Org.BouncyCastle.Crypto.Signers
             return false;
         }
 
+        /// <inheritdoc/>
         public virtual void Reset()
         {
             switch (m_state)
@@ -293,26 +308,40 @@ namespace Org.BouncyCastle.Crypto.Signers
             return DigestUtilities.DoFinal(digest);
         }
 
-        private void AddUserID(IDigest digest, byte[] userID)
+        private static void AddUserID(IDigest digest, byte[] userID)
         {
-            int len = userID.Length * 8;
+            uint len = (uint)(userID.Length * 8);
+            Debug.Assert(len >> 16 == 0);
+
             digest.Update((byte)(len >> 8));
             digest.Update((byte)len);
             digest.BlockUpdate(userID, 0, userID.Length);
         }
 
-        private void AddFieldElement(IDigest digest, ECFieldElement v)
+        private static void AddFieldElement(IDigest digest, ECFieldElement v)
         {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            Span<byte> buf = stackalloc byte[v.GetEncodedLength()];
+            v.EncodeTo(buf);
+            digest.BlockUpdate(buf);
+#else
             byte[] p = v.GetEncoded();
             digest.BlockUpdate(p, 0, p.Length);
+#endif
         }
 
+        /// <summary>Calculate the integer <c>e</c> to sign from a message.</summary>
+        /// <param name="n">The order of the group.</param>
+        /// <param name="message">The message hash.</param>
+        /// <returns>The integer <c>e</c>.</returns>
         protected virtual BigInteger CalculateE(BigInteger n, byte[] message)
         {
             // TODO Should hashes larger than the order be truncated as with ECDSA?
             return new BigInteger(1, message);
         }
 
+        /// <summary>Create the multiplier used for multiplying the base point.</summary>
+        /// <returns>The multiplier.</returns>
         protected virtual ECMultiplier CreateBasePointMultiplier()
         {
             return new FixedPointCombMultiplier();

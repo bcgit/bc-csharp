@@ -1,41 +1,35 @@
-using System;
-
 using Org.BouncyCastle.Asn1;
-using Org.BouncyCastle.Asn1.CryptoPro;
 using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Crypto.Parameters
 {
+    /// <summary>Parameters for generating elliptic curve key pairs.</summary>
     public class ECKeyGenerationParameters
-		: KeyGenerationParameters
+        : KeyGenerationParameters
     {
-        private readonly ECDomainParameters domainParams;
-		private readonly DerObjectIdentifier publicKeyParamSet;
+        private readonly ECDomainParameters m_domainParameters;
 
-		public ECKeyGenerationParameters(
-			ECDomainParameters	domainParameters,
-			SecureRandom		random)
-			: base(random, domainParameters.N.BitLength)
+        /// <summary>Create a new <see cref="ECKeyGenerationParameters"/>.</summary>
+        /// <param name="domainParameters">The domain parameters.</param>
+        /// <param name="random">The source of randomness.</param>
+        public ECKeyGenerationParameters(ECDomainParameters domainParameters, SecureRandom random)
+            : base(random, domainParameters.N.BitLength)
         {
-            this.domainParams = domainParameters;
+            m_domainParameters = domainParameters;
         }
 
-		public ECKeyGenerationParameters(
-			DerObjectIdentifier	publicKeyParamSet,
-			SecureRandom		random)
-			: this(ECKeyParameters.LookupParameters(publicKeyParamSet), random)
-		{
-			this.publicKeyParamSet = publicKeyParamSet;
-		}
-
-		public ECDomainParameters DomainParameters
+        /// <summary>Create a new <see cref="ECKeyGenerationParameters"/>.</summary>
+        /// <param name="publicKeyParamSet">The public key param set.</param>
+        /// <param name="random">The source of randomness.</param>
+        public ECKeyGenerationParameters(DerObjectIdentifier publicKeyParamSet, SecureRandom random)
+            : this(ECNamedDomainParameters.LookupOid(oid: publicKeyParamSet), random)
         {
-			get { return domainParams; }
         }
 
-		public DerObjectIdentifier PublicKeyParamSet
-		{
-			get { return publicKeyParamSet; }
-		}
+        /// <summary>Gets the domain parameters.</summary>
+        public ECDomainParameters DomainParameters => m_domainParameters;
+
+        /// <summary>Gets the public key param set.</summary>
+        public DerObjectIdentifier PublicKeyParamSet => (m_domainParameters as ECNamedDomainParameters)?.Name;
     }
 }

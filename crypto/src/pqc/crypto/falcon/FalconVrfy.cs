@@ -1,18 +1,10 @@
-using System;
+using Org.BouncyCastle.Math.Raw;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Falcon
 {
-    class FalconVrfy
+    internal static class FalconVrfy
     {
-        FalconCommon common;
-        internal FalconVrfy() {
-            this.common = new FalconCommon();
-        }
-        internal FalconVrfy(FalconCommon common) {
-            this.common = common;
-        }
-
-        /* 
+        /*
         * License from the reference C code (the code was copied then modified
         * to function in C#):
         * ==========================(LICENSE BEGIN)============================
@@ -41,29 +33,29 @@ namespace Org.BouncyCastle.Pqc.Crypto.Falcon
         * ===========================(LICENSE END)=============================
         */
         /* ===================================================================== */
-        /*
-        * Constants for NTT.
-        *
-        *   n = 2^logn  (2 <= n <= 1024)
-        *   phi = X^n + 1
-        *   q = 12289
-        *   q0i = -1/q mod 2^16
-        *   R = 2^16 mod q
-        *   R2 = 2^32 mod q
-        */
-
-        const int Q = 12289;
-        const int Q0I = 12287;
-        const int R = 4091;
-        const int R2 = 10952;
 
         /*
-        * Table for NTT, binary case:
-        *   GMb[x] = R*(g^rev(x)) mod q
-        * where g = 7 (it is a 2048-th primitive root of 1 modulo q)
-        * and rev() is the bit-reversal function over 10 bits.
-        */
-        internal ushort[] GMb = {
+         * Constants for NTT.
+         *
+         *   n = 2^logn  (2 <= n <= 1024)
+         *   phi = X^n + 1
+         *   q = 12289
+         *   q0i = -1/q mod 2^16
+         *   R = 2^16 mod q
+         *   R2 = 2^32 mod q
+         */
+        private const int Q = 12289;
+        private const int Q0I = 12287;
+        private const int R = 4091;
+        private const int R2 = 10952;
+
+        /*
+         * Table for NTT, binary case:
+         *   GMb[x] = R*(g^rev(x)) mod q
+         * where g = 7 (it is a 2048-th primitive root of 1 modulo q)
+         * and rev() is the bit-reversal function over 10 bits.
+         */
+        private static readonly ushort[] GMb = {
             4091,  7888, 11060, 11208,  6960,  4342,  6275,  9759,
             1591,  6399,  9477,  5266,   586,  5825,  7538,  9710,
             1134,  6407,  1711,   965,  7099,  7674,  3743,  6442,
@@ -195,11 +187,11 @@ namespace Org.BouncyCastle.Pqc.Crypto.Falcon
         };
 
         /*
-        * Table for inverse NTT, binary case:
-        *   iGMb[x] = R*((1/g)^rev(x)) mod q
-        * Since g = 7, 1/g = 8778 mod 12289.
-        */
-        internal ushort[] iGMb = {
+         * Table for inverse NTT, binary case:
+         *   iGMb[x] = R*((1/g)^rev(x)) mod q
+         * Since g = 7, 1/g = 8778 mod 12289.
+         */
+        private static readonly ushort[] InvGMb = {
             4091,  4401,  1081,  1229,  2530,  6014,  7947,  5329,
             2579,  4751,  6464, 11703,  7023,  2812,  5890, 10698,
             3109,  2125,  1960, 10925, 10601, 10404,  4189,  1875,
@@ -330,239 +322,166 @@ namespace Org.BouncyCastle.Pqc.Crypto.Falcon
             5421,  5231,  6473,   436,  7567,  8603,  6229,  8230
         };
 
-        /*
-        * Reduce a small signed integer modulo q. The source integer MUST
-        * be between -q/2 and +q/2.
-        */
-        internal uint mq_conv_small(int x)
-        {
-            /*
-            * If x < 0, the cast to uint will set the high bit to 1.
-            */
-            uint y;
+        /// <summary>Reduce a small signed integer modulo q. The source integer MUST be between -q/2 and +q/2.</summary>
+        private static uint MQConvSmall(int x) => (uint)(x + (Q & (x >> 31)));
 
-            y = (uint)x;
-            y += (uint)(Q & -(y >> 31));
-            return y;
+        /// <summary>Addition modulo q. Operands must be in the 0..q-1 range.</summary>
+        private static uint MQAdd(uint x, uint y)
+        {
+            int d = (int)(x + y - Q);
+            d += Q & (d >> 31);
+            return (uint)d;
         }
 
-        /*
-        * Addition modulo q. Operands must be in the 0..q-1 range.
-        */
-        internal uint mq_add(uint x, uint y)
+        /// <summary>Subtraction modulo q. Operands must be in the 0..q-1 range.</summary>
+        private static uint MQSub(uint x, uint y)
         {
-            /*
-            * We compute x + y - q. If the result is negative, then the
-            * high bit will be set, and 'd >> 31' will be equal to 1;
-            * thus '-(d >> 31)' will be an all-one pattern. Otherwise,
-            * it will be an all-zero pattern. In other words, this
-            * implements a conditional addition of q.
-            */
-            uint d;
-
-            d = x + y - Q;
-            d += (uint)(Q & -(d >> 31));
-            return d;
+            int d = (int)(x - y);
+            d += Q & (d >> 31);
+            return (uint)d;
         }
 
-        /*
-        * Subtraction modulo q. Operands must be in the 0..q-1 range.
-        */
-        internal uint mq_sub(uint x, uint y)
-        {
-            /*
-            * As in mq_add(), we use a conditional addition to ensure the
-            * result is in the 0..q-1 range.
-            */
-            uint d;
-
-            d = x - y;
-            d += (uint)(Q & -(d >> 31));
-            return d;
-        }
-
-        /*
-        * Division by 2 modulo q. Operand must be in the 0..q-1 range.
-        */
-        internal uint mq_rshift1(uint x)
+        /// <summary>Division by 2 modulo q. Operand must be in the 0..q-1 range.</summary>
+        private static uint MQRShift1(uint x)
         {
             x += (uint)(Q & -(x & 1));
-            return (x >> 1);
+            return x >> 1;
         }
 
-        /*
-        * Montgomery multiplication modulo q. If we set R = 2^16 mod q, then
-        * this function computes: x * y / R mod q
-        * Operands must be in the 0..q-1 range.
-        */
-        internal uint mq_montymul(uint x, uint y)
+        /// <summary>Montgomery multiplication modulo q.</summary>
+        /// <remarks>
+        /// If we set R = 2 ^ 16 mod q, then this function computes: x* y / R mod q.
+        /// Operands must be in the 0..q-1 range.
+        /// </remarks>
+        private static uint MQMontyMul(uint x, uint y)
         {
-            uint z, w;
+            /*
+             * We compute x*y + k*q with a value of k chosen so that the 16 low bits of the result are 0. We can then
+             * shift the value. After the shift, result may still be larger than q, but it will be lower than 2*q, so a
+             * conditional subtraction works.
+             */
+            uint z = x * y;
+            uint w = ((z * Q0I) & 0xFFFF) * Q;
 
             /*
-            * We compute x*y + k*q with a value of k chosen so that the 16
-            * low bits of the result are 0. We can then shift the value.
-            * After the shift, result may still be larger than q, but it
-            * will be lower than 2*q, so a conditional subtraction works.
-            */
-
-            z = x * y;
-            w = ((z * Q0I) & 0xFFFF) * Q;
-
-            /*
-            * When adding z and w, the result will have its low 16 bits
-            * equal to 0. Since x, y and z are lower than q, the sum will
-            * be no more than (2^15 - 1) * q + (q - 1)^2, which will
-            * fit on 29 bits.
+            * When adding z and w, the result will have its low 16 bits equal to 0. Since x, y and z are lower than q,
+            * the sum will be no more than (2^15 - 1) * q + (q - 1)^2, which will fit on 29 bits.
             */
             z = (z + w) >> 16;
 
             /*
-            * After the shift, analysis shows that the value will be less
-            * than 2q. We do a subtraction then conditional subtraction to
-            * ensure the result is in the expected range.
+            * After the shift, analysis shows that the value will be less than 2q. We do a subtraction then conditional
+            * subtraction to ensure the result is in the expected range.
             */
             z -= Q;
             z += (uint)(Q & -(z >> 31));
             return z;
         }
 
-        /*
-        * Montgomery squaring (computes (x^2)/R).
-        */
-        internal uint mq_montysqr(uint x)
-        {
-            return mq_montymul(x, x);
-        }
+        /// <summary>Montgomery squaring (computes (x^2)/R).</summary>
+        private static uint MQMontySqr(uint x) => MQMontyMul(x, x);
 
-        /*
-        * Divide x by y modulo q = 12289.
-        */
-        internal uint mq_div_12289(uint x, uint y)
+        /// <summary>Divide x by y modulo q = 12289.</summary>
+        private static uint MQDiv12289(uint x, uint y)
         {
             /*
-            * We invert y by computing y^(q-2) mod q.
-            *
-            * We use the following addition chain for exponent e = 12287:
-            *
-            *   e0 = 1
-            *   e1 = 2 * e0 = 2
-            *   e2 = e1 + e0 = 3
-            *   e3 = e2 + e1 = 5
-            *   e4 = 2 * e3 = 10
-            *   e5 = 2 * e4 = 20
-            *   e6 = 2 * e5 = 40
-            *   e7 = 2 * e6 = 80
-            *   e8 = 2 * e7 = 160
-            *   e9 = e8 + e2 = 163
-            *   e10 = e9 + e8 = 323
-            *   e11 = 2 * e10 = 646
-            *   e12 = 2 * e11 = 1292
-            *   e13 = e12 + e9 = 1455
-            *   e14 = 2 * e13 = 2910
-            *   e15 = 2 * e14 = 5820
-            *   e16 = e15 + e10 = 6143
-            *   e17 = 2 * e16 = 12286
-            *   e18 = e17 + e0 = 12287
-            *
-            * Additions on exponents are converted to Montgomery
-            * multiplications. We define all intermediate results as so
-            * many local variables, and let the C compiler work out which
-            * must be kept around.
-            */
-            uint y0, y1, y2, y3, y4, y5, y6, y7, y8, y9;
-            uint y10, y11, y12, y13, y14, y15, y16, y17, y18;
+             * We invert y by computing y^(q-2) mod q.
+             *
+             * We use the following addition chain for exponent e = 12287:
+             *
+             *   e0 = 1
+             *   e1 = 2 * e0 = 2
+             *   e2 = e1 + e0 = 3
+             *   e3 = e2 + e1 = 5
+             *   e4 = 2 * e3 = 10
+             *   e5 = 2 * e4 = 20
+             *   e6 = 2 * e5 = 40
+             *   e7 = 2 * e6 = 80
+             *   e8 = 2 * e7 = 160
+             *   e9 = e8 + e2 = 163
+             *   e10 = e9 + e8 = 323
+             *   e11 = 2 * e10 = 646
+             *   e12 = 2 * e11 = 1292
+             *   e13 = e12 + e9 = 1455
+             *   e14 = 2 * e13 = 2910
+             *   e15 = 2 * e14 = 5820
+             *   e16 = e15 + e10 = 6143
+             *   e17 = 2 * e16 = 12286
+             *   e18 = e17 + e0 = 12287
+             *
+             * Additions on exponents are converted to Montgomery multiplications. We define all intermediate results as
+             * so many local variables, and let the C compiler work out which must be kept around.
+             */
 
-            y0 = mq_montymul(y, R2);
-            y1 = mq_montysqr(y0);
-            y2 = mq_montymul(y1, y0);
-            y3 = mq_montymul(y2, y1);
-            y4 = mq_montysqr(y3);
-            y5 = mq_montysqr(y4);
-            y6 = mq_montysqr(y5);
-            y7 = mq_montysqr(y6);
-            y8 = mq_montysqr(y7);
-            y9 = mq_montymul(y8, y2);
-            y10 = mq_montymul(y9, y8);
-            y11 = mq_montysqr(y10);
-            y12 = mq_montysqr(y11);
-            y13 = mq_montymul(y12, y9);
-            y14 = mq_montysqr(y13);
-            y15 = mq_montysqr(y14);
-            y16 = mq_montymul(y15, y10);
-            y17 = mq_montysqr(y16);
-            y18 = mq_montymul(y17, y0);
+            uint y0 = MQMontyMul(y, R2);
+            uint y1 = MQMontySqr(y0);
+            uint y2 = MQMontyMul(y1, y0);
+            uint y3 = MQMontyMul(y2, y1);
+            uint y4 = MQMontySqr(y3);
+            uint y5 = MQMontySqr(y4);
+            uint y6 = MQMontySqr(y5);
+            uint y7 = MQMontySqr(y6);
+            uint y8 = MQMontySqr(y7);
+            uint y9 = MQMontyMul(y8, y2);
+            uint y10 = MQMontyMul(y9, y8);
+            uint y11 = MQMontySqr(y10);
+            uint y12 = MQMontySqr(y11);
+            uint y13 = MQMontyMul(y12, y9);
+            uint y14 = MQMontySqr(y13);
+            uint y15 = MQMontySqr(y14);
+            uint y16 = MQMontyMul(y15, y10);
+            uint y17 = MQMontySqr(y16);
+            uint y18 = MQMontyMul(y17, y0);
 
-            /*
-            * Final multiplication with x, which is not in Montgomery
-            * representation, computes the correct division result.
-            */
-            return mq_montymul(y18, x);
+            // Final multiplication with x (not in Montgomery representation) computes the correct division result.
+            return MQMontyMul(y18, x);
         }
 
-        /*
-        * Compute NTT on a ring element.
-        */
-        internal void mq_NTT(ushort[] asrc, int a, uint logn)
+        /// <summary>Compute NTT on a ring element.</summary>
+        private static void MQNtt(ushort[] asrc, int a, int logN)
         {
-            int n, t, m;
-
-            n = (int)1 << (int)logn;
-            t = n;
-            for (m = 1; m < n; m <<= 1) {
-                int ht, i, j1;
-
-                ht = t >> 1;
-                for (i = 0, j1 = 0; i < m; i ++, j1 += t) {
-                    int j, j2;
-                    uint s;
-
-                    s = GMb[m + i];
-                    j2 = j1 + ht;
-                    for (j = j1; j < j2; j ++) {
-                        uint u, v;
-
-                        u = asrc[a + j];
-                        v = mq_montymul(asrc[a + j + ht], s);
-                        asrc[a + j] = (ushort)mq_add(u, v);
-                        asrc[a + j + ht] = (ushort)mq_sub(u, v);
+            int n = 1 << logN;
+            int t = n;
+            for (int m = 1; m < n; m <<= 1)
+            {
+                int ht = t >> 1;
+                for (int i = 0, j1 = 0; i < m; ++i, j1 += t)
+                {
+                    uint s = GMb[m + i];
+                    int j2 = j1 + ht;
+                    for (int j = j1; j < j2; ++j)
+                    {
+                        uint u = asrc[a + j];
+                        uint v = MQMontyMul(asrc[a + j + ht], s);
+                        asrc[a + j] = (ushort)MQAdd(u, v);
+                        asrc[a + j + ht] = (ushort)MQSub(u, v);
                     }
                 }
                 t = ht;
             }
         }
 
-        /*
-        * Compute the inverse NTT on a ring element, binary case.
-        */
-        internal void mq_iNTT(ushort[] asrc, int a, uint logn)
+        /// <summary>Compute the inverse NTT on a ring element, binary case.</summary>
+        private static void MQInvNtt(ushort[] asrc, int a, int logN)
         {
-            int n, t, m;
-            uint ni;
-
-            n = (int)1 << (int)logn;
-            t = 1;
-            m = n;
-            while (m > 1) {
-                int hm, dt, i, j1;
-
-                hm = m >> 1;
-                dt = t << 1;
-                for (i = 0, j1 = 0; i < hm; i ++, j1 += dt) {
-                    int j, j2;
-                    uint s;
-
-                    j2 = j1 + t;
-                    s = iGMb[hm + i];
-                    for (j = j1; j < j2; j ++) {
-                        uint u, v, w;
-
-                        u = asrc[a + j];
-                        v = asrc[a + j + t];
-                        asrc[a + j] = (ushort)mq_add(u, v);
-                        w = mq_sub(u, v);
-                        asrc[a + j + t] = (ushort)
-                            mq_montymul(w, s);
+            int n = 1 << logN;
+            int t = 1;
+            int m = n;
+            while (m > 1)
+            {
+                int hm = m >> 1;
+                int dt = t << 1;
+                for (int i = 0, j1 = 0; i < hm; ++i, j1 += dt)
+                {
+                    int j2 = j1 + t;
+                    uint s = InvGMb[hm + i];
+                    for (int j = j1; j < j2; ++j)
+                    {
+                        uint u = asrc[a + j];
+                        uint v = asrc[a + j + t];
+                        asrc[a + j] = (ushort)MQAdd(u, v);
+                        uint w = MQSub(u, v);
+                        asrc[a + j + t] = (ushort)MQMontyMul(w, s);
                     }
                 }
                 t = dt;
@@ -570,285 +489,248 @@ namespace Org.BouncyCastle.Pqc.Crypto.Falcon
             }
 
             /*
-            * To complete the inverse NTT, we must now divide all values by
-            * n (the vector size). We thus need the inverse of n, i.e. we
-            * need to divide 1 by 2 logn times. But we also want it in
-            * Montgomery representation, i.e. we also want to multiply it
-            * by R = 2^16. In the common case, this should be a simple right
-            * shift. The loop below is generic and works also in corner cases;
-            * its computation time is negligible.
-            */
-            ni = R;
-            for (m = n; m > 1; m >>= 1) {
-                ni = mq_rshift1(ni);
+             * To complete the inverse NTT, we must now divide all values by n (the vector size). We thus need the
+             * inverse of n, i.e. we need to divide 1 by 2 logn times. But we also want it in Montgomery representation,
+             * i.e. we also want to multiply it by R = 2^16. In the common case, this should be a simple right shift.
+             * The loop below is generic and works also in corner cases; its computation time is negligible.
+             */
+            uint ni = R;
+            for (m = n; m > 1; m >>= 1)
+            {
+                ni = MQRShift1(ni);
             }
-            for (m = 0; m < n; m ++) {
-                asrc[a + m] = (ushort)mq_montymul(asrc[a + m], ni);
-            }
-        }
-
-        /*
-        * Convert a polynomial (mod q) to Montgomery representation.
-        */
-        internal void mq_poly_tomonty(ushort[] fsrc, int f, uint logn)
-        {
-            int u, n;
-
-            n = (int)1 << (int)logn;
-            for (u = 0; u < n; u ++) {
-                fsrc[f + u] = (ushort)mq_montymul(fsrc[f + u], R2);
+            for (m = 0; m < n; ++m)
+            {
+                asrc[a + m] = (ushort)MQMontyMul(asrc[a + m], ni);
             }
         }
 
-        /*
-        * Multiply two polynomials together (NTT representation, and using
-        * a Montgomery multiplication). Result f*g is written over f.
-        */
-        internal void mq_poly_montymul_ntt(ushort[] fsrc, int f, ushort[] gsrc, int g, uint logn)
+        /// <summary>Convert a polynomial (mod q) to Montgomery representation.</summary>
+        private static void MQPolyToMonty(ushort[] fsrc, int f, int logN)
         {
-            int u, n;
-
-            n = (int)1 << (int)logn;
-            for (u = 0; u < n; u ++) {
-                fsrc[f + u] = (ushort)mq_montymul(fsrc[f + u], gsrc[g + u]);
+            int n = 1 << logN;
+            for (int u = 0; u < n; ++u)
+            {
+                fsrc[f + u] = (ushort)MQMontyMul(fsrc[f + u], R2);
             }
         }
 
-        /*
-        * Subtract polynomial g from polynomial f.
-        */
-        internal void mq_poly_sub(ushort[] fsrc, int f, ushort[] gsrc, int g, uint logn)
+        /// <summary>
+        /// Multiply two polynomials together (NTT representation, and using a Montgomery multiplication). Result f*g is
+        /// written over f.
+        /// </summary>
+        private static void MQPolyMontyMulNtt(ushort[] fsrc, int f, ushort[] gsrc, int g, int logN)
         {
-            int u, n;
+            int n = 1 << logN;
+            for (int u = 0; u < n; ++u)
+            {
+                fsrc[f + u] = (ushort)MQMontyMul(fsrc[f + u], gsrc[g + u]);
+            }
+        }
 
-            n = (int)1 << (int)logn;
-            for (u = 0; u < n; u ++) {
-                fsrc[f + u] = (ushort)mq_sub(fsrc[f + u], gsrc[g + u]);
+        /// <summary>Subtract polynomial g from polynomial f.</summary>
+        private static void MQPolySub(ushort[] fsrc, int f, ushort[] gsrc, int g, int logN)
+        {
+            int n = 1 << logN;
+            for (int u = 0; u < n; ++u)
+            {
+                fsrc[f + u] = (ushort)MQSub(fsrc[f + u], gsrc[g + u]);
             }
         }
 
         /* ===================================================================== */
 
-        internal void to_ntt_monty(ushort[] hsrc, int h, uint logn)
+        internal static void ToNttMonty(ushort[] hsrc, int h, int logN)
         {
-            mq_NTT(hsrc, h, logn);
-            mq_poly_tomonty(hsrc, h, logn);
+            MQNtt(hsrc, h, logN);
+            MQPolyToMonty(hsrc, h, logN);
         }
 
-        internal bool verify_raw(ushort[] c0src, int c0, short[] s2src, int s2,
-            ushort[] hsrc, int h, uint logn, ushort[] tmpsrc, int tmp)
+        internal static bool VerifyRaw(ushort[] c0src, int c0, short[] s2src, int s2, ushort[] hsrc, int h, int logN,
+            ushort[] tmpsrc, int tmp)
         {
-            int u, n;
-            int tt;
+            int n = 1 << logN;
+            int tt = tmp;
 
-            n = (int)1 << (int)logn;
-            tt = tmp;
-
-            /*
-            * Reduce s2 elements modulo q ([0..q-1] range).
-            */
-            for (u = 0; u < n; u ++) {
-                uint w;
-
-                w = (uint)s2src[s2 + u];
+            // Reduce s2 elements modulo q ([0..q-1] range).
+            for (int u = 0; u < n; ++u)
+            {
+                uint w = (uint)s2src[s2 + u];
                 w += (uint)(Q & -(w >> 31));
-                tmpsrc[tt+u] = (ushort)w;
+                tmpsrc[tt + u] = (ushort)w;
             }
 
-            /*
-            * Compute -s1 = s2*h - c0 mod phi mod q (in tt[]).
-            */
-            mq_NTT(tmpsrc, tt, logn);
-            mq_poly_montymul_ntt(tmpsrc, tt, hsrc, h, logn);
-            mq_iNTT(tmpsrc, tt, logn);
-            mq_poly_sub(tmpsrc, tt, c0src, c0, logn);
+            // Compute -s1 = s2*h - c0 mod phi mod q (in tt[]).
+            MQNtt(tmpsrc, tt, logN);
+            MQPolyMontyMulNtt(tmpsrc, tt, hsrc, h, logN);
+            MQInvNtt(tmpsrc, tt, logN);
+            MQPolySub(tmpsrc, tt, c0src, c0, logN);
 
-            /*
-            * Normalize -s1 elements into the [-q/2..q/2] range.
-            */
+            // Normalize -s1 elements into the [-q/2..q/2] range.
             short[] shorttmp = new short[n];
-            for (u = 0; u < n; u ++) {
-                int w;
-
-                w = (int)tmpsrc[tt+u];
+            for (int u = 0; u < n; ++u)
+            {
+                int w = (int)tmpsrc[tt + u];
                 w -= (int)(Q & -(((Q >> 1) - (uint)w) >> 31));
                 tmpsrc[tt + u] = (ushort)w;
                 shorttmp[u] = (short)tmpsrc[tt + u];
             }
 
-
-            /*
-            * Signature is valid if and only if the aggregate (-s1,s2) vector
-            * is short enough.
-            */
-            return this.common.is_short(shorttmp, 0, s2src, s2, logn);
+            // Signature is valid if and only if the aggregate (-s1,s2) vector is short enough.
+            return FalconCommon.IsShort(shorttmp, 0, s2src, s2, logN);
         }
 
-        internal int compute_public(ushort[] hsrc, int h,
-            sbyte[] fsrc, int f, sbyte[] gsrc, int g, uint logn, ushort[] tmpsrc, int tmp)
+        internal static int ComputePublic(ushort[] hsrc, int h, sbyte[] fsrc, int f, sbyte[] gsrc, int g, int logN,
+            ushort[] tmpsrc, int tmp)
         {
-            int u, n;
-            int tt;
-
-            n = (int)1 << (int)logn;
-            tt = tmp;
-            for (u = 0; u < n; u ++) {
-                tmpsrc[tt+u] = (ushort)mq_conv_small(fsrc[f+u]);
-                hsrc[h+u] = (ushort)mq_conv_small(gsrc[g+u]);
+            int n = 1 << logN;
+            int tt = tmp;
+            for (int u = 0; u < n; ++u)
+            {
+                tmpsrc[tt + u] = (ushort)MQConvSmall(fsrc[f + u]);
+                hsrc[h + u] = (ushort)MQConvSmall(gsrc[g + u]);
             }
-            mq_NTT(hsrc, h, logn);
-            mq_NTT(tmpsrc, tt, logn);
-            for (u = 0; u < n; u ++) {
-                if (tmpsrc[tt+u] == 0) {
+            MQNtt(hsrc, h, logN);
+            MQNtt(tmpsrc, tt, logN);
+            for (int u = 0; u < n; ++u)
+            {
+                if (tmpsrc[tt + u] == 0)
                     return 0;
-                }
-                hsrc[h+u] = (ushort)mq_div_12289(hsrc[h+u], tmpsrc[tt+u]);
+
+                hsrc[h + u] = (ushort)MQDiv12289(hsrc[h + u], tmpsrc[tt + u]);
             }
-            mq_iNTT(hsrc, h, logn);
+            MQInvNtt(hsrc, h, logN);
             return 1;
         }
 
-        internal int complete_private(sbyte[] Gsrc, int G,
-            sbyte[] fsrc, int f, sbyte[] gsrc, int g, sbyte[] Fsrc, int F,
-            uint logn, ushort[] tmpsrc, int tmp)
+        internal static int CompletePrivate(sbyte[] Gsrc, int G, sbyte[] fsrc, int f, sbyte[] gsrc, int g, sbyte[] Fsrc,
+            int F, int logN, ushort[] tmpsrc, int tmp)
         {
             int success = -1;
-            int u, n;
-            int t1, t2;
-
-            n = (int)1 << (int)logn;
-            t1 = tmp;
-            t2 = t1 + n;
-            for (u = 0; u < n; u ++) {
-                tmpsrc[t1+u] = (ushort)mq_conv_small(gsrc[g+u]);
-                tmpsrc[t2+u] = (ushort)mq_conv_small(Fsrc[F+u]);
+            int u;
+            int n = 1 << logN;
+            int t1 = tmp;
+            int t2 = t1 + n;
+            for (u = 0; u < n; ++u)
+            {
+                tmpsrc[t1 + u] = (ushort)MQConvSmall(gsrc[g + u]);
+                tmpsrc[t2 + u] = (ushort)MQConvSmall(Fsrc[F + u]);
             }
-            mq_NTT(tmpsrc, t1, logn);
-            mq_NTT(tmpsrc, t2, logn);
-            mq_poly_tomonty(tmpsrc, t1, logn);
-            mq_poly_montymul_ntt(tmpsrc, t1, tmpsrc, t2, logn);
-            for (u = 0; u < n; u ++) {
-                tmpsrc[t2+u] = (ushort)mq_conv_small(fsrc[f+u]);
+            MQNtt(tmpsrc, t1, logN);
+            MQNtt(tmpsrc, t2, logN);
+            MQPolyToMonty(tmpsrc, t1, logN);
+            MQPolyMontyMulNtt(tmpsrc, t1, tmpsrc, t2, logN);
+            for (u = 0; u < n; ++u)
+            {
+                tmpsrc[t2 + u] = (ushort)MQConvSmall(fsrc[f + u]);
             }
-            mq_NTT(tmpsrc, t2, logn);
-            for (u = 0; u < n; u ++) {
+            MQNtt(tmpsrc, t2, logN);
+            for (u = 0; u < n; ++u)
+            {
                 uint tmp2 = tmpsrc[t2 + u];
                 success &= -(int)tmp2; // check tmp2 != 0
-                tmpsrc[t1+u] = (ushort)mq_div_12289(tmpsrc[t1+u], tmp2);
+                tmpsrc[t1 + u] = (ushort)MQDiv12289(tmpsrc[t1 + u], tmp2);
             }
-            mq_iNTT(tmpsrc, t1, logn);
-            for (u = 0; u < n; u ++) {
+            MQInvNtt(tmpsrc, t1, logN);
+            for (u = 0; u < n; ++u)
+            {
                 int w = tmpsrc[t1 + u];
                 int gi = w - (Q & (((Q >> 1) - w) >> 31));
                 success &= +gi - 128; // check +gi < 128
                 success &= -gi - 128; // check -gi < 128
-                Gsrc[G+u] = (sbyte)gi;
+                Gsrc[G + u] = (sbyte)gi;
             }
             return (success >> 31) & 1;
         }
 
-        internal int is_invertible(
-            short[] s2src, int s2, uint logn, ushort[] tmpsrc, int tmp)
-        {
-            int u, n;
-            int tt;
-            uint r;
+        //internal static int is_invertible(short[] s2src, int s2, int logN, ushort[] tmpsrc, int tmp)
+        //{
+        //    int n = 1 << logN;
+        //    int tt = tmp;
+        //    for (int u = 0; u < n; ++u)
+        //    {
+        //        uint w = (uint)s2src[s2 + u];
+        //        w += (uint)(Q & -(w >> 31));
+        //        tmpsrc[tt + u] = (ushort)w;
+        //    }
+        //    mq_NTT(tmpsrc, tt, logN);
+        //    uint r = 0U;
+        //    for (int u = 0; u < n; ++u)
+        //    {
+        //        r |= (uint)(tmpsrc[tt + u] - 1);
+        //    }
+        //    return (int)(1U - (r >> 31));
+        //}
 
-            n = (int)1 << (int)logn;
-            tt = tmp;
-            for (u = 0; u < n; u ++) {
-                uint w;
+        //internal static int verify_recover(ushort[] hsrc, int h, ushort[] c0src, int c0, short[] s1src, int s1,
+        //    short[] s2src, int s2, int logN, ushort[] tmpsrc, int tmp)
+        //{
+        //    int u;
+        //    int n = 1 << logN;
 
-                w = (uint)s2src[s2 + u];
-                w += (uint)(Q & -(w >> 31));
-                tmpsrc[tt+u] = (ushort)w;
-            }
-            mq_NTT(tmpsrc, tt, logn);
-            r = 0;
-            for (u = 0; u < n; u ++) {
-                r |= (uint)(tmpsrc[tt+u] - 1);
-            }
-            return (int)(1u - (r >> 31));
-        }
+        //    /*
+        //    * Reduce elements of s1 and s2 modulo q; then write s2 into tt[]
+        //    * and c0 - s1 into h[].
+        //    */
+        //    int tt = tmp;
+        //    for (u = 0; u < n; ++u)
+        //    {
+        //        uint w = (uint)s2src[s2 + u];
+        //        w += (uint)(Q & -(w >> 31));
+        //        tmpsrc[tt + u] = (ushort)w;
 
-        internal int verify_recover(ushort[] hsrc, int h,
-            ushort[] c0src, int c0, short[] s1src, int s1, short[] s2src, int s2,
-            uint logn, ushort[] tmpsrc, int tmp)
-        {
-            int u, n;
-            int tt;
-            uint r;
+        //        w = (uint)s1src[s1 + u];
+        //        w += (uint)(Q & -(w >> 31));
+        //        w = mq_sub(c0src[c0 + u], w);
+        //        hsrc[h + u] = (ushort)w;
+        //    }
 
-            n = (int)1 << (int)logn;
+        //    /*
+        //    * Compute h = (c0 - s1) / s2. If one of the coefficients of s2
+        //    * is zero (in NTT representation) then the operation fails. We
+        //    * keep that information into a flag so that we do not deviate
+        //    * from strict constant-time processing; if all coefficients of
+        //    * s2 are non-zero, then the high bit of r will be zero.
+        //    */
+        //    mq_NTT(tmpsrc, tt, logN);
+        //    mq_NTT(hsrc, h, logN);
+        //    uint r = 0U;
+        //    for (u = 0; u < n; ++u)
+        //    {
+        //        r |= (uint)(tmpsrc[tt + u] - 1);
+        //        hsrc[h + u] = (ushort)mq_div_12289(hsrc[h + u], tmpsrc[tt + u]);
+        //    }
+        //    MQInvNtt(hsrc, h, logN);
 
-            /*
-            * Reduce elements of s1 and s2 modulo q; then write s2 into tt[]
-            * and c0 - s1 into h[].
-            */
-            tt = tmp;
-            for (u = 0; u < n; u ++) {
-                uint w;
+        //    /*
+        //    * Signature is acceptable if and only if it is short enough,
+        //    * and s2 was invertible mod phi mod q. The caller must still
+        //    * check that the rebuilt public key matches the expected
+        //    * value (e.g. through a hash).
+        //    */
+        //    r = ~r & (uint)-(FalconCommon.is_short(s1src, s1, s2src, s2, logN) ? 1 : 0);
+        //    return (int)(r >> 31);
+        //}
 
-                w = (uint)s2src[s2 + u];
-                w += (uint)(Q & -(w >> 31));
-                tmpsrc[tt+u] = (ushort)w;
-
-                w = (uint)s1src[s1+u];
-                w += (uint)(Q & -(w >> 31));
-                w = mq_sub(c0src[c0 + u], w);
-                hsrc[h+u] = (ushort)w;
-            }
-
-            /*
-            * Compute h = (c0 - s1) / s2. If one of the coefficients of s2
-            * is zero (in NTT representation) then the operation fails. We
-            * keep that information into a flag so that we do not deviate
-            * from strict constant-time processing; if all coefficients of
-            * s2 are non-zero, then the high bit of r will be zero.
-            */
-            mq_NTT(tmpsrc, tt, logn);
-            mq_NTT(hsrc, h, logn);
-            r = 0;
-            for (u = 0; u < n; u ++) {
-                r |= (uint)(tmpsrc[tt+u] - 1);
-                hsrc[h+u] = (ushort)mq_div_12289(hsrc[h+u], tmpsrc[tt+u]);
-            }
-            mq_iNTT(hsrc, h, logn);
-
-            /*
-            * Signature is acceptable if and only if it is short enough,
-            * and s2 was invertible mod phi mod q. The caller must still
-            * check that the rebuilt public key matches the expected
-            * value (e.g. through a hash).
-            */
-            r = ~r & (uint)-(this.common.is_short(s1src, s1, s2src, s2, logn) ? 1 : 0);
-            return (int)(r >> 31);
-        }
-
-        internal int count_nttzero(short[] sigsrc, int sig, uint logn, ushort[] tmpsrc, int tmp)
-        {
-            int s2;
-            int u, n;
-            uint r;
-
-            n = (int)1 << (int)logn;
-            s2 = tmp;
-            for (u = 0; u < n; u ++) {
-                uint w;
-
-                w = (uint)sigsrc[sig + u];
-                w += (uint)(Q & -(w >> 31));
-                tmpsrc[s2 + u] = (ushort)w;
-            }
-            mq_NTT(tmpsrc, s2, logn);
-            r = 0;
-            for (u = 0; u < n; u ++) {
-                uint w;
-
-                w = (uint)tmpsrc[s2 + u] - 1u;
-                r += (w >> 31);
-            }
-            return (int)r;
-        }
+        //internal static int count_nttzero(short[] sigsrc, int sig, int logN, ushort[] tmpsrc, int tmp)
+        //{
+        //    int u;
+        //    int n = 1 << logN;
+        //    int s2 = tmp;
+        //    for (u = 0; u < n; ++u)
+        //    {
+        //        uint w = (uint)sigsrc[sig + u];
+        //        w += (uint)(Q & -(w >> 31));
+        //        tmpsrc[s2 + u] = (ushort)w;
+        //    }
+        //    mq_NTT(tmpsrc, s2, logN);
+        //    uint r = 0U;
+        //    for (u = 0; u < n; ++u)
+        //    {
+        //        uint w = (uint)tmpsrc[s2 + u] - 1U;
+        //        r += (w >> 31);
+        //    }
+        //    return (int)r;
+        //}
     }
 }

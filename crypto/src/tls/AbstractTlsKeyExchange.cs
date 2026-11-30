@@ -1,5 +1,4 @@
-﻿using System;
-using System.IO;
+﻿using System.IO;
 
 using Org.BouncyCastle.Tls.Crypto;
 
@@ -9,34 +8,39 @@ namespace Org.BouncyCastle.Tls
     public abstract class AbstractTlsKeyExchange
         : TlsKeyExchange
     {
+        /// <summary>The key exchange.</summary>
         protected readonly int m_keyExchange;
 
+        /// <summary>The context.</summary>
         protected TlsContext m_context;
 
+        /// <summary>Create a new <see cref="AbstractTlsKeyExchange"/>.</summary>
+        /// <param name="keyExchange">The key exchange.</param>
         protected AbstractTlsKeyExchange(int keyExchange)
         {
-            this.m_keyExchange = keyExchange;
+            m_keyExchange = keyExchange;
         }
 
+        /// <inheritdoc/>
         public virtual void Init(TlsContext context)
         {
-            this.m_context = context;
+            m_context = context;
         }
 
+        /// <inheritdoc/>
         public abstract void SkipServerCredentials();
 
+        /// <inheritdoc/>
         public abstract void ProcessServerCredentials(TlsCredentials serverCredentials);
 
-        public virtual void ProcessServerCertificate(Certificate serverCertificate)
-        {
+        /// <inheritdoc/>
+        public virtual void ProcessServerCertificate(Certificate serverCertificate) =>
             throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
 
-        public virtual bool RequiresServerKeyExchange
-        {
-            get { return false; }
-        }
+        /// <inheritdoc/>
+        public virtual bool RequiresServerKeyExchange => false;
 
+        /// <inheritdoc/>
         public virtual byte[] GenerateServerKeyExchange()
         {
             if (RequiresServerKeyExchange)
@@ -45,46 +49,44 @@ namespace Org.BouncyCastle.Tls
             return null;
         }
 
+        /// <inheritdoc/>
         public virtual void SkipServerKeyExchange()
         {
             if (RequiresServerKeyExchange)
                 throw new TlsFatalAlert(AlertDescription.unexpected_message);
         }
 
+        /// <inheritdoc/>
         public virtual void ProcessServerKeyExchange(Stream input)
         {
             if (!RequiresServerKeyExchange)
                 throw new TlsFatalAlert(AlertDescription.unexpected_message);
         }
 
-        public virtual short[] GetClientCertificateTypes()
-        {
-            return null;
-        }
+        /// <inheritdoc/>
+        public virtual short[] GetClientCertificateTypes() => null;
 
-        public virtual void SkipClientCredentials()
-        {
-        }
+        /// <inheritdoc/>
+        public virtual void SkipClientCredentials() {}
 
+        /// <inheritdoc/>
         public abstract void ProcessClientCredentials(TlsCredentials clientCredentials);
 
-        public virtual void ProcessClientCertificate(Certificate clientCertificate)
-        {
-        }
+        /// <inheritdoc/>
+        public virtual void ProcessClientCertificate(Certificate clientCertificate) {}
 
+        /// <inheritdoc/>
         public abstract void GenerateClientKeyExchange(Stream output);
 
-        public virtual void ProcessClientKeyExchange(Stream input)
-        {
-            // Key exchange implementation MUST support client key exchange
+        /// <inheritdoc/>
+        // Key exchange implementation MUST support client key exchange
+        public virtual void ProcessClientKeyExchange(Stream input) =>
             throw new TlsFatalAlert(AlertDescription.internal_error);
-        }
 
-        public virtual bool RequiresCertificateVerify
-        {
-            get { return true; }
-        }
+        /// <inheritdoc/>
+        public virtual bool RequiresCertificateVerify => true;
 
+        /// <inheritdoc/>
         public abstract TlsSecret GeneratePreMasterSecret();
     }
 }

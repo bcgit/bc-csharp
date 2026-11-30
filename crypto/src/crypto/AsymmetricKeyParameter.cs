@@ -1,47 +1,30 @@
-using System;
-
-using Org.BouncyCastle.Crypto;
-
 namespace Org.BouncyCastle.Crypto
 {
+    /// <summary>Base class for asymmetric (public or private) key parameters.</summary>
     public abstract class AsymmetricKeyParameter
-		: ICipherParameters
+        : ICipherParameters
     {
-        private readonly bool privateKey;
+        private readonly bool m_privateKey;
 
-        protected AsymmetricKeyParameter(
-            bool privateKey)
+        /// <summary>Create a new <see cref="AsymmetricKeyParameter"/>.</summary>
+        /// <param name="privateKey">The private key.</param>
+        protected AsymmetricKeyParameter(bool privateKey)
         {
-            this.privateKey = privateKey;
+            m_privateKey = privateKey;
         }
 
-		public bool IsPrivate
-        {
-            get { return privateKey; }
-        }
+        /// <summary>Gets a value indicating whether this is private.</summary>
+        public bool IsPrivate => m_privateKey;
 
-		public override bool Equals(
-			object obj)
-		{
-			AsymmetricKeyParameter other = obj as AsymmetricKeyParameter;
+        /// <inheritdoc/>
+        public override bool Equals(object obj) => obj is AsymmetricKeyParameter that && Equals(that);
 
-			if (other == null)
-			{
-				return false;
-			}
+        /// <summary>Determine whether these parameters are equal to another instance.</summary>
+        /// <param name="other">The instance to compare with.</param>
+        /// <returns>true if the parameters are equal, false otherwise.</returns>
+        protected bool Equals(AsymmetricKeyParameter other) => m_privateKey == other.m_privateKey;
 
-			return Equals(other);
-		}
-
-		protected bool Equals(
-			AsymmetricKeyParameter other)
-		{
-			return privateKey == other.privateKey;
-		}
-
-		public override int GetHashCode()
-		{
-			return privateKey.GetHashCode();
-		}
+        /// <inheritdoc/>
+        public override int GetHashCode() => m_privateKey.GetHashCode();
     }
 }

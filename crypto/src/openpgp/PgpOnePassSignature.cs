@@ -2,13 +2,11 @@ using System;
 using System.IO;
 
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
-using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Bcpg.OpenPgp
 {
-	/// <remarks>A one pass signature object.</remarks>
+    /// <summary>A one pass signature object.</summary>
     public class PgpOnePassSignature
     {
         private static OnePassSignaturePacket Cast(Packet packet)
@@ -21,91 +19,95 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
         private readonly OnePassSignaturePacket sigPack;
         private readonly int signatureType;
-		private ISigner sig;
-		private byte lastb;
 
-		internal PgpOnePassSignature(
-            BcpgInputStream bcpgInput)
+        private ISigner sig;
+        private byte lastb;
+
+        internal PgpOnePassSignature(BcpgInputStream bcpgInput)
             : this(Cast(bcpgInput.ReadPacket()))
         {
         }
 
-		internal PgpOnePassSignature(
-            OnePassSignaturePacket sigPack)
+        internal PgpOnePassSignature(OnePassSignaturePacket sigPack)
         {
             this.sigPack = sigPack;
             this.signatureType = sigPack.SignatureType;
         }
 
-		/// <summary>Initialise the signature object for verification.</summary>
+        /// <summary>Initialise the signature object for verification.</summary>
         public void InitVerify(PgpPublicKey pubKey)
         {
-			lastb = 0;
+            lastb = 0;
             AsymmetricKeyParameter key = pubKey.GetKey();
 
             try
-			{
-				sig = PgpUtilities.CreateSigner(sigPack.KeyAlgorithm, sigPack.HashAlgorithm, key);
-			}
-			catch (Exception e)
-			{
-				throw new PgpException("can't set up signature object.",  e);
-			}
+            {
+                sig = PgpUtilities.CreateSigner(sigPack.KeyAlgorithm, sigPack.HashAlgorithm, key);
+            }
+            catch (Exception e)
+            {
+                throw new PgpException("can't set up signature object.", e);
+            }
 
-			try
+            try
             {
                 sig.Init(false, key);
             }
-			catch (InvalidKeyException e)
+            catch (InvalidKeyException e)
             {
                 throw new PgpException("invalid key.", e);
             }
         }
 
-		public void Update(byte b)
+        /// <summary>Add a byte to the data being verified.</summary>
+        /// <param name="b">The byte.</param>
+        public void Update(byte b)
         {
-			if (signatureType == PgpSignature.CanonicalTextDocument)
-			{
-				DoCanonicalUpdateByte(b);
-			}
-			else
-			{
-				sig.Update(b);
-			}
+            if (signatureType == PgpSignature.CanonicalTextDocument)
+            {
+                DoCanonicalUpdateByte(b);
+            }
+            else
+            {
+                sig.Update(b);
+            }
         }
 
-		private void DoCanonicalUpdateByte(byte b)
-		{
-			if (b == '\r')
-			{
-				DoUpdateCRLF();
-			}
-			else if (b == '\n')
-			{
-				if (lastb != '\r')
-				{
-					DoUpdateCRLF();
-				}
-			}
-			else
-			{
-				sig.Update(b);
-			}
-
-			lastb = b;
-		}
-
-		private void DoUpdateCRLF()
-		{
-			sig.Update((byte)'\r');
-			sig.Update((byte)'\n');
-		}
-
-		public void Update(params byte[] bytes)
+        private void DoCanonicalUpdateByte(byte b)
         {
-            Update(bytes, 0, bytes.Length);
+            if (b == '\r')
+            {
+                DoUpdateCRLF();
+            }
+            else if (b == '\n')
+            {
+                if (lastb != '\r')
+                {
+                    DoUpdateCRLF();
+                }
+            }
+            else
+            {
+                sig.Update(b);
+            }
+
+            lastb = b;
         }
 
+        private void DoUpdateCRLF()
+        {
+            sig.Update((byte)'\r');
+            sig.Update((byte)'\n');
+        }
+
+        /// <summary>Add bytes to the data being verified.</summary>
+        /// <param name="bytes">The bytes.</param>
+        public void Update(params byte[] bytes) => Update(bytes, 0, bytes.Length);
+
+        /// <summary>Add a range of bytes to the data being verified.</summary>
+        /// <param name="bytes">The bytes.</param>
+        /// <param name="off">The offset into <paramref name="bytes"/> at which to start.</param>
+        /// <param name="length">The number of bytes.</param>
         public void Update(byte[] bytes, int off, int length)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -128,6 +130,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <summary>Add bytes to the data being verified.</summary>
+        /// <param name="input">The bytes.</param>
         public void Update(ReadOnlySpan<byte> input)
         {
             if (signatureType == PgpSignature.CanonicalTextDocument)
@@ -149,43 +153,35 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         {
             byte[] trailer = pgpSig.GetSignatureTrailer();
 
-			sig.BlockUpdate(trailer, 0, trailer.Length);
+            sig.BlockUpdate(trailer, 0, trailer.Length);
 
-			return sig.VerifySignature(pgpSig.GetSignature());
+            return sig.VerifySignature(pgpSig.GetSignature());
         }
 
-        public long KeyId
-        {
-			get { return sigPack.KeyId; }
-        }
+        /// <remarks>
+        /// A Key ID is an 8-octet scalar. We convert it (big-endian) to an Int64 (UInt64 is not CLS compliant).
+        /// </remarks>
+        public long KeyId => sigPack.KeyId;
 
-		public int SignatureType
-        {
-            get { return sigPack.SignatureType; }
-        }
+        /// <summary>Gets the signature type.</summary>
+        public int SignatureType => sigPack.SignatureType;
 
-		public HashAlgorithmTag HashAlgorithm
-		{
-			get { return sigPack.HashAlgorithm; }
-		}
+        /// <summary>Gets the hash algorithm.</summary>
+        public HashAlgorithmTag HashAlgorithm => sigPack.HashAlgorithm;
 
-		public PublicKeyAlgorithmTag KeyAlgorithm
-		{
-			get { return sigPack.KeyAlgorithm; }
-		}
+        /// <summary>Gets the key algorithm.</summary>
+        public PublicKeyAlgorithmTag KeyAlgorithm => sigPack.KeyAlgorithm;
 
-		public byte[] GetEncoded()
+        /// <summary>Return the encoded.</summary>
+        public byte[] GetEncoded()
         {
             var bOut = new MemoryStream();
-
             Encode(bOut);
-
             return bOut.ToArray();
         }
 
-		public void Encode(Stream outStr)
-        {
-            BcpgOutputStream.Wrap(outStr).WritePacket(sigPack);
-        }
+        /// <summary>Write the encoding of this object.</summary>
+        /// <param name="outStr">The stream to write to.</param>
+        public void Encode(Stream outStr) => sigPack.Encode(BcpgOutputStream.Wrap(outStr));
     }
 }

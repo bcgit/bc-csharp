@@ -1,19 +1,17 @@
 using System;
 
-using Org.BouncyCastle.Utilities;
-
 namespace Org.BouncyCastle.Asn1.X509.Qualified
 {
     /**
-    * The Iso4217CurrencyCode object.
-    * <pre>
-    * Iso4217CurrencyCode  ::=  CHOICE {
-    *       alphabetic              PrintableString (SIZE 3), --Recommended
-    *       numeric              INTEGER (1..999) }
-    * -- Alphabetic or numeric currency code as defined in ISO 4217
-    * -- It is recommended that the Alphabetic form is used
-    * </pre>
-    */
+     * The Iso4217CurrencyCode object.
+     * <pre>
+     * Iso4217CurrencyCode  ::=  CHOICE {
+     *       alphabetic              PrintableString (SIZE 3), --Recommended
+     *       numeric              INTEGER (1..999) }
+     * -- Alphabetic or numeric currency code as defined in ISO 4217
+     * -- It is recommended that the Alphabetic form is used
+     * </pre>
+     */
     public class Iso4217CurrencyCode
         : Asn1Encodable, IAsn1Choice
     {
@@ -21,70 +19,87 @@ namespace Org.BouncyCastle.Asn1.X509.Qualified
         internal const int NumericMinSize = 1;
         internal const int NumericMaxSize = 999;
 
-		internal Asn1Encodable	obj;
-//        internal int			numeric;
+        /// <summary>Return an <see cref="Iso4217CurrencyCode"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="Iso4217CurrencyCode"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="Iso4217CurrencyCode"/>, or null if <paramref name="obj"/> is null.</returns>
+        public static Iso4217CurrencyCode GetInstance(object obj) => Asn1Utilities.GetInstanceChoice(obj, GetOptional);
 
-		public static Iso4217CurrencyCode GetInstance(
-            object obj)
-        {
-            if (obj == null || obj is Iso4217CurrencyCode)
-            {
-                return (Iso4217CurrencyCode) obj;
-            }
-
-			if (obj is DerInteger)
-            {
-                DerInteger numericobj = DerInteger.GetInstance(obj);
-                int numeric = numericobj.IntValueExact;
-                return new Iso4217CurrencyCode(numeric);
-            }
-
-			if (obj is DerPrintableString)
-            {
-                DerPrintableString alphabetic = DerPrintableString.GetInstance(obj);
-                return new Iso4217CurrencyCode(alphabetic.GetString());
-            }
-
-			throw new ArgumentException("unknown object in GetInstance: " + Platform.GetTypeName(obj), "obj");
-        }
-
+        /// <summary>Return an <see cref="Iso4217CurrencyCode"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="Iso4217CurrencyCode"/>.</returns>
         public static Iso4217CurrencyCode GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetInstanceChoice(taggedObject, declaredExplicit, GetInstance);
 
+        /// <summary>Return an <see cref="Iso4217CurrencyCode"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="Iso4217CurrencyCode"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
+        public static Iso4217CurrencyCode GetOptional(Asn1Encodable element)
+        {
+            if (element == null)
+                throw new ArgumentNullException(nameof(element));
+
+            if (element is Iso4217CurrencyCode iso4217CurrencyCode)
+                return iso4217CurrencyCode;
+
+            DerPrintableString alphabetic = DerPrintableString.GetOptional(element);
+            if (alphabetic != null)
+                return new Iso4217CurrencyCode(alphabetic.GetString());
+
+            DerInteger numeric = DerInteger.GetOptional(element);
+            if (numeric != null)
+                return new Iso4217CurrencyCode(numeric.IntValueExact);
+
+            return null;
+        }
+
+        /// <summary>Return an <see cref="Iso4217CurrencyCode"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="Iso4217CurrencyCode"/>.</returns>
         public static Iso4217CurrencyCode GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             Asn1Utilities.GetTaggedChoice(taggedObject, declaredExplicit, GetInstance);
 
-        public Iso4217CurrencyCode(
-            int numeric)
+        private readonly Asn1Encodable m_obj;
+
+        /// <summary>Create a new <see cref="Iso4217CurrencyCode"/>.</summary>
+        /// <param name="numeric">The numeric.</param>
+        public Iso4217CurrencyCode(int numeric)
         {
             if (numeric > NumericMaxSize || numeric < NumericMinSize)
             {
-                throw new ArgumentException("wrong size in numeric code : not in (" + NumericMinSize + ".." + NumericMaxSize + ")");
+                throw new ArgumentException("wrong size in numeric code : not in (" + NumericMinSize + ".." +
+                    NumericMaxSize + ")");
             }
 
-			obj = new DerInteger(numeric);
+            m_obj = DerInteger.ValueOf(numeric);
         }
 
-		public Iso4217CurrencyCode(
-            string alphabetic)
+        /// <summary>Create a new <see cref="Iso4217CurrencyCode"/>.</summary>
+        /// <param name="alphabetic">The alphabetic.</param>
+        public Iso4217CurrencyCode(string alphabetic)
         {
             if (alphabetic.Length > AlphabeticMaxSize)
-            {
                 throw new ArgumentException("wrong size in alphabetic code : max size is " + AlphabeticMaxSize);
-            }
 
-			obj = new DerPrintableString(alphabetic);
+            m_obj = new DerPrintableString(alphabetic);
         }
 
-		public bool IsAlphabetic { get { return obj is DerPrintableString; } }
+        /// <summary>Gets a value indicating whether this is alphabetic.</summary>
+        public bool IsAlphabetic => m_obj is DerPrintableString;
 
-		public string Alphabetic { get { return ((DerPrintableString) obj).GetString(); } }
+        /// <summary>Gets the alphabetic.</summary>
+        public string Alphabetic => ((DerPrintableString)m_obj).GetString();
 
-        public int Numeric { get { return ((DerInteger)obj).IntValueExact; } }
+        /// <summary>Gets the numeric.</summary>
+        public int Numeric => ((DerInteger)m_obj).IntValueExact;
 
-		public override Asn1Object ToAsn1Object()
-        {
-            return obj.ToAsn1Object();
-        }
+        /// <inheritdoc/>
+        public override Asn1Object ToAsn1Object() => m_obj.ToAsn1Object();
     }
 }

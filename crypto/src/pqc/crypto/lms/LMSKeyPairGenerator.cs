@@ -1,31 +1,25 @@
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Lms
 {
+    /// <summary>A generator of LMS key pairs.</summary>
     public sealed class LmsKeyPairGenerator
         : IAsymmetricCipherKeyPairGenerator
     {
         private LmsKeyGenerationParameters m_parameters;
 
+        /// <inheritdoc/>
         public void Init(KeyGenerationParameters parameters)
         {
             m_parameters = (LmsKeyGenerationParameters)parameters;
         }
 
+        /// <inheritdoc/>
         public AsymmetricCipherKeyPair GenerateKeyPair()
         {
-            var random = m_parameters.Random;
-            byte[] I = SecureRandom.GetNextBytes(random, 16);
-
-            var lmsParameters = m_parameters.LmsParameters;
-            var sigParameters = lmsParameters.LMSigParameters;
-            var otsParameters = lmsParameters.LMOtsParameters;
-            byte[] rootSecret = SecureRandom.GetNextBytes(random, sigParameters.M);
-
-            LmsPrivateKeyParameters privKey = Lms.GenerateKeys(sigParameters, otsParameters, 0, I, rootSecret);
-
-            return new AsymmetricCipherKeyPair(privKey.GetPublicKey(), privKey);
+            var privateKey = LmsPrivateKeyParameters.Generate(m_parameters.LmsParameters, m_parameters.Random);
+            var publicKey = privateKey.GetPublicKey();
+            return new AsymmetricCipherKeyPair(publicKey, privateKey);
         }
     }
 }

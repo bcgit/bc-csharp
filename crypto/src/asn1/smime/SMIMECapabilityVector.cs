@@ -1,5 +1,3 @@
-using Org.BouncyCastle.Asn1;
-
 namespace Org.BouncyCastle.Asn1.Smime
 {
     /**
@@ -7,31 +5,27 @@ namespace Org.BouncyCastle.Asn1.Smime
      */
     public class SmimeCapabilityVector
     {
-        private readonly Asn1EncodableVector capabilities = new Asn1EncodableVector();
+        private readonly Asn1EncodableVector m_capabilities = new Asn1EncodableVector();
 
-		public void AddCapability(
-            DerObjectIdentifier capability)
-        {
-            capabilities.Add(new DerSequence(capability));
-        }
+        /// <summary>Add a capability with no parameters.</summary>
+        /// <param name="capability">The object identifier of the capability.</param>
+        public void AddCapability(DerObjectIdentifier capability) =>
+            m_capabilities.Add(DerSequence.FromElement(capability));
 
-		public void AddCapability(
-            DerObjectIdentifier capability,
-            int                 value)
-        {
-			capabilities.Add(new DerSequence(capability, new DerInteger(value)));
-        }
+        /// <summary>Add a capability with an integer parameter.</summary>
+        /// <param name="capability">The object identifier of the capability.</param>
+        /// <param name="value">The parameter value.</param>
+        public void AddCapability(DerObjectIdentifier capability, int value) =>
+            AddCapability(capability, DerInteger.ValueOf(value));
 
-		public void AddCapability(
-            DerObjectIdentifier capability,
-            Asn1Encodable		parameters)
-        {
-			capabilities.Add(new DerSequence(capability, parameters));
-        }
+        /// <summary>Add a capability with parameters.</summary>
+        /// <param name="capability">The object identifier of the capability.</param>
+        /// <param name="parameters">The parameters.</param>
+        public void AddCapability(DerObjectIdentifier capability, Asn1Encodable parameters) =>
+            m_capabilities.Add(DerSequence.FromElements(capability, parameters));
 
-		public Asn1EncodableVector ToAsn1EncodableVector()
-        {
-            return capabilities;
-        }
+        /// <summary>Return the capabilities as a vector.</summary>
+        /// <returns>The vector.</returns>
+        public Asn1EncodableVector ToAsn1EncodableVector() => m_capabilities;
     }
 }

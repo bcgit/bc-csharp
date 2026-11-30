@@ -18,9 +18,23 @@ using Org.BouncyCastle.X509.Extension;
 
 namespace Org.BouncyCastle.Pkcs
 {
+    /// <summary>
+    /// In-memory PKCS#12 keystore (PFX) as defined in RFC 7292. Loads and saves password-protected bags of
+    /// private keys and X.509 certificates. Create instances via <see cref="Pkcs12StoreBuilder"/>.
+    /// </summary>
     public class Pkcs12Store
     {
+        /// <summary>
+        /// Environment variable that, when set to <c>true</c>, suppresses the error raised when
+        /// <see cref="Load"/> is called with a password but the file does not require one.
+        /// </summary>
+        [Obsolete("Use 'Properties.Pkcs12IgnoreUselessPassword' instead")]
         public const string IgnoreUselessPasswordProperty = "Org.BouncyCastle.Pkcs12.IgnoreUselessPassword";
+
+        private static readonly AlgorithmIdentifier DefaultMacDigestAlgorithm =
+            DefaultDigestAlgorithmFinder.Instance.Find(OiwObjectIdentifiers.IdSha1);
+
+        private const int DefaultMacSaltLength = 20;
 
         private readonly Dictionary<string, AsymmetricKeyEntry> m_keys =
             new Dictionary<string, AsymmetricKeyEntry>(StringComparer.OrdinalIgnoreCase);
@@ -46,11 +60,13 @@ namespace Org.BouncyCastle.Pkcs
         private readonly bool useDerEncoding;
         private readonly bool reverseCertificates;
         private readonly bool overwriteFriendlyName;
+        private readonly bool enableOracleTrustedKeyUsage;
 
-        private AsymmetricKeyEntry unmarkedKeyEntry = null;
-
-        private const int MinIterations = 1024;
         private const int SaltSize = 20;
+
+        private AlgorithmIdentifier m_macDigestAlgorithm = DefaultMacDigestAlgorithm;
+        private int m_macIterations = -1; // -1 means use the store-time default
+        private int m_macSaltLength = DefaultMacSaltLength;
 
         private struct CertID
             : IEquatable<CertID>
@@ -63,13 +79,13 @@ namespace Org.BouncyCastle.Pkcs
             }
 
             internal CertID(X509Certificate cert)
-                : this(CreateLocalKeyID(cert).GetOctets())
+                : this(CreateLocalKeyID(cert))
             {
             }
 
-            internal CertID(byte[] id)
+            internal CertID(Asn1OctetString id)
             {
-                m_id = id;
+                m_id = id.GetOctets();
             }
 
             internal byte[] ID => m_id;
@@ -83,7 +99,7 @@ namespace Org.BouncyCastle.Pkcs
 
         internal Pkcs12Store(DerObjectIdentifier certAlgorithm, DerObjectIdentifier certPrfAlgorithm,
             DerObjectIdentifier keyAlgorithm, DerObjectIdentifier keyPrfAlgorithm, bool useDerEncoding,
-            bool reverseCertificates, bool overwriteFriendlyName)
+            bool reverseCertificates, bool overwriteFriendlyName, bool enableOracleTrustedKeyUsage)
         {
             this.certAlgorithm = certAlgorithm;
             this.certPrfAlgorithm = certPrfAlgorithm;
@@ -92,9 +108,17 @@ namespace Org.BouncyCastle.Pkcs
             this.useDerEncoding = useDerEncoding;
             this.reverseCertificates = reverseCertificates;
             this.overwriteFriendlyName = overwriteFriendlyName;
+            this.enableOracleTrustedKeyUsage = enableOracleTrustedKeyUsage;
         }
 
-        protected virtual void LoadKeyBag(PrivateKeyInfo privKeyInfo, Asn1Set bagAttributes)
+        /// <summary>Load a key bag into the store.</summary>
+        /// <param name="privKeyInfo">The private key.</param>
+        /// <param name="bagAttributes">The attributes of the bag.</param>
+        /// <param name="unmarkedKeyEntry">
+        /// Receives this bag's key entry if the bag has no local key ID attribute; otherwise left unchanged.
+        /// </param>
+        protected virtual void LoadKeyBag(PrivateKeyInfo privKeyInfo, Asn1Set bagAttributes,
+            ref AsymmetricKeyEntry unmarkedKeyEntry)
         {
             AsymmetricKeyParameter privKey = PrivateKeyFactory.CreateKey(privKeyInfo);
 
@@ -164,20 +188,47 @@ namespace Org.BouncyCastle.Pkcs
             }
         }
 
+        /// <summary>Load a shrouded (encrypted) key bag into the store.</summary>
+        /// <param name="encPrivKeyInfo">The encrypted private key.</param>
+        /// <param name="bagAttributes">The attributes of the bag.</param>
+        /// <param name="password">The password.</param>
+        /// <param name="wrongPkcs12Zero">
+        /// true to use the historically incorrect PKCS#12 password encoding for empty passwords.
+        /// </param>
+        /// <param name="unmarkedKeyEntry">
+        /// Receives this bag's key entry if the bag has no local key ID attribute; otherwise left unchanged.
+        /// </param>
         protected virtual void LoadPkcs8ShroudedKeyBag(EncryptedPrivateKeyInfo encPrivKeyInfo, Asn1Set bagAttributes,
-            char[] password, bool wrongPkcs12Zero)
+            char[] password, bool wrongPkcs12Zero, ref AsymmetricKeyEntry unmarkedKeyEntry)
         {
             var privateKeyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(password, wrongPkcs12Zero, encPrivKeyInfo);
 
-            LoadKeyBag(privateKeyInfo, bagAttributes);
+            LoadKeyBag(privateKeyInfo, bagAttributes, ref unmarkedKeyEntry);
         }
 
+        /// <summary>
+        /// Loads a PKCS#12 file from a stream, populating this store with keys and certificates.
+        /// </summary>
+        /// <param name="input">The stream containing the PKCS#12 PFX structure.</param>
+        /// <param name="password">
+        /// The password used to verify the MAC and decrypt shrouded key bags, or <c>null</c> if none is required.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="input"/> is <c>null</c>, or a password is required but <paramref name="password"/> is
+        /// <c>null</c>.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// The MAC verification failed, a password was supplied when none is required (unless
+        /// <see cref="IgnoreUselessPasswordProperty"/> is set), or bag attributes conflict.
+        /// </exception>
         public void Load(Stream input, char[] password)
         {
             if (input == null)
                 throw new ArgumentNullException(nameof(input));
 
-            Pfx pfx = Pfx.GetInstance(Asn1Object.FromStream(input));
+            Pfx pfx = Pfx.GetInstance(Asn1Object.FromStream(input))
+                ?? throw new IOException("malformed PKCS#12 data: no PFX structure found");
+
             ContentInfo info = pfx.AuthSafe;
             bool wrongPkcs12Zero = false;
 
@@ -191,12 +242,15 @@ namespace Org.BouncyCastle.Pkcs
                 if (password == null)
                     throw new ArgumentNullException(nameof(password), "no password supplied when one expected");
 
-                byte[] data = Asn1OctetString.GetInstance(info.Content).GetOctets();
+                int macIterations = Pkcs12Utilities.ValidateIterations(macData.Iterations);
 
-                if (!VerifyPbeMac(macData, password, wrongPkcs12Zero: false, data))
+                byte[] data = Pkcs12Utilities.GetContentOctets(info);
+
+                if (!VerifyPbeMac(macData, macIterations, password, wrongPkcs12Zero: false, data))
                 {
                     // Try with incorrect zero length password conversion
-                    if (password.Length == 0 && VerifyPbeMac(macData, password, wrongPkcs12Zero: true, data))
+                    if (password.Length == 0 &&
+                        VerifyPbeMac(macData, macIterations, password, wrongPkcs12Zero: true, data))
                     {
                         wrongPkcs12Zero = true;
                     }
@@ -205,18 +259,32 @@ namespace Org.BouncyCastle.Pkcs
                         throw new IOException("PKCS12 key store MAC invalid - wrong password or corrupted file.");
                     }
                 }
+
+                // the file has verified: a write may now keep the MAC algorithm, count and salt
+                // length it arrived with. The salt bytes are not inherited - they are generated per
+                // write - and nothing is latched from a file that failed the check above.
+                m_macDigestAlgorithm = macData.Mac.DigestAlgorithm;
+                m_macIterations = macIterations;
+                m_macSaltLength = Pkcs12Utilities.GetMacSaltLength(macData.MacSalt.GetOctetsLength());
+            }
+            else
+            {
+                // a file with no MAC has no shape for a write to inherit, so put the defaults back
+                // rather than let one loaded earlier into this store carry over to it
+                m_macDigestAlgorithm = DefaultMacDigestAlgorithm;
+                m_macIterations = -1;
+                m_macSaltLength = DefaultMacSaltLength;
             }
 
             Clear(m_keys, m_keysOrder);
             m_localIDs.Clear();
-            unmarkedKeyEntry = null;
+            AsymmetricKeyEntry unmarkedKeyEntry = null;
 
             var certBags = new List<SafeBag>();
 
             if (PkcsObjectIdentifiers.Data.Equals(info.ContentType))
             {
-                Asn1OctetString content = Asn1OctetString.GetInstance(info.Content);
-                AuthenticatedSafe authSafe = AuthenticatedSafe.GetInstance(content.GetOctets());
+                AuthenticatedSafe authSafe = AuthenticatedSafe.GetInstance(Pkcs12Utilities.GetContentOctets(info));
                 ContentInfo[] cis = authSafe.GetContentInfo();
 
                 foreach (ContentInfo ci in cis)
@@ -226,15 +294,15 @@ namespace Org.BouncyCastle.Pkcs
                     byte[] octets = null;
                     if (PkcsObjectIdentifiers.Data.Equals(oid))
                     {
-                        octets = Asn1OctetString.GetInstance(ci.Content).GetOctets();
+                        octets = Pkcs12Utilities.GetContentOctets(ci);
                     }
                     else if (PkcsObjectIdentifiers.EncryptedData.Equals(oid))
                     {
                         passwordNeeded = true;
 
-                        EncryptedData d = EncryptedData.GetInstance(ci.Content);
-                        octets = CryptPbeData(false, d.EncryptionAlgorithm, password, wrongPkcs12Zero,
-                            data: d.Content.GetOctets());
+                        EncryptedData d = EncryptedData.GetInstance(Pkcs12Utilities.GetContent(ci));
+                        octets = CryptPbeData(forEncryption: false, d.EncryptionAlgorithm, password, wrongPkcs12Zero,
+                            data: Pkcs12Utilities.GetEncryptedContent(d).GetOctets());
                     }
                     else
                     {
@@ -257,14 +325,15 @@ namespace Org.BouncyCastle.Pkcs
                         }
                         else if (PkcsObjectIdentifiers.KeyBag.Equals(safeBagID))
                         {
-                            LoadKeyBag(PrivateKeyInfo.GetInstance(safeBag.BagValueEncodable), safeBag.BagAttributes);
+                            LoadKeyBag(PrivateKeyInfo.GetInstance(safeBag.BagValueEncodable), safeBag.BagAttributes,
+                                ref unmarkedKeyEntry);
                         }
                         else if (PkcsObjectIdentifiers.Pkcs8ShroudedKeyBag.Equals(safeBagID))
                         {
                             passwordNeeded = true;
 
                             LoadPkcs8ShroudedKeyBag(EncryptedPrivateKeyInfo.GetInstance(safeBag.BagValueEncodable),
-                                safeBag.BagAttributes, password, wrongPkcs12Zero);
+                                safeBag.BagAttributes, password, wrongPkcs12Zero, ref unmarkedKeyEntry);
                         }
                         else
                         {
@@ -353,10 +422,7 @@ namespace Org.BouncyCastle.Pkcs
 
                         m_keyCerts[name] = certEntry;
                         Map(m_keys, m_keysOrder, name, unmarkedKeyEntry);
-                    }
-                    else
-                    {
-                        Map(m_keys, m_keysOrder, "unmarked", unmarkedKeyEntry);
+                        unmarkedKeyEntry = null;
                     }
                 }
                 else
@@ -376,16 +442,23 @@ namespace Org.BouncyCastle.Pkcs
                 }
             }
 
+            if (unmarkedKeyEntry != null)
+            {
+                Map(m_keys, m_keysOrder, "unmarked", unmarkedKeyEntry);
+            }
+
             if (!passwordNeeded && password != null)
             {
-                string ignoreProperty = Platform.GetEnvironmentVariable(IgnoreUselessPasswordProperty);
-                bool ignore = ignoreProperty != null && Platform.EqualsIgnoreCase("true", ignoreProperty);
-
-                if (!ignore)
+                if (!Properties.GetBoolean(Properties.Pkcs12IgnoreUselessPassword, false))
                     throw new IOException("password supplied for keystore that does not require one");
             }
         }
 
+        /// <summary>
+        /// Returns the private-key entry for the given alias, or <c>null</c> if not present.
+        /// </summary>
+        /// <param name="alias">The entry alias (friendly name or local key id hex string).</param>
+        /// <exception cref="ArgumentNullException"><paramref name="alias"/> is <c>null</c>.</exception>
         public AsymmetricKeyEntry GetKey(string alias)
         {
             if (alias == null)
@@ -394,6 +467,11 @@ namespace Org.BouncyCastle.Pkcs
             return CollectionUtilities.GetValueOrNull(m_keys, alias);
         }
 
+        /// <summary>
+        /// Returns <c>true</c> if the alias refers to a certificate-only entry (no private key).
+        /// </summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="alias"/> is <c>null</c>.</exception>
         public bool IsCertificateEntry(string alias)
         {
             if (alias == null)
@@ -402,6 +480,11 @@ namespace Org.BouncyCastle.Pkcs
             return m_certs.ContainsKey(alias) && !m_keys.ContainsKey(alias);
         }
 
+        /// <summary>
+        /// Returns <c>true</c> if the alias refers to a private-key entry.
+        /// </summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="alias"/> is <c>null</c>.</exception>
         public bool IsKeyEntry(string alias)
         {
             if (alias == null)
@@ -410,6 +493,7 @@ namespace Org.BouncyCastle.Pkcs
             return m_keys.ContainsKey(alias);
         }
 
+        /// <summary>Gets all aliases in this store (union of certificate and key aliases).</summary>
         public IEnumerable<string> Aliases
         {
             get
@@ -420,6 +504,11 @@ namespace Org.BouncyCastle.Pkcs
             }
         }
 
+        /// <summary>
+        /// Returns <c>true</c> if an entry exists under the given alias.
+        /// </summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="alias"/> is <c>null</c>.</exception>
         public bool ContainsAlias(string alias)
         {
             if (alias == null)
@@ -428,9 +517,13 @@ namespace Org.BouncyCastle.Pkcs
             return m_certs.ContainsKey(alias) || m_keys.ContainsKey(alias);
         }
 
-        /**
-         * simply return the cert entry for the private key
-         */
+        /// <summary>
+        /// Returns the certificate entry for the alias — either a certificate-only entry or the end-entity
+        /// certificate associated with a private-key alias.
+        /// </summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <returns>The certificate entry, or <c>null</c> if not found.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="alias"/> is <c>null</c>.</exception>
         public X509CertificateEntry GetCertificate(string alias)
         {
             if (alias == null)
@@ -448,6 +541,12 @@ namespace Org.BouncyCastle.Pkcs
             return CollectionUtilities.GetValueOrNull(m_keyCerts, keyCertsKey);
         }
 
+        /// <summary>
+        /// Finds the alias of the first entry whose certificate equals <paramref name="cert"/>.
+        /// </summary>
+        /// <param name="cert">The certificate to search for.</param>
+        /// <returns>The alias, or <c>null</c> if not found.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="cert"/> is <c>null</c>.</exception>
         public string GetCertificateAlias(X509Certificate cert)
         {
             if (cert == null)
@@ -469,6 +568,13 @@ namespace Org.BouncyCastle.Pkcs
             return null;
         }
 
+        /// <summary>
+        /// Builds the certificate chain for a private-key alias by following Authority Key Identifier
+        /// or issuer/subject matching.
+        /// </summary>
+        /// <param name="alias">The private-key alias.</param>
+        /// <returns>The chain from end entity to root, or <c>null</c> if the alias is not a key entry.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="alias"/> is <c>null</c>.</exception>
         public X509CertificateEntry[] GetCertificateChain(string alias)
         {
             if (alias == null)
@@ -481,6 +587,7 @@ namespace Org.BouncyCastle.Pkcs
             if (c == null)
                 return null;
 
+            // TODO Ideally an insertion-order Set instead
             var cs = new List<X509CertificateEntry>();
 
             while (c != null)
@@ -488,15 +595,13 @@ namespace Org.BouncyCastle.Pkcs
                 X509Certificate x509c = c.Certificate;
                 X509CertificateEntry nextC = null;
 
-                Asn1OctetString akiValue = x509c.GetExtensionValue(X509Extensions.AuthorityKeyIdentifier);
-                if (akiValue != null)
+                AuthorityKeyIdentifier aki = X509ExtensionUtilities.GetAuthorityKeyIdentifier(x509c);
+                if (aki != null)
                 {
-                    AuthorityKeyIdentifier aki = AuthorityKeyIdentifier.GetInstance(akiValue.GetOctets());
-
                     var keyID = aki.KeyIdentifier;
                     if (keyID != null)
                     {
-                        nextC = CollectionUtilities.GetValueOrNull(m_chainCerts, new CertID(keyID.GetOctets()));
+                        nextC = CollectionUtilities.GetValueOrNull(m_chainCerts, new CertID(keyID));
                     }
                 }
 
@@ -532,20 +637,38 @@ namespace Org.BouncyCastle.Pkcs
                     }
                 }
 
-                cs.Add(c);
-                if (nextC != c) // self signed - end of the chain
+                if (cs.Contains(c))
                 {
-                    c = nextC;
+                    c = null;          // we've got a certificate chain loop time to stop
                 }
                 else
                 {
-                    c = null;
+                    cs.Add(c);
+                    if (nextC != c) // self signed - end of the chain
+                    {
+                        c = nextC;
+                    }
+                    else
+                    {
+                        c = null;
+                    }
                 }
             }
 
             return cs.ToArray();
         }
 
+        /// <summary>
+        /// Adds or replaces a certificate-only entry under the given alias.
+        /// </summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <param name="certEntry">The certificate entry to store.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="alias"/> or <paramref name="certEntry"/> is <c>null</c>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// A private-key entry already exists under <paramref name="alias"/>.
+        /// </exception>
         public void SetCertificateEntry(string alias, X509CertificateEntry certEntry)
         {
             if (alias == null)
@@ -553,12 +676,24 @@ namespace Org.BouncyCastle.Pkcs
             if (certEntry == null)
                 throw new ArgumentNullException(nameof(certEntry));
             if (m_keys.ContainsKey(alias))
-                throw new ArgumentException("There is a key entry with the name " + alias + ".");
+                throw new ArgumentException($"There is a key entry with the name {alias}.", nameof(alias));
+
+            // Added to match bc-java, though it should be impossible for our X509Certificate
+            if (certEntry.Certificate.GetPublicKey() == null)
+                throw new ArgumentException("Unable to resolve public key for certificate", nameof(certEntry));
 
             Map(m_certs, m_certsOrder, alias, certEntry);
             Map(m_chainCerts, m_chainCertsOrder, new CertID(certEntry), certEntry);
         }
 
+        /// <summary>
+        /// Renames an entry by updating its PKCS#9 friendly name and re-keying internal maps.
+        /// </summary>
+        /// <param name="alias">The current alias.</param>
+        /// <param name="newFriendlyName">The new friendly name.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="alias"/> or <paramref name="newFriendlyName"/> is <c>null</c>.
+        /// </exception>
         public void SetFriendlyName(string alias, string newFriendlyName)
         {
             if (alias == null)
@@ -602,6 +737,20 @@ namespace Org.BouncyCastle.Pkcs
             }
         }
 
+        /// <summary>
+        /// Adds or replaces a private-key entry and optional certificate chain under the given alias.
+        /// </summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <param name="keyEntry">The private-key entry.</param>
+        /// <param name="chain">
+        /// The certificate chain for the key (required when <paramref name="keyEntry"/> holds a private key).
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="alias"/> or <paramref name="keyEntry"/> is <c>null</c>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// A private key was supplied without a certificate chain.
+        /// </exception>
         public void SetKeyEntry(string alias, AsymmetricKeyEntry keyEntry, X509CertificateEntry[] chain)
         {
             if (alias == null)
@@ -612,6 +761,16 @@ namespace Org.BouncyCastle.Pkcs
             bool chainProvided = !Arrays.IsNullOrEmpty(chain);
             if (keyEntry.Key.IsPrivate && !chainProvided)
                 throw new ArgumentException("No certificate chain for private key", nameof(chain));
+
+            // Added to match bc-java, though it should be impossible for our X509Certificate
+            if (chainProvided)
+            {
+                for (int i = 0; i < chain.Length; ++i)
+                {
+                    if (chain[i].Certificate.GetPublicKey() == null)
+                        throw new ArgumentException($"Unable to resolve public key for certificate {i}", nameof(chain));
+                }
+            }
 
             if (m_keys.ContainsKey(alias))
             {
@@ -631,6 +790,9 @@ namespace Org.BouncyCastle.Pkcs
             }
         }
 
+        /// <summary>Removes the entry (certificate and/or key) for the given alias.</summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="alias"/> is <c>null</c>.</exception>
         public void DeleteEntry(string alias)
         {
             if (alias == null)
@@ -665,6 +827,11 @@ namespace Org.BouncyCastle.Pkcs
             }
         }
 
+        /// <summary>
+        /// Returns <c>true</c> if the alias refers to an entry assignable to <paramref name="entryType"/>.
+        /// </summary>
+        /// <param name="alias">The entry alias.</param>
+        /// <param name="entryType"><see cref="X509CertificateEntry"/> or <see cref="AsymmetricKeyEntry"/>.</param>
         public bool IsEntryOfType(string alias, Type entryType)
         {
             if (entryType == typeof(X509CertificateEntry))
@@ -676,6 +843,7 @@ namespace Org.BouncyCastle.Pkcs
             return false;
         }
 
+        /// <summary>Gets the number of distinct aliases in this store.</summary>
         public int Count
         {
             get
@@ -694,12 +862,33 @@ namespace Org.BouncyCastle.Pkcs
             }
         }
 
+        /// <summary>
+        /// Writes this store as a PKCS#12 PFX structure to a stream.
+        /// </summary>
+        /// <param name="stream">The output stream.</param>
+        /// <param name="password">
+        /// The password used to encrypt shrouded key bags and the integrity MAC, or <c>null</c> for unencrypted keys.
+        /// </param>
+        /// <param name="random">Randomness source for salts and IVs.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="stream"/> or <paramref name="random"/> is <c>null</c>.
+        /// </exception>
         public void Save(Stream stream, char[] password, SecureRandom random)
         {
             if (stream == null)
                 throw new ArgumentNullException(nameof(stream));
             if (random == null)
                 throw new ArgumentNullException(nameof(random));
+
+            // TODO[pkcs12] Support more conventional config setting for this?
+            int storeIterations = Pkcs12Utilities.GetDefaultStoreIterationCount();
+
+            // a file loaded from disk keeps its own MAC count, otherwise twice the PBE count
+            int macIterations = m_macIterations;
+            if (macIterations <= 0)
+            {
+                macIterations = 2 * storeIterations;
+            }
 
             //
             // handle the keys
@@ -712,6 +901,7 @@ namespace Org.BouncyCastle.Pkcs
                 var name = m_keysOrder[(int)i];
                 var privKey = m_keys[name];
 
+                // TODO Configurable salt length?
                 byte[] kSalt = SecureRandom.GetNextBytes(random, SaltSize);
 
                 DerObjectIdentifier bagOid;
@@ -728,12 +918,12 @@ namespace Org.BouncyCastle.Pkcs
                     if (keyPrfAlgorithm != null)
                     {
                         bagData = EncryptedPrivateKeyInfoFactory.CreateEncryptedPrivateKeyInfo(keyAlgorithm,
-                            keyPrfAlgorithm, password, kSalt, MinIterations, random, privKey.Key);
+                            keyPrfAlgorithm, password, kSalt, storeIterations, random, privKey.Key);
                     }
                     else
                     {
                         bagData = EncryptedPrivateKeyInfoFactory.CreateEncryptedPrivateKeyInfo(keyAlgorithm, password,
-                            kSalt, MinIterations, privKey.Key);
+                            kSalt, storeIterations, privKey.Key);
                     }
                 }
 
@@ -781,9 +971,9 @@ namespace Org.BouncyCastle.Pkcs
             {
                 string name = m_keysOrder[(int)i];
                 X509CertificateEntry certEntry = GetCertificate(name);
-                CertBag cBag = CreateCertBag(certEntry.Certificate);
+                CertBag certBag = CreateCertBag(certEntry.Certificate);
 
-                Asn1EncodableVector fName = new Asn1EncodableVector();
+                Asn1EncodableVector bagAttributes = new Asn1EncodableVector();
 
                 foreach (var oid in certEntry.BagAttributeKeys)
                 {
@@ -791,24 +981,24 @@ namespace Org.BouncyCastle.Pkcs
                     if (PkcsObjectIdentifiers.Pkcs9AtFriendlyName.Equals(oid))
                         continue;
 
-                    fName.Add(new DerSequence(oid, new DerSet(certEntry[oid])));
+                    bagAttributes.Add(new DerSequence(oid, new DerSet(certEntry[oid])));
                 }
 
                 //
                 // make sure we are using the local alias on store
                 //
                 // NB: We always set the FriendlyName based on 'name'
-                fName.Add(CreateEntryFriendlyName(name, certEntry));
+                bagAttributes.Add(CreateEntryFriendlyName(name, certEntry));
 
                 //
                 // make sure we have a local key-id
                 //
                 if (certEntry[PkcsObjectIdentifiers.Pkcs9AtLocalKeyID] == null)
                 {
-                    AddLocalKeyID(fName, certEntry);
+                    AddLocalKeyID(bagAttributes, certEntry);
                 }
 
-                certBags.Add(new SafeBag(PkcsObjectIdentifiers.CertBag, cBag, DerSet.FromVector(fName)));
+                certBags.Add(new SafeBag(PkcsObjectIdentifiers.CertBag, certBag, DerSet.FromVector(bagAttributes)));
 
                 doneCerts.Add(certEntry.Certificate);
             }
@@ -818,16 +1008,16 @@ namespace Org.BouncyCastle.Pkcs
                  j = reverseCertificates ? j-1 : j+1)
             {
                 var alias = m_certsOrder[(int)j];
-                var cert = m_certs[alias];
+                var certEntry = m_certs[alias];
 
                 if (m_keys.ContainsKey(alias))
                     continue;
 
-                CertBag cBag = CreateCertBag(cert.Certificate);
+                CertBag certBag = CreateCertBag(certEntry.Certificate);
 
-                Asn1EncodableVector fName = new Asn1EncodableVector();
+                Asn1EncodableVector bagAttributes = new Asn1EncodableVector();
 
-                foreach (var oid in cert.BagAttributeKeys)
+                foreach (var oid in certEntry.BagAttributeKeys)
                 {
                     // a certificate not immediately linked to a key doesn't require
                     // a localKeyID and will confuse some PKCS12 implementations.
@@ -843,35 +1033,37 @@ namespace Org.BouncyCastle.Pkcs
                     if (MiscObjectIdentifiers.id_oracle_pkcs12_trusted_key_usage.Equals(oid))
                         continue;
 
-                    fName.Add(new DerSequence(oid, new DerSet(cert[oid])));
+                    bagAttributes.Add(new DerSequence(oid, new DerSet(certEntry[oid])));
                 }
 
                 //
                 // make sure we are using the local alias on store
                 //
                 // NB: We always set the FriendlyName based on 'certId'
-                fName.Add(CreateEntryFriendlyName(alias, cert));
+                bagAttributes.Add(CreateEntryFriendlyName(alias, certEntry));
 
                 // the Oracle PKCS12 parser looks for a trusted key usage for named certificates as well
+                if (enableOracleTrustedKeyUsage)
                 {
-                    Asn1OctetString eku = cert.Certificate.GetExtensionValue(X509Extensions.ExtendedKeyUsage);
+                    Asn1Object eku = certEntry.Certificate.GetExtensionParsedValue(X509Extensions.ExtendedKeyUsage);
 
                     DerSet attrValue;
                     if (eku != null)
                     {
-                        attrValue = new DerSet(ExtendedKeyUsage.GetInstance(eku.GetOctets()).GetAllUsagesArray());
+                        attrValue = new DerSet(ExtendedKeyUsage.GetInstance(eku).GetAllUsagesArray());
                     }
                     else
                     {
                         attrValue = new DerSet(KeyPurposeID.AnyExtendedKeyUsage);
                     }
 
-                    fName.Add(new DerSequence(MiscObjectIdentifiers.id_oracle_pkcs12_trusted_key_usage, attrValue));
+                    bagAttributes.Add(
+                        new DerSequence(MiscObjectIdentifiers.id_oracle_pkcs12_trusted_key_usage, attrValue));
                 }
 
-                certBags.Add(new SafeBag(PkcsObjectIdentifiers.CertBag, cBag, DerSet.FromVector(fName)));
+                certBags.Add(new SafeBag(PkcsObjectIdentifiers.CertBag, certBag, DerSet.FromVector(bagAttributes)));
 
-                doneCerts.Add(cert.Certificate);
+                doneCerts.Add(certEntry.Certificate);
             }
 
             for (uint i = reverseCertificates ? (uint)m_chainCertsOrder.Count-1 : 0;
@@ -885,7 +1077,7 @@ namespace Org.BouncyCastle.Pkcs
                 if (doneCerts.Contains(cert))
                     continue;
 
-                CertBag cBag = CreateCertBag(cert);
+                CertBag certBag = CreateCertBag(cert);
 
                 Asn1EncodableVector fName = new Asn1EncodableVector();
 
@@ -901,7 +1093,7 @@ namespace Org.BouncyCastle.Pkcs
                     fName.Add(new DerSequence(oid, new DerSet(certEntry[oid])));
                 }
 
-                certBags.Add(new SafeBag(PkcsObjectIdentifiers.CertBag, cBag, DerSet.FromVector(fName)));
+                certBags.Add(new SafeBag(PkcsObjectIdentifiers.CertBag, certBag, DerSet.FromVector(fName)));
             }
 
             byte[] certBagsEncoding = new DerSequence(certBags).GetDerEncoded();
@@ -915,8 +1107,7 @@ namespace Org.BouncyCastle.Pkcs
             {
                 // TODO Configurable salt length?
                 byte[] cSalt = SecureRandom.GetNextBytes(random, SaltSize);
-                // TODO Configurable number of iterations?
-                int cIterations = MinIterations;
+                int cIterations = storeIterations;
 
                 AlgorithmIdentifier encAlgID;
 
@@ -953,20 +1144,25 @@ namespace Org.BouncyCastle.Pkcs
             MacData macData = null;
             if (password != null)
             {
-                // TODO Support other HMAC digest algorithms (SHA-224, SHA-256, SHA384, SHA-512, SHA-512/224,
-                // or SHA-512/256) and PBMAC1 (RFC 9579).
-                var macDigestAlgorithm = DefaultDigestAlgorithmFinder.Instance.Find(OiwObjectIdentifiers.IdSha1);
-                // TODO Configurable salt length?
-                byte[] salt = SecureRandom.GetNextBytes(random, 20);
-                // TODO Configurable number of iterations
-                int itCount = MinIterations;
+                /*
+                 * TODO MAC configuration is currently at least inherited from a Load call (if any).
+                 * We'd still like explicit control for new files and to override for existing ones:
+                 * - other HMAC digest algorithms (SHA-224, SHA-256, SHA384, etc.)
+                 * - PBMAC1 (RFC 9579)
+                 * - salt length
+                 * - iterations (already possible via Properties)
+                 */
+                var macDigestAlgorithm = m_macDigestAlgorithm;
+                int saltLength = m_macSaltLength;
 
-                byte[] macResult = CalculatePbeMac(macDigestAlgorithm, salt, itCount, password, wrongPkcs12Zero: false,
-                    data);
+                byte[] salt = SecureRandom.GetNextBytes(random, saltLength);
 
-                var mac = new DigestInfo(macDigestAlgorithm, new DerOctetString(macResult));
+                byte[] macResult = CalculatePbeMac(macDigestAlgorithm, salt, macIterations, password,
+                    wrongPkcs12Zero: false, data);
 
-                macData = new MacData(mac, salt, itCount);
+                var digInfo = new DigestInfo(macDigestAlgorithm, DerOctetString.WithContents(macResult));
+
+                macData = new MacData(digInfo, DerOctetString.WithContents(salt), DerInteger.ValueOf(macIterations));
             }
 
             //
@@ -993,26 +1189,28 @@ namespace Org.BouncyCastle.Pkcs
             return new DerSequence(PkcsObjectIdentifiers.Pkcs9AtFriendlyName, friendlyName);
         }
 
-        internal static byte[] CalculatePbeMac(AlgorithmIdentifier macDigestAlgorithm, byte[] salt, int iterations,
+        internal static byte[] CalculatePbeMac(AlgorithmIdentifier macAlgID, byte[] salt, int iterations,
             char[] password, bool wrongPkcs12Zero, byte[] data)
         {
+            var macAlgOid = macAlgID.Algorithm;
+
             // TODO Convert to HMAC algorithm here (restrict valid digest OIDs) instead of PbeUtilities doing it
             // TODO Support PBMAC1
-            var hmacDigestOid = macDigestAlgorithm.Algorithm;
-            var pbeParameters = PbeUtilities.GenerateAlgorithmParameters(hmacDigestOid, salt, iterations);
-            var cipherParameters = PbeUtilities.GenerateCipherParameters(hmacDigestOid, password, wrongPkcs12Zero,
+            var pbeParameters = PbeUtilities.GenerateAlgorithmParameters(macAlgOid, salt, iterations);
+            var cipherParameters = PbeUtilities.GenerateCipherParameters(macAlgOid, password, wrongPkcs12Zero,
                 pbeParameters);
 
-            IMac mac = (IMac)PbeUtilities.CreateEngine(hmacDigestOid);
+            IMac mac = (IMac)PbeUtilities.CreateEngine(macAlgOid);
             mac.Init(cipherParameters);
             return MacUtilities.DoFinal(mac, data);
         }
 
-        internal static bool VerifyPbeMac(MacData macData, char[] password, bool wrongPkcs12Zero, byte[] data)
+        internal static bool VerifyPbeMac(MacData macData, int iterations, char[] password, bool wrongPkcs12Zero,
+            byte[] data)
         {
             DigestInfo mac = macData.Mac;
-            byte[] macResult = CalculatePbeMac(mac.DigestAlgorithm, macData.MacSalt.GetOctets(),
-                macData.Iterations.IntValueExact, password, wrongPkcs12Zero, data);
+            byte[] macResult = CalculatePbeMac(mac.DigestAlgorithm, macData.MacSalt.GetOctets(), iterations, password,
+                wrongPkcs12Zero, data);
             return Arrays.FixedTimeEquals(macResult, mac.Digest.GetOctets());
         }
 

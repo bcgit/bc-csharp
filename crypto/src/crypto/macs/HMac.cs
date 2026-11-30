@@ -5,210 +5,232 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Macs
 {
-    /**
-    * HMAC implementation based on RFC2104
-    *
-    * H(K XOR opad, H(K XOR ipad, text))
-    */
+    /// <summary>HMAC implementation based on RFC 2104.</summary>
+    /// <remarks>H(K XOR opad, H(K XOR ipad, text)).</remarks>
+    // TODO[api] Make sealed
     public class HMac
-		: IMac
+        : IMac
     {
-        private const byte IPAD = (byte)0x36;
-        private const byte OPAD = (byte)0x5C;
+        private const byte IPAD = 0x36;
+        private const byte OPAD = 0x5C;
 
-        private readonly IDigest digest;
-        private readonly int digestSize;
-        private readonly int blockLength;
-		private IMemoable ipadState;
-		private IMemoable opadState;
+        private readonly IDigest m_digest;
+        private readonly int m_digestSize;
+        private readonly int m_blockLength;
+        private IMemoable m_ipadState;
+        private IMemoable m_opadState;
 
-		private readonly byte[] inputPad;
-        private readonly byte[] outputBuf;
+        private readonly byte[] m_inputPad;
+        private readonly byte[] m_outputBuf;
 
+        /// <summary>
+        /// Base constructor for one of the standard digest algorithms.
+        /// </summary>
+        /// <remarks>
+        /// HMAC's block length B is taken to be <see cref="IDigest.GetByteLength"/>, the size of the input block the
+        /// digest itself processes. That size is not defined as an HMAC parameter; it agrees with the B specified for
+        /// the Merkle-Damgard hashes and SHA-3, but other instantiations may specify a different B, and for a
+        /// small-rate sponge (e.g. Ascon-Hash256) it is shorter than the digest output, which is rejected here. Use
+        /// <see cref="HMac(IDigest, int)"/> with the B the instantiation specifies.
+        /// </remarks>
+        /// <param name="digest">The digest.</param>
+        /// <exception cref="ArgumentException">
+        /// If <paramref name="digest"/>'s input block size is less than its output size.
+        /// </exception>
         public HMac(IDigest digest)
             : this(digest, digest.GetByteLength())
         {
         }
 
+        /// <summary>
+        /// Constructor with an explicit block length B (in bytes), as specified by the HMAC instantiation in use. B is
+        /// an HMAC parameter, chosen by that specification; it need not equal any block size the digest reports.
+        /// </summary>
+        /// <remarks>
+        /// RFC 2104 assumes B is at least the digest's output size L: a key longer than B is replaced by its L-byte hash,
+        /// which must fit in the B-byte key block. A block length less than L is therefore rejected.
+        /// <para>
+        /// This is only a structural check: passing it does not make the pairing of digest and block length a secure or
+        /// standardised HMAC. That depends on the analysis of the digest in that role, which the specification defining
+        /// the instantiation is relied on to provide.
+        /// </para>
+        /// </remarks>
+        /// <param name="digest">The digest.</param>
+        /// <param name="blockLength">The block length B in bytes.</param>
+        /// <exception cref="ArgumentException">
+        /// If <paramref name="blockLength"/> is less than <paramref name="digest"/>'s output size.
+        /// </exception>
         public HMac(IDigest digest, int blockLength)
         {
-            if (blockLength < 16)
-                throw new ArgumentException("must be at least 16 bytes", nameof(blockLength));
+            int digestSize = digest.GetDigestSize();
+            if (blockLength < digestSize)
+            {
+                throw new ArgumentException("block length " + blockLength + " is less than the digest size of "
+                    + digest.AlgorithmName, nameof(blockLength));
+            }
 
-            this.digest = digest;
-            this.digestSize = digest.GetDigestSize();
-            this.blockLength = blockLength;
-            this.inputPad = new byte[blockLength];
-            this.outputBuf = new byte[blockLength + digestSize];
+            m_digest = digest;
+            m_digestSize = digestSize;
+            m_blockLength = blockLength;
+            m_inputPad = new byte[blockLength];
+            m_outputBuf = new byte[blockLength + digestSize];
         }
 
-        public virtual string AlgorithmName
-        {
-            get { return digest.AlgorithmName + "/HMAC"; }
-        }
+        /// <inheritdoc/>
+        public virtual string AlgorithmName => m_digest.AlgorithmName + "/HMAC";
 
-		public virtual IDigest GetUnderlyingDigest()
-        {
-            return digest;
-        }
+        /// <summary>Return the underlying digest.</summary>
+        public virtual IDigest GetUnderlyingDigest() => m_digest;
 
+        /// <inheritdoc/>
         public virtual void Init(ICipherParameters parameters)
         {
-            digest.Reset();
+            m_digest.Reset();
 
             KeyParameter keyParameter = (KeyParameter)parameters;
 
             int keyLength = keyParameter.KeyLength;
-            if (keyLength > blockLength)
+            if (keyLength > m_blockLength)
             {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                digest.BlockUpdate(keyParameter.Key);
+                m_digest.BlockUpdate(keyParameter.InternalKey);
 #else
                 byte[] key = keyParameter.GetKey();
-                digest.BlockUpdate(key, 0, keyLength);
+                m_digest.BlockUpdate(key, 0, keyLength);
 #endif
 
-                digest.DoFinal(inputPad, 0);
+                m_digest.DoFinal(m_inputPad, 0);
 
-				keyLength = digestSize;
+                keyLength = m_digestSize;
             }
             else
             {
-                keyParameter.CopyTo(inputPad, 0, keyLength);
+                keyParameter.CopyKeyTo(m_inputPad, 0, keyLength);
             }
 
-			Array.Clear(inputPad, keyLength, blockLength - keyLength);
-            Array.Copy(inputPad, 0, outputBuf, 0, blockLength);
+            Array.Clear(m_inputPad, keyLength, m_blockLength - keyLength);
+            Array.Copy(m_inputPad, 0, m_outputBuf, 0, m_blockLength);
 
-			XorPad(inputPad, blockLength, IPAD);
-            XorPad(outputBuf, blockLength, OPAD);
+            XorPad(m_inputPad, m_blockLength, IPAD);
+            XorPad(m_outputBuf, m_blockLength, OPAD);
 
-			if (digest is IMemoable memoable)
-			{
-				opadState = memoable.Copy();
+            if (m_digest is IMemoable memoable)
+            {
+                m_opadState = memoable.Copy();
 
-				((IDigest)opadState).BlockUpdate(outputBuf, 0, blockLength);
+                ((IDigest)m_opadState).BlockUpdate(m_outputBuf, 0, m_blockLength);
 
-			    digest.BlockUpdate(inputPad, 0, inputPad.Length);
+                m_digest.BlockUpdate(m_inputPad, 0, m_inputPad.Length);
 
-				ipadState = memoable.Copy();
+                m_ipadState = memoable.Copy();
             }
             else
             {
-                digest.BlockUpdate(inputPad, 0, inputPad.Length);
+                m_digest.BlockUpdate(m_inputPad, 0, m_inputPad.Length);
             }
         }
 
-        public virtual int GetMacSize()
-        {
-            return digestSize;
-        }
+        /// <inheritdoc/>
+        public virtual int GetMacSize() => m_digestSize;
 
-        public virtual void Update(byte input)
-        {
-            digest.Update(input);
-        }
+        /// <inheritdoc/>
+        public virtual void Update(byte input) => m_digest.Update(input);
 
-        public virtual void BlockUpdate(byte[] input, int inOff, int len)
-        {
-            digest.BlockUpdate(input, inOff, len);
-        }
+        /// <inheritdoc/>
+        public virtual void BlockUpdate(byte[] input, int inOff, int len) => m_digest.BlockUpdate(input, inOff, len);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        public virtual void BlockUpdate(ReadOnlySpan<byte> input)
-        {
-            digest.BlockUpdate(input);
-        }
+        /// <inheritdoc/>
+        public virtual void BlockUpdate(ReadOnlySpan<byte> input) => m_digest.BlockUpdate(input);
 #endif
 
+        /// <inheritdoc/>
         public virtual int DoFinal(byte[] output, int outOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             return DoFinal(output.AsSpan(outOff));
 #else
-            digest.DoFinal(outputBuf, blockLength);
+            m_digest.DoFinal(m_outputBuf, m_blockLength);
 
-			if (opadState != null)
-			{
-				((IMemoable)digest).Reset(opadState);
-				digest.BlockUpdate(outputBuf, blockLength, digestSize);
-			}
-			else
-			{
-				digest.BlockUpdate(outputBuf, 0, outputBuf.Length);
-			}
+            if (m_opadState != null)
+            {
+                ((IMemoable)m_digest).Reset(m_opadState);
+                m_digest.BlockUpdate(m_outputBuf, m_blockLength, m_digestSize);
+            }
+            else
+            {
+                m_digest.BlockUpdate(m_outputBuf, 0, m_outputBuf.Length);
+            }
 
-			int len = digest.DoFinal(output, outOff);
+            int len = m_digest.DoFinal(output, outOff);
 
-			Array.Clear(outputBuf, blockLength, digestSize);
+            Array.Clear(m_outputBuf, m_blockLength, m_digestSize);
 
-			if (ipadState != null)
-			{
-				((IMemoable)digest).Reset(ipadState);
-			}
-			else
-			{
-				digest.BlockUpdate(inputPad, 0, inputPad.Length);
-			}
+            if (m_ipadState != null)
+            {
+                ((IMemoable)m_digest).Reset(m_ipadState);
+            }
+            else
+            {
+                m_digest.BlockUpdate(m_inputPad, 0, m_inputPad.Length);
+            }
 
             return len;
 #endif
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public virtual int DoFinal(Span<byte> output)
         {
-            digest.DoFinal(outputBuf.AsSpan(blockLength));
+            m_digest.DoFinal(m_outputBuf.AsSpan(m_blockLength));
 
-            if (opadState != null)
+            if (m_opadState != null)
             {
-                ((IMemoable)digest).Reset(opadState);
-                digest.BlockUpdate(outputBuf.AsSpan(blockLength, digestSize));
+                ((IMemoable)m_digest).Reset(m_opadState);
+                m_digest.BlockUpdate(m_outputBuf.AsSpan(m_blockLength, m_digestSize));
             }
             else
             {
-                digest.BlockUpdate(outputBuf);
+                m_digest.BlockUpdate(m_outputBuf);
             }
 
-            int len = digest.DoFinal(output);
+            int len = m_digest.DoFinal(output);
 
-            Array.Clear(outputBuf, blockLength, digestSize);
+            Array.Clear(m_outputBuf, m_blockLength, m_digestSize);
 
-            if (ipadState != null)
+            if (m_ipadState != null)
             {
-                ((IMemoable)digest).Reset(ipadState);
+                ((IMemoable)m_digest).Reset(m_ipadState);
             }
             else
             {
-                digest.BlockUpdate(inputPad);
+                m_digest.BlockUpdate(m_inputPad);
             }
 
             return len;
         }
 #endif
 
-        /**
-        * Reset the mac generator.
-        */
         public virtual void Reset()
         {
-            if (ipadState != null)
+            if (m_ipadState != null)
             {
-                ((IMemoable)digest).Reset(ipadState);
+                ((IMemoable)m_digest).Reset(m_ipadState);
             }
             else
             {
-                digest.Reset();
-                digest.BlockUpdate(inputPad, 0, inputPad.Length);
+                m_digest.Reset();
+                m_digest.BlockUpdate(m_inputPad, 0, m_inputPad.Length);
             }
         }
 
         private static void XorPad(byte[] pad, int len, byte n)
-		{
-			for (int i = 0; i < len; ++i)
+        {
+            for (int i = 0; i < len; ++i)
             {
                 pad[i] ^= n;
             }
-		}
+        }
     }
 }

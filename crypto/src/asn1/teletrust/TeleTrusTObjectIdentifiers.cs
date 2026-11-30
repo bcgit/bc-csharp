@@ -1,46 +1,107 @@
+using System;
+
 namespace Org.BouncyCastle.Asn1.TeleTrust
 {
+    /// <summary>Object identifiers for TeleTrusT.</summary>
     // TODO[api] Make static
     public sealed class TeleTrusTObjectIdentifiers
-	{
-		private TeleTrusTObjectIdentifiers()
-		{
-		}
+    {
+        private TeleTrusTObjectIdentifiers()
+        {
+        }
 
-		public static readonly DerObjectIdentifier TeleTrusTAlgorithm = new DerObjectIdentifier("1.3.36.3");
 
-		public static readonly DerObjectIdentifier RipeMD160 = new DerObjectIdentifier(TeleTrusTAlgorithm + ".2.1");
-		public static readonly DerObjectIdentifier RipeMD128 = new DerObjectIdentifier(TeleTrusTAlgorithm + ".2.2");
-		public static readonly DerObjectIdentifier RipeMD256 = new DerObjectIdentifier(TeleTrusTAlgorithm + ".2.3");
+        /// <summary>The object identifier <c>1.3.36</c>.</summary>
+        public static readonly DerObjectIdentifier TeleTrusT = new DerObjectIdentifier("1.3.36");
 
-		public static readonly DerObjectIdentifier TeleTrusTRsaSignatureAlgorithm = new DerObjectIdentifier(TeleTrusTAlgorithm + ".3.1");
+        /// <summary>The object identifier <c>1.3.36.3</c>.</summary>
+        public static readonly DerObjectIdentifier algorithm = TeleTrusT.Branch("3");
+        /// <summary>The object identifier <c>1.3.36.3</c>.</summary>
+        [Obsolete("Use 'algorithm' instead")]
+        public static readonly DerObjectIdentifier TeleTrusTAlgorithm = algorithm;
 
-		public static readonly DerObjectIdentifier RsaSignatureWithRipeMD160 = new DerObjectIdentifier(TeleTrusTRsaSignatureAlgorithm + ".2");
-		public static readonly DerObjectIdentifier RsaSignatureWithRipeMD128 = new DerObjectIdentifier(TeleTrusTRsaSignatureAlgorithm + ".3");
-		public static readonly DerObjectIdentifier RsaSignatureWithRipeMD256 = new DerObjectIdentifier(TeleTrusTRsaSignatureAlgorithm + ".4");
+        /// <summary>The object identifier <c>1.3.36.3.1</c>.</summary>
+        public static readonly DerObjectIdentifier encryptionAlgorithm = algorithm.Branch("1");
+        /// <summary>The object identifier <c>1.3.36.3.2</c>.</summary>
+        public static readonly DerObjectIdentifier hashAlgorithm = algorithm.Branch("2");
+        /// <summary>The object identifier <c>1.3.36.3.3</c>.</summary>
+        public static readonly DerObjectIdentifier signatureAlgorithm = algorithm.Branch("3");
+        /// <summary>The object identifier <c>1.3.36.3.4</c>.</summary>
+        public static readonly DerObjectIdentifier signatureScheme = algorithm.Branch("4");
 
-		public static readonly DerObjectIdentifier ECSign = new DerObjectIdentifier(TeleTrusTAlgorithm + ".3.2");
+        /// <summary>The object identifier <c>1.3.36.3.2.1</c>.</summary>
+        public static readonly DerObjectIdentifier RipeMD160 = hashAlgorithm.Branch("1");
+        /// <summary>The object identifier <c>1.3.36.3.2.2</c>.</summary>
+        public static readonly DerObjectIdentifier RipeMD128 = hashAlgorithm.Branch("2");
+        /// <summary>The object identifier <c>1.3.36.3.2.3</c>.</summary>
+        public static readonly DerObjectIdentifier RipeMD256 = hashAlgorithm.Branch("3");
 
-		public static readonly DerObjectIdentifier ECSignWithSha1 = new DerObjectIdentifier(ECSign + ".1");
-		public static readonly DerObjectIdentifier ECSignWithRipeMD160 = new DerObjectIdentifier(ECSign + ".2");
+        /// <summary>The object identifier <c>1.3.36.3.3.1</c>.</summary>
+        public static readonly DerObjectIdentifier rsaSignature = signatureAlgorithm.Branch("1");
+        /// <summary>The object identifier <c>1.3.36.3.3.1</c>.</summary>
+        [Obsolete("Use 'rsaSignature' instead")]
+        public static readonly DerObjectIdentifier TeleTrusTRsaSignatureAlgorithm = rsaSignature;
 
-		public static readonly DerObjectIdentifier EccBrainpool = new DerObjectIdentifier(TeleTrusTAlgorithm + ".3.2.8");
-		public static readonly DerObjectIdentifier EllipticCurve = new DerObjectIdentifier(EccBrainpool + ".1");
-		public static readonly DerObjectIdentifier VersionOne = new DerObjectIdentifier(EllipticCurve + ".1");    
+        /// <summary>The object identifier <c>1.3.36.3.3.1.2</c>.</summary>
+        public static readonly DerObjectIdentifier RsaSignatureWithRipeMD160 = rsaSignature.Branch("2");
+        /// <summary>The object identifier <c>1.3.36.3.3.1.3</c>.</summary>
+        public static readonly DerObjectIdentifier RsaSignatureWithRipeMD128 = rsaSignature.Branch("3");
+        /// <summary>The object identifier <c>1.3.36.3.3.1.4</c>.</summary>
+        public static readonly DerObjectIdentifier RsaSignatureWithRipeMD256 = rsaSignature.Branch("4");
 
-		public static readonly DerObjectIdentifier BrainpoolP160R1 = new DerObjectIdentifier(VersionOne + ".1");
-		public static readonly DerObjectIdentifier BrainpoolP160T1 = new DerObjectIdentifier(VersionOne + ".2");
-		public static readonly DerObjectIdentifier BrainpoolP192R1 = new DerObjectIdentifier(VersionOne + ".3");
-		public static readonly DerObjectIdentifier BrainpoolP192T1 = new DerObjectIdentifier(VersionOne + ".4");
-		public static readonly DerObjectIdentifier BrainpoolP224R1 = new DerObjectIdentifier(VersionOne + ".5");
-		public static readonly DerObjectIdentifier BrainpoolP224T1 = new DerObjectIdentifier(VersionOne + ".6");
-		public static readonly DerObjectIdentifier BrainpoolP256R1 = new DerObjectIdentifier(VersionOne + ".7");
-		public static readonly DerObjectIdentifier BrainpoolP256T1 = new DerObjectIdentifier(VersionOne + ".8");
-		public static readonly DerObjectIdentifier BrainpoolP320R1 = new DerObjectIdentifier(VersionOne + ".9");
-		public static readonly DerObjectIdentifier BrainpoolP320T1 = new DerObjectIdentifier(VersionOne + ".10");
-		public static readonly DerObjectIdentifier BrainpoolP384R1 = new DerObjectIdentifier(VersionOne + ".11");
-		public static readonly DerObjectIdentifier BrainpoolP384T1 = new DerObjectIdentifier(VersionOne + ".12");
-		public static readonly DerObjectIdentifier BrainpoolP512R1 = new DerObjectIdentifier(VersionOne + ".13");
-		public static readonly DerObjectIdentifier BrainpoolP512T1 = new DerObjectIdentifier(VersionOne + ".14");
-	}
+        /// <summary>The object identifier <c>1.3.36.3.3.2</c>.</summary>
+        public static readonly DerObjectIdentifier ECSign = signatureAlgorithm.Branch("2");
+
+        /// <summary>The object identifier <c>1.3.36.3.3.2.1</c>.</summary>
+        public static readonly DerObjectIdentifier ECSignWithSha1 = ECSign.Branch("1");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.2</c>.</summary>
+        public static readonly DerObjectIdentifier ECSignWithRipeMD160 = ECSign.Branch("2");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.3</c>.</summary>
+        public static readonly DerObjectIdentifier ECSignWithMD2 = ECSign.Branch("3");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.4</c>.</summary>
+        public static readonly DerObjectIdentifier ECSignWithMD5 = ECSign.Branch("4");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.5</c>.</summary>
+        public static readonly DerObjectIdentifier ttt_ecg = ECSign.Branch("5");
+
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8</c>.</summary>
+        public static readonly DerObjectIdentifier ecStdCurvesAndGeneration = ECSign.Branch("8");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8</c>.</summary>
+        [Obsolete("Use 'ecStdCurvesAndGeneration' instead")]
+        public static readonly DerObjectIdentifier EccBrainpool = ecStdCurvesAndGeneration;
+
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1</c>.</summary>
+        public static readonly DerObjectIdentifier EllipticCurve = ecStdCurvesAndGeneration.Branch("1");
+
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1</c>.</summary>
+        public static readonly DerObjectIdentifier VersionOne = EllipticCurve.Branch("1");
+
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.1</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP160R1 = VersionOne.Branch("1");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.2</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP160T1 = VersionOne.Branch("2");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.3</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP192R1 = VersionOne.Branch("3");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.4</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP192T1 = VersionOne.Branch("4");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.5</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP224R1 = VersionOne.Branch("5");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.6</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP224T1 = VersionOne.Branch("6");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.7</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP256R1 = VersionOne.Branch("7");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.8</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP256T1 = VersionOne.Branch("8");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.9</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP320R1 = VersionOne.Branch("9");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.10</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP320T1 = VersionOne.Branch("10");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.11</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP384R1 = VersionOne.Branch("11");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.12</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP384T1 = VersionOne.Branch("12");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.13</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP512R1 = VersionOne.Branch("13");
+        /// <summary>The object identifier <c>1.3.36.3.3.2.8.1.1.14</c>.</summary>
+        public static readonly DerObjectIdentifier BrainpoolP512T1 = VersionOne.Branch("14");
+    }
 }

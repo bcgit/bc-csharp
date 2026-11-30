@@ -16,10 +16,12 @@ using Org.BouncyCastle.Asn1.TeleTrust;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.Collections;
 
 namespace Org.BouncyCastle.Operators.Utilities
 {
+    /// <summary>The default finder of digest algorithm identifiers.</summary>
     public class DefaultDigestAlgorithmFinder
         : IDigestAlgorithmFinder
     {
@@ -275,6 +277,16 @@ namespace Org.BouncyCastle.Operators.Utilities
                     DigestOids.Add(slhDsa.Oid, preHashOid);
                 }
             }
+
+            /*
+             * Composite ML-DSA: each combination's pre-hash, as draft-ietf-lamps-cms-composite-sigs requires for
+             * the SignerInfo digestAlgorithm. CMP also uses it for the certHash of a composite-signed certificate.
+             */
+            foreach (CompositeMLDsaParameters compositeMLDsa in CompositeMLDsaParameters.ByName.Values)
+            {
+                var preHashOid = DigestUtilities.GetObjectIdentifier(compositeMLDsa.PreHashAlgorithm);
+                DigestOids.Add(compositeMLDsa.Oid, preHashOid);
+            }
         }
 
         private static void AddDigestAlgID(DerObjectIdentifier oid, bool withNullParams) =>
@@ -289,7 +301,7 @@ namespace Org.BouncyCastle.Operators.Utilities
             DerObjectIdentifier signatureOid = signatureAlgorithm.Algorithm;
 
             if (EdECObjectIdentifiers.id_Ed448.Equals(signatureOid))
-                return new AlgorithmIdentifier(NistObjectIdentifiers.IdShake256Len, new DerInteger(512));
+                return new AlgorithmIdentifier(NistObjectIdentifiers.IdShake256Len, DerInteger.ValueOf(512));
 
             DerObjectIdentifier digestOid;
             if (PkcsObjectIdentifiers.IdRsassaPss.Equals(signatureOid))

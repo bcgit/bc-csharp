@@ -3,27 +3,37 @@ using System.Diagnostics;
 
 namespace Org.BouncyCastle.Crypto
 {
+    /// <summary>
+    /// Base class for buffered ciphers, providing default implementations for the convenience overloads.
+    /// </summary>
     public abstract class BufferedCipherBase
         : IBufferedCipher
     {
+        /// <summary>A shared empty buffer.</summary>
         // TODO[api] Hide/remove
+        [Obsolete("Will be removed")]
         protected static readonly byte[] EmptyBuffer = new byte[0];
 
+        /// <inheritdoc/>
         public abstract string AlgorithmName { get; }
 
+        /// <inheritdoc/>
         public abstract void Init(bool forEncryption, ICipherParameters parameters);
 
+        /// <inheritdoc/>
         public abstract int GetBlockSize();
 
+        /// <inheritdoc/>
         public abstract int GetOutputSize(int inputLen);
+
+        /// <inheritdoc/>
         public abstract int GetUpdateOutputSize(int inputLen);
 
+        /// <inheritdoc/>
         public abstract byte[] ProcessByte(byte input);
 
-        public virtual int ProcessByte(
-            byte input,
-            byte[] output,
-            int outOff)
+        /// <inheritdoc/>
+        public virtual int ProcessByte(byte input, byte[] output, int outOff)
         {
             byte[] outBytes = ProcessByte(input);
             if (outBytes == null)
@@ -35,31 +45,22 @@ namespace Org.BouncyCastle.Crypto
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public abstract int ProcessByte(byte input, Span<byte> output);
 #endif
 
-        public virtual byte[] ProcessBytes(
-            byte[] input)
-        {
-            return ProcessBytes(input, 0, input.Length);
-        }
+        /// <inheritdoc/>
+        public virtual byte[] ProcessBytes(byte[] input) => ProcessBytes(input, 0, input.Length);
 
+        /// <inheritdoc/>
         public abstract byte[] ProcessBytes(byte[] input, int inOff, int length);
 
-        public virtual int ProcessBytes(
-            byte[] input,
-            byte[] output,
-            int outOff)
-        {
-            return ProcessBytes(input, 0, input.Length, output, outOff);
-        }
+        /// <inheritdoc/>
+        public virtual int ProcessBytes(byte[] input, byte[] output, int outOff) =>
+            ProcessBytes(input, 0, input.Length, output, outOff);
 
-        public virtual int ProcessBytes(
-            byte[] input,
-            int inOff,
-            int length,
-            byte[] output,
-            int outOff)
+        /// <inheritdoc/>
+        public virtual int ProcessBytes(byte[] input, int inOff, int length, byte[] output, int outOff)
         {
             byte[] outBytes = ProcessBytes(input, inOff, length);
             if (outBytes == null)
@@ -71,25 +72,21 @@ namespace Org.BouncyCastle.Crypto
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public abstract int ProcessBytes(ReadOnlySpan<byte> input, Span<byte> output);
 #endif
 
+        /// <inheritdoc/>
         public abstract byte[] DoFinal();
 
-        public virtual byte[] DoFinal(
-            byte[] input)
-        {
-            return DoFinal(input, 0, input.Length);
-        }
+        /// <inheritdoc/>
+        public virtual byte[] DoFinal(byte[] input) => DoFinal(input, 0, input.Length);
 
-        public abstract byte[] DoFinal(
-            byte[] input,
-            int inOff,
-            int length);
+        /// <inheritdoc/>
+        public abstract byte[] DoFinal(byte[] input, int inOff, int length);
 
-        public virtual int DoFinal(
-            byte[] output,
-            int outOff)
+        /// <inheritdoc/>
+        public virtual int DoFinal(byte[] output, int outOff)
         {
             byte[] outBytes = DoFinal();
             if (outOff + outBytes.Length > output.Length)
@@ -98,20 +95,12 @@ namespace Org.BouncyCastle.Crypto
             return outBytes.Length;
         }
 
-        public virtual int DoFinal(
-            byte[] input,
-            byte[] output,
-            int outOff)
-        {
-            return DoFinal(input, 0, input.Length, output, outOff);
-        }
+        /// <inheritdoc/>
+        public virtual int DoFinal(byte[] input, byte[] output, int outOff) =>
+            DoFinal(input, 0, input.Length, output, outOff);
 
-        public virtual int DoFinal(
-            byte[] input,
-            int inOff,
-            int length,
-            byte[] output,
-            int outOff)
+        /// <inheritdoc/>
+        public virtual int DoFinal(byte[] input, int inOff, int length, byte[] output, int outOff)
         {
             int len = ProcessBytes(input, inOff, length, output, outOff);
             len += DoFinal(output, outOff + len);
@@ -119,8 +108,10 @@ namespace Org.BouncyCastle.Crypto
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public abstract int DoFinal(Span<byte> output);
 
+        /// <inheritdoc/>
         public virtual int DoFinal(ReadOnlySpan<byte> input, Span<byte> output)
         {
             int len = ProcessBytes(input, output);
@@ -129,6 +120,7 @@ namespace Org.BouncyCastle.Crypto
         }
 #endif
 
+        /// <inheritdoc/>
         public abstract void Reset();
 
         internal static int GetFullBlocksSize(int totalSize, int blockSize)
@@ -143,14 +135,6 @@ namespace Org.BouncyCastle.Crypto
                 return totalSize & ~blockSizeMask;
 
             return totalSize - totalSize % blockSize;
-        }
-
-        internal static bool SegmentsOverlap(int aOff, int aLen, int bOff, int bLen)
-        {
-            return aLen > 0
-                && bLen > 0
-                && aOff < bOff + bLen
-                && bOff < aOff + aLen;
         }
     }
 }

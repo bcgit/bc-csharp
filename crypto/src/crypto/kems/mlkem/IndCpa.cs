@@ -1,296 +1,432 @@
 ﻿using System;
 
+using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Crypto.Utilities;
+#if !(NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER)
 using Org.BouncyCastle.Utilities;
+#endif
 
 namespace Org.BouncyCastle.Crypto.Kems.MLKem
 {
-    internal class IndCpa
+    internal sealed class IndCpa
     {
+        private const int Shake128Rate = 168;
+
+        private static readonly int NumMatrixBlocks =
+            (((12 * MLKemEngine.N / 8) << 12) / MLKemEngine.Q + Shake128Rate) / Shake128Rate;
+
         private readonly MLKemEngine m_engine;
-        private readonly Symmetric m_symmetric;
 
         internal IndCpa(MLKemEngine engine)
         {
             m_engine = engine;
-            m_symmetric = engine.Symmetric;
         }
 
-        private int GenerateMatrixNBlocks => ((12 * MLKemEngine.N / 8 * (1 << 12) / MLKemEngine.Q + m_symmetric.XofBlockBytes) / m_symmetric.XofBlockBytes);
-
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        private void GenerateMatrix(PolyVec[] a, ReadOnlySpan<byte> seed, bool transposed)
+        private void GenerateMatrixA(PolyVec[] a, ReadOnlySpan<byte> seed, bool transpose)
 #else
-        private void GenerateMatrix(PolyVec[] a, byte[] seed, bool transposed)
+        private void GenerateMatrixA(PolyVec[] a, byte[] seed, bool transpose)
 #endif
         {
             int K = m_engine.K;
+            ShakeDigest xof = new ShakeDigest(128);
 
-            byte[] buf = new byte[GenerateMatrixNBlocks * m_symmetric.XofBlockBytes + 2];
+            byte[] buf = new byte[NumMatrixBlocks * Shake128Rate + 2];
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            Span<byte> seedPlus = stackalloc byte[MLKemEngine.SymBytes + 2];
+            seed[..MLKemEngine.SymBytes].CopyTo(seedPlus);
+#else
+            byte[] seedPlus = new byte[MLKemEngine.SymBytes + 2];
+            Array.Copy(seed, 0, seedPlus, 0, MLKemEngine.SymBytes);
+#endif
+
             for (int i = 0; i < K; i++)
             {
                 for (int j = 0; j < K; j++)
                 {
-                    if (transposed)
+                    xof.Reset();
+
+                    if (transpose)
                     {
-                        m_symmetric.XofAbsorb(seed, (byte)i, (byte)j);
+                        seedPlus[MLKemEngine.SymBytes + 0] = (byte)i;
+                        seedPlus[MLKemEngine.SymBytes + 1] = (byte)j;
                     }
                     else
                     {
-                        m_symmetric.XofAbsorb(seed, (byte)j, (byte)i);
-                    }
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                    m_symmetric.XofSqueezeBlocks(buf.AsSpan(0, GenerateMatrixNBlocks * m_symmetric.XofBlockBytes));
-#else
-                    m_symmetric.XofSqueezeBlocks(buf, 0, GenerateMatrixNBlocks * m_symmetric.XofBlockBytes);
-#endif
-                    int buflen = GenerateMatrixNBlocks * m_symmetric.XofBlockBytes;
-                    int ctr = RejectionSampling(a[i].m_vec[j].m_coeffs, 0, MLKemEngine.N, buf, buflen);
-                    while (ctr < MLKemEngine.N)
-                    {
-                        int off = buflen % 3;
-                        for (int k = 0; k < off; k++)
-                        {
-                            buf[k] = buf[buflen - off + k];
-                        }
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                        m_symmetric.XofSqueezeBlocks(buf.AsSpan(off, m_symmetric.XofBlockBytes * 2));
-#else
-                        m_symmetric.XofSqueezeBlocks(buf, off, m_symmetric.XofBlockBytes * 2);
-#endif
-                        buflen = off + m_symmetric.XofBlockBytes;
-                        ctr += RejectionSampling(a[i].m_vec[j].m_coeffs, ctr, MLKemEngine.N - ctr, buf, buflen);
+                        seedPlus[MLKemEngine.SymBytes + 0] = (byte)j;
+                        seedPlus[MLKemEngine.SymBytes + 1] = (byte)i;
                     }
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                    xof.BlockUpdate(seedPlus);
+#else
+                    xof.BlockUpdate(seedPlus, 0, seedPlus.Length);
+#endif
+
+                    int bufLen = NumMatrixBlocks * Shake128Rate;
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                    xof.Output(buf.AsSpan(0, bufLen));
+#else
+                    xof.Output(buf, 0, bufLen);
+#endif
+
+                    int ctr = RejectionSampling(a[i].m_vec[j].m_coeffs, 0, MLKemEngine.N, buf, bufLen);
+                    while (ctr < MLKemEngine.N)
+                    {
+                        int off = bufLen % 3;
+                        for (int k = 0; k < off; k++)
+                        {
+                            buf[k] = buf[bufLen - off + k];
+                        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                        xof.Output(buf.AsSpan(off, Shake128Rate * 2));
+#else
+                        xof.Output(buf, off, Shake128Rate * 2);
+#endif
+
+                        bufLen = off + Shake128Rate;
+                        // Error in code Section Unsure
+                        ctr += RejectionSampling(a[i].m_vec[j].m_coeffs, ctr, MLKemEngine.N - ctr, buf, bufLen);
+                    }
                 }
             }
         }
 
-        private int RejectionSampling(short[] r, int off, int len, byte[] buf, int buflen)
+        private static int RejectionSampling(short[] r, int off, int len, byte[] buf, int bufLen)
         {
             int ctr = 0, pos = 0;
-            while (ctr < len && pos + 3 <= buflen)
+            while (ctr < len && pos + 3 <= bufLen)
             {
-                ushort val0 = (ushort) ((((ushort) (buf[pos + 0] & 0xFF) >> 0) | ((ushort)(buf[pos + 1] & 0xFF) << 8)) & 0xFFF);
-                ushort val1 = (ushort) ((((ushort) (buf[pos + 1] & 0xFF) >> 4) | ((ushort)(buf[pos + 2] & 0xFF) << 4)) & 0xFFF);
+                uint t = Pack.LE_To_UInt24(buf, pos);
+                ushort d1 = (ushort)(t & 0xFFF);
+                ushort d2 = (ushort)(t >> 12);
                 pos += 3;
 
-                if (val0 < MLKemEngine.Q)
+                if (d1 < MLKemEngine.Q)
                 {
-                    r[off + ctr++] = (short)val0;
+                    r[off + ctr++] = (short)d1;
                 }
-                if (ctr < len && val1 < MLKemEngine.Q)
+                if (ctr < len && d2 < MLKemEngine.Q)
                 {
-                    r[off + ctr++] = (short)val1;
+                    r[off + ctr++] = (short)d2;
                 }
             }
             return ctr;
         }
 
-        internal void GenerateKeyPair(byte[] d, out byte[] pk, out byte[] sk)
+        internal void GenerateKeyPair(byte[] d, byte[] kp)
         {
             int K = m_engine.K;
 
-            byte[] buf = new byte[2 * MLKemEngine.SymBytes];
-            byte nonce = 0;
-            PolyVec[] Matrix = new PolyVec[K];
-            PolyVec e = new PolyVec(m_engine), pkpv = new PolyVec(m_engine), skpv = new PolyVec(m_engine);
-
-            m_symmetric.Hash_g(Arrays.Append(d, (byte)K), buf);
-
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            var publicSeed = buf.AsSpan(0, MLKemEngine.SymBytes);
-            var noiseSeed = buf.AsSpan(MLKemEngine.SymBytes, MLKemEngine.SymBytes);
+            Span<byte> buf = stackalloc byte[2 * MLKemEngine.SymBytes];
 #else
-            byte[] publicSeed = Arrays.CopyOfRange(buf, 0, MLKemEngine.SymBytes);
-            byte[] noiseSeed = Arrays.CopyOfRange(buf, MLKemEngine.SymBytes, 2 * MLKemEngine.SymBytes);
+            byte[] buf = new byte[2 * MLKemEngine.SymBytes];
 #endif
 
-            for (int i = 0; i < K; i++)
+            PolyVec e = new PolyVec(K);
+            PolyVec skpv = new PolyVec(K);
+
             {
-                Matrix[i] = new PolyVec(m_engine);
+                var G = new Sha3Digest(512);
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                G.BlockUpdate(d.AsSpan(0, MLKemEngine.SymBytes));
+                G.Update((byte)K);
+                G.DoFinal(buf);
+#else
+                G.BlockUpdate(d, 0, MLKemEngine.SymBytes);
+                G.Update((byte)K);
+                G.DoFinal(buf, 0);
+#endif
             }
 
-            GenerateMatrix(Matrix, publicSeed, false);
-
+            PolyVec[] matrixA = new PolyVec[K];
             for (int i = 0; i < K; i++)
             {
-                skpv.m_vec[i].GetNoiseEta1(noiseSeed, nonce++);
+                matrixA[i] = new PolyVec(K);
             }
+            GenerateMatrixA(matrixA, buf, transpose: false);
 
-            for (int i = 0; i < K; i++)
+            var xof = new ShakeDigest(256);
+
+            byte nonce = 0;
+            if (m_engine.Eta1 == 2)
             {
-                e.m_vec[i].GetNoiseEta1(noiseSeed, nonce++);
+                for (int i = 0; i < K; i++)
+                {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                    skpv.m_vec[i].GetNoiseEta2(xof, buf[MLKemEngine.SymBytes..], nonce++);
+#else
+                    skpv.m_vec[i].GetNoiseEta2(xof, buf, MLKemEngine.SymBytes, nonce++);
+#endif
+                }
+
+                for (int i = 0; i < K; i++)
+                {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                    e.m_vec[i].GetNoiseEta2(xof, buf[MLKemEngine.SymBytes..], nonce++);
+#else
+                    e.m_vec[i].GetNoiseEta2(xof, buf, MLKemEngine.SymBytes, nonce++);
+#endif
+                }
+            }
+            else
+            {
+                for (int i = 0; i < K; i++)
+                {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                    skpv.m_vec[i].GetNoiseEta3(xof, buf[MLKemEngine.SymBytes..], nonce++);
+#else
+                    skpv.m_vec[i].GetNoiseEta3(xof, buf, MLKemEngine.SymBytes, nonce++);
+#endif
+                }
+
+                for (int i = 0; i < K; i++)
+                {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+                    e.m_vec[i].GetNoiseEta3(xof, buf[MLKemEngine.SymBytes..], nonce++);
+#else
+                    e.m_vec[i].GetNoiseEta3(xof, buf, MLKemEngine.SymBytes, nonce++);
+#endif
+                }
             }
 
             skpv.Ntt();
             e.Ntt();
 
+            PolyVec pkpv = new PolyVec(K);
             for (int i = 0; i < K; i++)
             {
-                PolyVec.PointwiseAccountMontgomery(pkpv.m_vec[i], Matrix[i], skpv, m_engine);
+                PolyVec.PointwiseAccountMontgomery(pkpv.m_vec[i], matrixA[i], skpv);
                 pkpv.m_vec[i].ToMont();
             }
-
             pkpv.Add(e);
             pkpv.Reduce();
 
-            PackSecretKey(out sk, skpv);
-            PackPublicKey(out pk, pkpv, publicSeed);
-        }
-
-        private void PackSecretKey(out byte[] sk, PolyVec skpv)
-        {
-            sk = new byte[m_engine.PolyVecBytes];
-            skpv.ToBytes(sk);
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            PackSecretKey(skpv, kp.AsSpan());
+            PackPublicKey(pkpv, buf, kp.AsSpan(m_engine.IndCpaSecretKeyBytes));
+#else
+            PackSecretKey(skpv, kp, 0);
+            PackPublicKey(pkpv, buf, kp, m_engine.IndCpaSecretKeyBytes);
+#endif
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        private void PackPublicKey(out byte[] pk, PolyVec pkpv, ReadOnlySpan<byte> seed)
+        internal void Decrypt(ReadOnlySpan<byte> encapsulation, ReadOnlySpan<byte> sk, Span<byte> m)
         {
-            pk = new byte[m_engine.IndCpaPublicKeyBytes];
+            int K = m_engine.K;
+
+            PolyVec bp = new PolyVec(K), skpv = new PolyVec(K);
+            Poly v = new Poly(), mp = new Poly();
+
+            UnpackCipherText(encapsulation, bp, v);
+            UnpackSecretKey(sk, skpv);
+
+            bp.Ntt();
+
+            PolyVec.PointwiseAccountMontgomery(mp, skpv, bp);
+
+            mp.PolyInverseNttToMont();
+            mp.Subtract(v);
+            mp.PolyReduce();
+            mp.ToMsg(m);
+        }
+
+        internal void Encrypt(ReadOnlySpan<byte> pk, ReadOnlySpan<byte> msg, ReadOnlySpan<byte> coins,
+            Span<byte> encapsulation)
+        {
+            int K = m_engine.K;
+
+            byte[] seed = new byte[MLKemEngine.SymBytes];
+            PolyVec sp = new PolyVec(K), pkpv = new PolyVec(K), ep = new PolyVec(K), bp = new PolyVec(K);
+            Poly v = new Poly(), k = new Poly(), epp = new Poly();
+
+            UnpackPublicKey(pk, pkpv, seed);
+
+            k.FromMsg(msg);
+
+            PolyVec[] matrixTransposed = new PolyVec[K];
+            for (int i = 0; i < K; i++)
+            {
+                matrixTransposed[i] = new PolyVec(K);
+            }
+            GenerateMatrixA(matrixTransposed, seed, transpose: true);
+
+            var xof = new ShakeDigest(256);
+
+            byte nonce = 0;
+            if (m_engine.Eta1 == 2)
+            {
+                for (int i = 0; i < K; i++)
+                {
+                    sp.m_vec[i].GetNoiseEta2(xof, coins, nonce++);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < K; i++)
+                {
+                    sp.m_vec[i].GetNoiseEta3(xof, coins, nonce++);
+                }
+            }
+
+            for (int i = 0; i < K; i++)
+            {
+                ep.m_vec[i].GetNoiseEta2(xof, coins, nonce++);
+            }
+            epp.GetNoiseEta2(xof, coins, nonce++);
+
+            sp.Ntt();
+
+            for (int i = 0; i < K; i++)
+            {
+                PolyVec.PointwiseAccountMontgomery(bp.m_vec[i], matrixTransposed[i], sp);
+            }
+
+            PolyVec.PointwiseAccountMontgomery(v, pkpv, sp);
+
+            bp.InverseNttToMont();
+
+            v.PolyInverseNttToMont();
+
+            bp.Add(ep);
+
+            v.Add(epp);
+            v.Add(k);
+
+            bp.Reduce();
+            v.PolyReduce();
+
+            PackCipherText(bp, v, encapsulation);
+        }
+
+        private void PackCipherText(PolyVec b, Poly v, Span<byte> c)
+        {
+            b.CompressPolyVec(c);
+            c = c[m_engine.PolyVecCompressedBytes..];
+
+            if (m_engine.K == 4)
+            {
+                v.CompressPoly160(c);
+            }
+            else
+            {
+                v.CompressPoly128(c);
+            }
+        }
+
+        private void PackPublicKey(PolyVec pkpv, ReadOnlySpan<byte> seed, Span<byte> pk)
+        {
             pkpv.ToBytes(pk);
-            seed[..MLKemEngine.SymBytes].CopyTo(pk.AsSpan(m_engine.PolyVecBytes));
+            seed[..MLKemEngine.SymBytes].CopyTo(pk[m_engine.PolyVecBytes..]);
         }
 
-        private void UnpackSecretKey(PolyVec skpv, ReadOnlySpan<byte> sk)
+        private void PackSecretKey(PolyVec skpv, Span<byte> sk)
         {
-            skpv.FromBytes(sk);
+            skpv.ToBytes(sk);
         }
 
-        private void UnpackPublicKey(PolyVec pkpv, Span<byte> seed, ReadOnlySpan<byte> pk)
+        private void UnpackCipherText(ReadOnlySpan<byte> c, PolyVec b, Poly v)
+        {
+            b.DecompressPolyVec(c);
+            c = c[m_engine.PolyVecCompressedBytes..];
+
+            if (m_engine.K == 4)
+            {
+                v.DecompressPoly160(c);
+            }
+            else
+            {
+                v.DecompressPoly128(c);
+            }
+        }
+
+        private void UnpackPublicKey(ReadOnlySpan<byte> pk, PolyVec pkpv, Span<byte> seed)
         {
             pkpv.FromBytes(pk);
             pk.Slice(m_engine.PolyVecBytes, MLKemEngine.SymBytes).CopyTo(seed);
         }
 
-        public void Encrypt(Span<byte> encapsulation, ReadOnlySpan<byte> m, ReadOnlySpan<byte> pk,
-            ReadOnlySpan<byte> coins)
-        {
-            int K = m_engine.K;
-
-            byte[] seed = new byte[MLKemEngine.SymBytes];
-            byte nonce = 0;
-            PolyVec sp = new PolyVec(m_engine), pkpv = new PolyVec(m_engine), ep = new PolyVec(m_engine),
-                bp = new PolyVec(m_engine);
-            PolyVec[] MatrixTransposed = new PolyVec[K];
-            Poly v = new Poly(m_engine), k = new Poly(m_engine), epp = new Poly(m_engine);
-
-            UnpackPublicKey(pkpv, seed, pk);
-
-            k.FromMsg(m);
-
-            for (int i = 0; i < K; i++)
-            {
-                MatrixTransposed[i] = new PolyVec(m_engine);
-            }
-
-            GenerateMatrix(MatrixTransposed, seed, true);
-
-            for (int i = 0; i < K; i++)
-            {
-                sp.m_vec[i].GetNoiseEta1(coins, nonce++);
-            }
-
-            for (int i = 0; i < K; i++)
-            {
-                ep.m_vec[i].GetNoiseEta2(coins, nonce++);
-            }
-            epp.GetNoiseEta2(coins, nonce++);
-
-            sp.Ntt();
-
-            for (int i = 0; i < K; i++)
-            {
-                PolyVec.PointwiseAccountMontgomery(bp.m_vec[i], MatrixTransposed[i], sp, m_engine);
-            }
-
-            PolyVec.PointwiseAccountMontgomery(v, pkpv, sp, m_engine);
-
-            bp.InverseNttToMont();
-
-            v.PolyInverseNttToMont();
-
-            bp.Add(ep);
-
-            v.Add(epp);
-            v.Add(k);
-
-            bp.Reduce();
-            v.PolyReduce();
-
-            PackCipherText(encapsulation, bp, v);
-        }
-
-        private void PackCipherText(Span<byte> r, PolyVec b, Poly v)
-        {
-            b.CompressPolyVec(r);
-            v.CompressPoly(r[m_engine.PolyVecCompressedBytes..]);
-        }
-
-        private void UnpackCipherText(PolyVec b, Poly v, ReadOnlySpan<byte> c)
-        {
-            b.DecompressPolyVec(c);
-            v.DecompressPoly(c[m_engine.PolyVecCompressedBytes..]);
-        }
-#else
-        private void PackPublicKey(out byte[] pk, PolyVec pkpv, byte[] seed)
-        {
-            pk = new byte[m_engine.IndCpaPublicKeyBytes];
-            pkpv.ToBytes(pk);
-            Array.Copy(seed, 0, pk, m_engine.PolyVecBytes, MLKemEngine.SymBytes);
-        }
-
-        private void UnpackSecretKey(PolyVec skpv, byte[] sk)
+        private void UnpackSecretKey(ReadOnlySpan<byte> sk, PolyVec skpv)
         {
             skpv.FromBytes(sk);
         }
-
-        private void UnpackPublicKey(PolyVec pkpv, byte[] seed, byte[] pk)
+#else
+        internal void Decrypt(byte[] c, int cOff, byte[] sk, byte[] m)
         {
-            pkpv.FromBytes(pk);
-            Array.Copy(pk, m_engine.PolyVecBytes, seed, 0, MLKemEngine.SymBytes);
+            int K = m_engine.K;
+
+            PolyVec bp = new PolyVec(K), skpv = new PolyVec(K);
+            Poly v = new Poly(), mp = new Poly();
+
+            UnpackCipherText(c, cOff, bp, v);
+            UnpackSecretKey(sk, skpv);
+
+            bp.Ntt();
+
+            PolyVec.PointwiseAccountMontgomery(mp, skpv, bp);
+
+            mp.PolyInverseNttToMont();
+            mp.Subtract(v);
+            mp.PolyReduce();
+            mp.ToMsg(m);
         }
 
-        public void Encrypt(byte[] cBuf, int cOff, byte[] m, byte[] pk, byte[] coins)
+        internal void Encrypt(byte[] pk, int pkOff, byte[] msg, int msgOff, byte[] coins, int coinsOff,
+            byte[] enc, int encOff)
         {
             int K = m_engine.K;
 
             byte[] seed = new byte[MLKemEngine.SymBytes];
+            PolyVec sp = new PolyVec(K), pkpv = new PolyVec(K), ep = new PolyVec(K), bp = new PolyVec(K);
+            Poly v = new Poly(), k = new Poly(), epp = new Poly();
+
+            UnpackPublicKey(pk, pkOff, pkpv, seed);
+
+            k.FromMsg(msg, msgOff);
+
+            PolyVec[] matrixATransposed = new PolyVec[K];
+            for (int i = 0; i < K; i++)
+            {
+                matrixATransposed[i] = new PolyVec(K);
+            }
+            GenerateMatrixA(matrixATransposed, seed, transpose: true);
+
+            var xof = new ShakeDigest(256);
+
             byte nonce = 0;
-            PolyVec sp = new PolyVec(m_engine), pkpv = new PolyVec(m_engine), ep = new PolyVec(m_engine), bp = new PolyVec(m_engine);
-            PolyVec[] MatrixTransposed = new PolyVec[K];
-            Poly v = new Poly(m_engine), k = new Poly(m_engine), epp = new Poly(m_engine);
-
-            UnpackPublicKey(pkpv, seed, pk);
-
-            k.FromMsg(m);
-
-            for (int i = 0; i < K; i++)
+            if (m_engine.Eta1 == 2)
             {
-                MatrixTransposed[i] = new PolyVec(m_engine);
+                for (int i = 0; i < K; i++)
+                {
+                    sp.m_vec[i].GetNoiseEta2(xof, coins, coinsOff, nonce++);
+                }
             }
-
-            GenerateMatrix(MatrixTransposed, seed, true);
-
-            for (int i = 0; i < K; i++)
+            else
             {
-                sp.m_vec[i].GetNoiseEta1(coins, nonce++);
+                for (int i = 0; i < K; i++)
+                {
+                    sp.m_vec[i].GetNoiseEta3(xof, coins, coinsOff, nonce++);
+                }
             }
 
             for (int i = 0; i < K; i++)
             {
-                ep.m_vec[i].GetNoiseEta2(coins, nonce++);
+                ep.m_vec[i].GetNoiseEta2(xof, coins, coinsOff, nonce++);
             }
-            epp.GetNoiseEta2(coins, nonce++);
+            epp.GetNoiseEta2(xof, coins, coinsOff, nonce++);
 
             sp.Ntt();
 
             for (int i = 0; i < K; i++)
             {
-                PolyVec.PointwiseAccountMontgomery(bp.m_vec[i], MatrixTransposed[i], sp, m_engine);
+                PolyVec.PointwiseAccountMontgomery(bp.m_vec[i], matrixATransposed[i], sp);
             }
 
-            PolyVec.PointwiseAccountMontgomery(v, pkpv, sp, m_engine);
+            PolyVec.PointwiseAccountMontgomery(v, pkpv, sp);
 
             bp.InverseNttToMont();
 
@@ -304,89 +440,59 @@ namespace Org.BouncyCastle.Crypto.Kems.MLKem
             bp.Reduce();
             v.PolyReduce();
 
-            PackCipherText(cBuf, cOff, bp, v);
+            PackCipherText(bp, v, enc, encOff);
         }
 
-        private void PackCipherText(byte[] rBuf, int rOff, PolyVec b, Poly v)
+        private void PackCipherText(PolyVec b, Poly v, byte[] c, int cOff)
         {
-            b.CompressPolyVec(rBuf, rOff);
-            v.CompressPoly(rBuf, rOff + m_engine.PolyVecCompressedBytes);
+            b.CompressPolyVec(c, cOff);
+            cOff += m_engine.PolyVecCompressedBytes;
+
+            if (m_engine.K == 4)
+            {
+                v.CompressPoly160(c, cOff);
+            }
+            else
+            {
+                v.CompressPoly128(c, cOff);
+            }
         }
 
-        private void UnpackCipherText(PolyVec b, Poly v, byte[] cBuf, int cOff)
+        private void PackPublicKey(PolyVec pkpv, byte[] seed, byte[] pk, int pkOff)
         {
-            b.DecompressPolyVec(cBuf, cOff);
-            v.DecompressPoly(cBuf, cOff + m_engine.PolyVecCompressedBytes);
-        }
-#endif
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        internal void Decrypt(Span<byte> m, ReadOnlySpan<byte> encapsulation, ReadOnlySpan<byte> sk)
-        {
-            PolyVec bp = new PolyVec(m_engine), skpv = new PolyVec(m_engine);
-            Poly v = new Poly(m_engine), mp = new Poly(m_engine);
-
-            UnpackCipherText(bp, v, encapsulation);
-            UnpackSecretKey(skpv, sk);
-
-            bp.Ntt();
-
-            PolyVec.PointwiseAccountMontgomery(mp, skpv, bp, m_engine);
-
-            mp.PolyInverseNttToMont();
-            mp.Subtract(v);
-            mp.PolyReduce();
-            mp.ToMsg(m);
+            pkpv.ToBytes(pk, pkOff);
+            Array.Copy(seed, 0, pk, pkOff + m_engine.PolyVecBytes, MLKemEngine.SymBytes);
         }
 
-        internal byte[] PackPublicKey(PolyVec polyVec, ReadOnlySpan<byte> seed)
+        private void PackSecretKey(PolyVec skpv, byte[] sk, int skOff)
         {
-            byte[] buf = new byte[m_engine.IndCpaPublicKeyBytes];
-            polyVec.ToBytes(buf);
-            seed[..MLKemEngine.SymBytes].CopyTo(buf.AsSpan(m_engine.PolyVecBytes));
-            return buf;
+            skpv.ToBytes(sk, skOff);
         }
 
-        internal byte[] UnpackPublicKey(PolyVec polyVec, ReadOnlySpan<byte> pk)
+        private void UnpackCipherText(byte[] c, int cOff, PolyVec b, Poly v)
         {
-            byte[] outputSeed = new byte[MLKemEngine.SymBytes];
-            polyVec.FromBytes(pk);
-            pk.Slice(m_engine.PolyVecBytes, MLKemEngine.SymBytes).CopyTo(outputSeed);
-            return outputSeed;
-        }
-#else
-        internal void Decrypt(byte[] m, byte[] cBuf, int cOff, byte[] sk)
-        {
-            PolyVec bp = new PolyVec(m_engine), skpv = new PolyVec(m_engine);
-            Poly v = new Poly(m_engine), mp = new Poly(m_engine);
+            b.DecompressPolyVec(c, cOff);
+            cOff += m_engine.PolyVecCompressedBytes;
 
-            UnpackCipherText(bp, v, cBuf, cOff);
-            UnpackSecretKey(skpv, sk);
-
-            bp.Ntt();
-
-            PolyVec.PointwiseAccountMontgomery(mp, skpv, bp, m_engine);
-
-            mp.PolyInverseNttToMont();
-            mp.Subtract(v);
-            mp.PolyReduce();
-            mp.ToMsg(m);
+            if (m_engine.K == 4)
+            {
+                v.DecompressPoly160(c, cOff);
+            }
+            else
+            {
+                v.DecompressPoly128(c, cOff);
+            }
         }
 
-        internal byte[] PackPublicKey(PolyVec polyVec, byte[] seed)
+        private void UnpackPublicKey(byte[] pk, int pkOff, PolyVec pkpv, byte[] seed)
         {
-            byte[] buf = new byte[m_engine.IndCpaPublicKeyBytes];
-            polyVec.ToBytes(buf);
-            Array.Copy(seed, 0, buf, m_engine.PolyVecBytes, MLKemEngine.SymBytes);
-            return buf;
+            pkpv.FromBytes(pk, pkOff);
+            Array.Copy(pk, pkOff + m_engine.PolyVecBytes, seed, 0, MLKemEngine.SymBytes);
         }
 
-        internal byte[] UnpackPublicKey(PolyVec polyVec, byte[] pk)
+        private void UnpackSecretKey(byte[] sk, PolyVec skpv)
         {
-            byte[] outputSeed = new byte[MLKemEngine.SymBytes];
-            polyVec.FromBytes(pk);
-            Array.Copy(pk, m_engine.PolyVecBytes, outputSeed, 0, MLKemEngine.SymBytes);
-            return outputSeed;
+            skpv.FromBytes(sk, 0);
         }
 #endif
     }

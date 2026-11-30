@@ -8,12 +8,10 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Digests
 {
-    /// <summary>
-    /// Ascon-Hash256 was introduced in NIST Special Publication (SP) 800-232 (Initial Public Draft).
-    /// </summary>
+    /// <summary>Ascon-Hash256, from NIST Special Publication (SP) 800-232.</summary>
     /// <remarks>
     /// Additional details and the specification can be found in:
-    /// <a href="https://csrc.nist.gov/pubs/sp/800/232/ipd">NIST SP 800-232 (Initial Public Draft)</a>.
+    /// <a href="https://csrc.nist.gov/pubs/sp/800/232/final">NIST SP 800-232</a>.
     /// For reference source code and implementation details, please see:
     /// <a href="https://github.com/ascon/ascon-c">Reference, highly optimized, masked C and
     /// ASM implementations of Ascon (NIST SP 800-232)</a>.
@@ -28,17 +26,22 @@ namespace Org.BouncyCastle.Crypto.Digests
         private ulong S0, S1, S2, S3, S4;
         private int m_bufPos = 0;
 
+        /// <summary>Create a new <see cref="AsconHash256"/>.</summary>
         public AsconHash256()
         {
             Reset();
         }
 
+        /// <inheritdoc/>
         public string AlgorithmName => "Ascon-Hash256";
 
+        /// <inheritdoc/>
         public int GetDigestSize() => 32;
 
+        /// <inheritdoc/>
         public int GetByteLength() => Rate;
 
+        /// <inheritdoc/>
         public void Update(byte input)
         {
             m_buf[m_bufPos] = input;
@@ -50,6 +53,7 @@ namespace Org.BouncyCastle.Crypto.Digests
             }
         }
 
+        /// <inheritdoc/>
         public void BlockUpdate(byte[] input, int inOff, int inLen)
         {
             Check.DataLength(input, inOff, inLen, "input buffer too short");
@@ -91,6 +95,7 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public void BlockUpdate(ReadOnlySpan<byte> input)
         {
             int available = Rate - m_bufPos;
@@ -121,6 +126,7 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 #endif
 
+        /// <inheritdoc/>
         public int DoFinal(byte[] output, int outOff)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -146,6 +152,7 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        /// <inheritdoc/>
         public int DoFinal(Span<byte> output)
         {
             Check.OutputLength(output, 32, "output buffer too short");
@@ -167,6 +174,7 @@ namespace Org.BouncyCastle.Crypto.Digests
         }
 #endif
 
+        /// <inheritdoc/>
         public void Reset()
         {
             //S0 = 0x0000080100cc0002UL;

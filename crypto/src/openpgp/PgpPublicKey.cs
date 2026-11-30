@@ -7,8 +7,9 @@ using Org.BouncyCastle.Asn1.EdEC;
 using Org.BouncyCastle.Asn1.Gnu;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
+using Org.BouncyCastle.Bcpg.Sig;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.EC;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Math;
@@ -29,14 +30,18 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         private static readonly PgpKdfParameters DefaultKdfParameters = new PgpKdfParameters(HashAlgorithmTag.Sha256,
             SymmetricKeyAlgorithmTag.Aes128);
 
+        /// <summary>Calculate the fingerprint of a public key packet.</summary>
+        /// <param name="publicPk">The packet.</param>
+        /// <returns>The fingerprint.</returns>
         public static byte[] CalculateFingerprint(PublicKeyPacket publicPk)
         {
             IBcpgKey key = publicPk.Key;
             IDigest digest;
 
-            if (publicPk.Version <= 3)
+            if (publicPk.Version <= PublicKeyPacket.Version3)
             {
-                RsaPublicBcpgKey rK = (RsaPublicBcpgKey)key;
+                if (!(key is RsaPublicBcpgKey rK))
+                    throw new PgpException("Version 3 OpenPGP keys can only use RSA. Found " + Platform.GetTypeName(key));
 
                 try
                 {
@@ -50,7 +55,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                     throw new PgpException("can't encode key components: " + e.Message, e);
                 }
             }
-            else
+            else if (publicPk.Version == PublicKeyPacket.Version4)
             {
                 try
                 {
@@ -67,6 +72,31 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 {
                     throw new PgpException("can't encode key components: " + e.Message, e);
                 }
+            }
+            else if (publicPk.Version == PublicKeyPacket.LibrePgp5 || publicPk.Version == PublicKeyPacket.Version6)
+            {
+                try
+                {
+                    byte[] kBytes = publicPk.GetEncodedContents();
+
+                    digest = PgpUtilities.CreateDigest(HashAlgorithmTag.Sha256);
+
+                    digest.Update((byte)(publicPk.Version == PublicKeyPacket.Version6 ? 0x9B : 0x9A));
+
+                    digest.Update((byte)(kBytes.Length >> 24));
+                    digest.Update((byte)(kBytes.Length >> 16));
+                    digest.Update((byte)(kBytes.Length >> 8));
+                    digest.Update((byte)kBytes.Length);
+                    digest.BlockUpdate(kBytes, 0, kBytes.Length);
+                }
+                catch (Exception e)
+                {
+                    throw new PgpException("can't encode key components: " + e.Message, e);
+                }
+            }
+            else
+            {
+                throw new UnsupportedPacketVersionException("Unsupported PGP key version: " + publicPk.Version);
             }
 
             return DigestUtilities.DoFinal(digest);
@@ -87,8 +117,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             PgpSignature.DirectKey,
         };
 
-        internal PublicKeyPacket	publicPk;
-        internal TrustPacket		trustPk;
+        internal PublicKeyPacket publicPk;
+        internal TrustPacket trustPk;
         internal IList<PgpSignature> keySigs = new List<PgpSignature>();
         internal IList<IUserDataPacket> ids = new List<IUserDataPacket>();
         internal IList<TrustPacket> idTrusts = new List<TrustPacket>();
@@ -152,7 +182,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 else if (key is ECPublicBcpgKey ecK)
                 {
                     var curveOid = ecK.CurveOid;
-                    X9ECParametersHolder ecParameters = ECKeyPairGenerator.FindECCurveByOidLazy(curveOid);
+                    X9ECParametersHolder ecParameters = ECUtilities.FindECCurveByOidLazy(curveOid);
 
                     if (ecParameters != null)
                     {
@@ -255,7 +285,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 throw new PgpException("unknown key class");
             }
 
-            this.publicPk = new PublicKeyPacket(algorithm, time, bcpgKey);
+            this.publicPk = new PublicKeyPacket(PublicKeyPacket.Version4, algorithm, time, bcpgKey);
             this.ids = new List<IUserDataPacket>();
             this.idSigs = new List<IList<PgpSignature>>();
 
@@ -269,6 +299,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             }
         }
 
+        /// <summary>Create a new <see cref="PgpPublicKey"/>.</summary>
+        /// <param name="publicPk">The public pk.</param>
         public PgpPublicKey(PublicKeyPacket publicPk)
             : this(publicPk, new List<IUserDataPacket>(), new List<IList<PgpSignature>>())
         {
@@ -285,8 +317,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         internal PgpPublicKey(
-            PgpPublicKey	key,
-            TrustPacket		trust,
+            PgpPublicKey key,
+            TrustPacket trust,
             IList<PgpSignature> subSigs)
         {
             this.publicPk = key.publicPk;
@@ -326,8 +358,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         internal PgpPublicKey(
-            PublicKeyPacket	publicPk,
-            TrustPacket		trustPk,
+            PublicKeyPacket publicPk,
+            TrustPacket trustPk,
             IList<PgpSignature> keySigs,
             IList<IUserDataPacket> ids,
             IList<TrustPacket> idTrusts,
@@ -344,7 +376,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         internal PgpPublicKey(
-            PublicKeyPacket	publicPk,
+            PublicKeyPacket publicPk,
             IList<IUserDataPacket> ids,
             IList<IList<PgpSignature>> idSigs)
         {
@@ -399,6 +431,13 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         /// <summary>The number of valid seconds from creation time - zero means no expiry.</summary>
+        /// <remarks>
+        /// WARNING: for a subkey this value is derived from subkey binding signature packets that have
+        /// NOT been cryptographically verified against the primary key, so it must not be relied on as a
+        /// security boundary - a forged, unverified binding packet can alter the result. When the expiry
+        /// drives a trust decision, use <see cref="GetValidSeconds(PgpPublicKey)"/> (which verifies the
+        /// binding signatures against the primary key) or verify the binding signatures yourself.
+        /// </remarks>
         public long GetValidSeconds()
         {
             if (publicPk.Version <= 3)
@@ -435,47 +474,150 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return 0;
         }
 
-        private long GetExpirationTimeFromSig(bool selfSigned, int signatureType)
+        /// <summary>
+        /// The number of valid seconds from creation time - zero means no expiry - deriving a subkey's
+        /// expiry only from binding signatures that cryptographically verify against
+        /// <paramref name="masterKey"/>.
+        /// </summary>
+        /// <remarks>
+        /// Prefer this overload over <see cref="GetValidSeconds()"/> when the expiry of a subkey is used
+        /// for a security decision: any binding signature packet that does not verify against the primary
+        /// key is ignored, so an appended forged binding packet cannot influence the reported expiry.
+        /// For a (v4+) master key the expiry still comes from its own self-signatures and
+        /// <paramref name="masterKey"/> is not consulted.
+        /// </remarks>
+        /// <param name="masterKey">The primary key that binds this key; required when this is a subkey.</param>
+        /// <exception cref="ArgumentNullException">If this is a subkey and <paramref name="masterKey"/> is null.
+        /// </exception>
+        public long GetValidSeconds(PgpPublicKey masterKey)
         {
-            long expiryTime = -1;
-            long lastDate = -1;
-
-            foreach (PgpSignature sig in GetSignaturesOfType(signatureType))
+            if (publicPk.Version <= 3)
             {
-                if (selfSigned && sig.KeyId != this.KeyId)
-                    continue;
+                return (long)publicPk.ValidDays * (24 * 60 * 60);
+            }
 
-                PgpSignatureSubpacketVector hashed = sig.GetHashedSubPackets();
-                if (hashed == null)
-                    continue;
-
-                if (!hashed.HasSubpacket(SignatureSubpacketTag.KeyExpireTime))
-                    continue;
-
-                long current = hashed.GetKeyExpirationTime();
-
-                if (sig.KeyId == this.KeyId)
+            if (IsMasterKey)
+            {
+                // A master key's expiry comes from its own self-signatures (see GetValidSeconds()).
+                for (int i = 0; i != MasterKeyCertificationTypes.Length; i++)
                 {
-                    if (sig.CreationTime.Ticks > lastDate)
-                    {
-                        lastDate = sig.CreationTime.Ticks;
-                        expiryTime = current;
-                    }
+                    long seconds = GetExpirationTimeFromSig(true, MasterKeyCertificationTypes[i]);
+                    if (seconds >= 0)
+                        return seconds;
                 }
-                else if (current == 0 || current > expiryTime)
+
+                return 0;
+            }
+
+            if (masterKey == null)
+                throw new ArgumentNullException(nameof(masterKey));
+
+            // Only subkey binding signatures that verify against the master key are trusted. The DirectKey
+            // fallback used by GetValidSeconds() is intentionally omitted here: it is not the common path
+            // and a DirectKey signature is not verifiable via VerifyCertification(masterKey, subKey).
+            long bindingSeconds = GetVerifiedBindingExpirationTime(masterKey);
+            if (bindingSeconds >= 0)
+                return bindingSeconds;
+
+            return 0;
+        }
+
+        private long GetVerifiedBindingExpirationTime(PgpPublicKey masterKey)
+        {
+            long expiryTime = -1L;
+            long lastDate = -1L;
+
+            foreach (PgpSignature sig in GetSignaturesOfType(PgpSignature.SubkeyBinding))
+            {
+                /*
+                 * Trust only binding signatures that cryptographically verify against the master key. The
+                 * signature's claimed issuer Key ID is not relied on (verification uses masterKey), so a
+                 * forged packet cannot slip through by advertising any particular issuer.
+                 */
+                if (!VerifyBindingSignature(sig, masterKey))
+                    continue;
+
+                /*
+                 * RFC 4880 5.2.4.1: the most recent binding signature wins, even if it omits the Key
+                 * Expiration Time subpacket (which removes any previously asserted expiry).
+                 */
+                long thisDate = sig.CreationTime.Ticks;
+                if (thisDate > lastDate)
                 {
-                    expiryTime = current;
+                    lastDate = thisDate;
+
+                    PgpSignatureSubpacketVector hashed = sig.GetHashedSubPackets();
+                    expiryTime = hashed == null ? 0L : hashed.GetKeyExpirationTime();
                 }
             }
 
             return expiryTime;
         }
 
-        /// <summary>The key ID associated with the public key.</summary>
-        public long KeyId
+        private bool VerifyBindingSignature(PgpSignature sig, PgpPublicKey masterKey)
         {
-            get { return keyId; }
+            try
+            {
+                sig.InitVerify(masterKey);
+
+                return sig.VerifyCertification(masterKey, this);
+            }
+            catch (Exception)
+            {
+                // Any failure (malformed packet, unsupported/invalid signature, key mismatch) is treated
+                // as "not verified" so a forged binding packet cannot influence the computed expiry.
+                return false;
+            }
         }
+
+        private long GetExpirationTimeFromSig(bool selfSigned, int signatureType)
+        {
+            long expiryTime = -1L;
+            long lastDate = -1L;
+
+            foreach (PgpSignature sig in GetSignaturesOfType(signatureType))
+            {
+                if (sig.KeyId == KeyId)
+                {
+                    /*
+                     * RFC 4880 5.2.4.1: the most recent self-signature wins, even if it omits the Key Expiration Time
+                     * subpacket (which removes any previously asserted expiry).
+                     */
+                    var thisDate = sig.CreationTime.Ticks;
+                    if (thisDate > lastDate)
+                    {
+                        lastDate = thisDate;
+
+                        PgpSignatureSubpacketVector hashed = sig.GetHashedSubPackets();
+                        expiryTime = hashed == null ? 0L : hashed.GetKeyExpirationTime();
+                    }
+                }
+                else if (!selfSigned)
+                {
+                    PgpSignatureSubpacketVector hashed = sig.GetHashedSubPackets();
+                    if (hashed != null)
+                    {
+                        var keyExpireTime = hashed.GetSubpacket(SignatureSubpacketTag.KeyExpireTime);
+                        if (keyExpireTime != null)
+                        {
+                            long current = ((KeyExpirationTime)keyExpireTime).Time;
+                            if (current == 0 || current > expiryTime)
+                            {
+                                expiryTime = current;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return expiryTime;
+        }
+
+        /// <summary>The Key ID associated with the public key.</summary>
+        /// <remarks>
+        /// A Key ID is an 8-octet scalar. We convert it (big-endian) to an Int64 (UInt64 is not CLS compliant).
+        /// </remarks>
+        public long KeyId => keyId;
 
         /// <summary>The fingerprint of the public key</summary>
         public byte[] GetFingerprint()
@@ -483,6 +625,9 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return (byte[]) fingerprint.Clone();
         }
 
+        /// <summary>Determine whether the key has the given fingerprint.</summary>
+        /// <param name="fingerprint">The fingerprint.</param>
+        /// <returns>true if the fingerprint matches, false otherwise.</returns>
         public bool HasFingerprint(byte[] fingerprint)
         {
             return Arrays.AreEqual(this.fingerprint, fingerprint);
@@ -504,14 +649,17 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             {
                 switch (publicPk.Algorithm)
                 {
-                    case PublicKeyAlgorithmTag.ECDH:
-                    case PublicKeyAlgorithmTag.ElGamalEncrypt:
-                    case PublicKeyAlgorithmTag.ElGamalGeneral:
-                    case PublicKeyAlgorithmTag.RsaEncrypt:
-                    case PublicKeyAlgorithmTag.RsaGeneral:
-                        return true;
-                    default:
-                        return false;
+                case PublicKeyAlgorithmTag.DiffieHellman:
+                case PublicKeyAlgorithmTag.ECDH:
+                case PublicKeyAlgorithmTag.ElGamalEncrypt:
+                case PublicKeyAlgorithmTag.ElGamalGeneral:
+                case PublicKeyAlgorithmTag.RsaEncrypt:
+                case PublicKeyAlgorithmTag.RsaGeneral:
+                case PublicKeyAlgorithmTag.X25519:
+                case PublicKeyAlgorithmTag.X448:
+                    return true;
+                default:
+                    return false;
                 }
             }
         }
@@ -632,7 +780,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                             Arrays.CopyOfRange(pEnc, 1, pEnc.Length)));
 #endif
                     }
-                    else 
+                    else
                     {
                         throw new InvalidOperationException();
                     }
@@ -657,7 +805,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
         private ECPublicKeyParameters GetECKey(string algorithm, ECPublicBcpgKey ecK)
         {
-            X9ECParameters x9 = ECKeyPairGenerator.FindECCurveByOid(ecK.CurveOid);
+            var parameters = ECNamedDomainParameters.LookupOid(ecK.CurveOid);
+
             BigInteger encodedPoint = ecK.EncodedPoint;
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -666,12 +815,12 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 ? stackalloc byte[encodedLength]
                 : new byte[encodedLength];
             BigIntegers.AsUnsignedByteArray(encodedPoint, encoding);
-            ECPoint q = x9.Curve.DecodePoint(encoding);
+            ECPoint q = parameters.Curve.DecodePoint(encoding);
 #else
-            ECPoint q = x9.Curve.DecodePoint(BigIntegers.AsUnsignedByteArray(encodedPoint));
+            ECPoint q = parameters.Curve.DecodePoint(BigIntegers.AsUnsignedByteArray(encodedPoint));
 #endif
 
-            return new ECPublicKeyParameters(algorithm, q, ecK.CurveOid);
+            return new ECPublicKeyParameters(algorithm, q, parameters);
         }
 
         /// <summary>Allows enumeration of any user IDs associated with the key.</summary>
@@ -737,6 +886,9 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return GetSignaturesForId(new UserIdPacket(id));
         }
 
+        /// <summary>Allows enumeration of any signatures associated with the passed in id.</summary>
+        /// <param name="rawId">The raw id.</param>
+        /// <returns>An <c>IEnumerable</c> of <c>PgpSignature</c> objects.</returns>
         public IEnumerable<PgpSignature> GetSignaturesForId(byte[] rawId)
         {
             if (rawId == null)
@@ -853,11 +1005,13 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return CollectionUtilities.Proxy(result);
         }
 
+        /// <summary>Gets the public key packet.</summary>
         public PublicKeyPacket PublicKeyPacket
         {
             get { return publicPk; }
         }
 
+        /// <summary>Return the encoded.</summary>
         public byte[] GetEncoded()
         {
             MemoryStream bOut = new MemoryStream();
@@ -865,6 +1019,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return bOut.ToArray();
         }
 
+        /// <summary>Return the encoded.</summary>
+        /// <param name="outStr">The output stream.</param>
         public void Encode(Stream outStr)
         {
             Encode(outStr, false);
@@ -881,10 +1037,11 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         {
             BcpgOutputStream bcpgOut = BcpgOutputStream.Wrap(outStr);
 
-            bcpgOut.WritePacket(publicPk);
-            if (!forTransfer && trustPk != null)
+            publicPk.Encode(bcpgOut);
+
+            if (!forTransfer)
             {
-                bcpgOut.WritePacket(trustPk);
+                trustPk?.Encode(bcpgOut);
             }
 
             if (subSigs == null)    // not a sub-key
@@ -898,17 +1055,17 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 {
                     if (ids[i] is UserIdPacket id)
                     {
-                        bcpgOut.WritePacket(id);
+                        id.Encode(bcpgOut);
                     }
                     else
                     {
                         PgpUserAttributeSubpacketVector v = (PgpUserAttributeSubpacketVector)ids[i];
-                        bcpgOut.WritePacket(new UserAttributePacket(v.ToSubpacketArray()));
+                        new UserAttributePacket(v.ToSubpacketArray()).Encode(bcpgOut);
                     }
 
-                    if (!forTransfer && idTrusts[i] != null)
+                    if (!forTransfer)
                     {
-                        bcpgOut.WritePacket((TrustPacket)idTrusts[i]);
+                        idTrusts[i]?.Encode(bcpgOut);
                     }
 
                     foreach (PgpSignature sig in idSigs[i])
@@ -927,26 +1084,41 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         /// <summary>Check whether this (sub)key has a revocation signature on it.</summary>
-        /// <returns>True, if this (sub)key has been revoked.</returns>
-        public bool IsRevoked()
+        /// <remarks>This method is poorly named (misleading); use <see cref="HasRevocation"/> instead.</remarks>
+        /// <returns><c>true</c>, if this (sub)key has had a (possibly invalid) revocation attached.</returns>
+        [Obsolete("Use 'HasRevocation' instead")]
+        public bool IsRevoked() => HasRevocation();
+
+        /// <summary>Check whether this (sub)key has a revocation signature on it.</summary>
+        /// <remarks>
+        /// WARNING: this reports only whether a revocation-type signature packet is <em>present</em>; the packet is NOT
+        /// cryptographically verified, so for a key obtained from an untrusted source neither result is an
+        /// authenticated trust signal.
+        /// </remarks>
+        /// <returns>True, if a revocation signature (verified or not) is present on this (sub)key.</returns>
+        public bool HasRevocation()
         {
             int ns = 0;
             bool revoked = false;
-            if (IsMasterKey)	// Master key
+
+            // subSigs is null for a primary key and non-null for a subkey; it is the reliable discriminator here
+            // (isMasterKey can be false for an encryption-algorithm primary, whose subSigs would be null, which
+            // previously threw a NullPointerException).
+            if (subSigs == null)    // Primary key
             {
                 while (!revoked && (ns < keySigs.Count))
                 {
-                    if (((PgpSignature)keySigs[ns++]).SignatureType == PgpSignature.KeyRevocation)
+                    if (keySigs[ns++].SignatureType == PgpSignature.KeyRevocation)
                     {
                         revoked = true;
                     }
                 }
             }
-            else	// Sub-key
+            else                    // Sub-key
             {
                 while (!revoked && (ns < subSigs.Count))
                 {
-                    if (((PgpSignature)subSigs[ns++]).SignatureType == PgpSignature.SubkeyRevocation)
+                    if (subSigs[ns++].SignatureType == PgpSignature.SubkeyRevocation)
                     {
                         revoked = true;
                     }
@@ -961,9 +1133,9 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="certification">The new certification.</param>
         /// <returns>The re-certified key.</returns>
         public static PgpPublicKey AddCertification(
-            PgpPublicKey	key,
-            string			id,
-            PgpSignature	certification)
+            PgpPublicKey key,
+            string id,
+            PgpSignature certification)
         {
             return AddCert(key, new UserIdPacket(id), certification);
         }
@@ -974,17 +1146,17 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="certification">The new certification.</param>
         /// <returns>The re-certified key.</returns>
         public static PgpPublicKey AddCertification(
-            PgpPublicKey					key,
-            PgpUserAttributeSubpacketVector	userAttributes,
-            PgpSignature					certification)
+            PgpPublicKey key,
+            PgpUserAttributeSubpacketVector userAttributes,
+            PgpSignature certification)
         {
             return AddCert(key, userAttributes, certification);
         }
 
         private static PgpPublicKey AddCert(
-            PgpPublicKey	key,
+            PgpPublicKey key,
             IUserDataPacket id,
-            PgpSignature	certification)
+            PgpSignature certification)
         {
             PgpPublicKey returnKey = new PgpPublicKey(key);
             IList<PgpSignature> sigList = null;
@@ -1022,7 +1194,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// The re-certified key, or null if the user attribute subpacket was not found on the key.
         /// </returns>
         public static PgpPublicKey RemoveCertification(PgpPublicKey key,
-            PgpUserAttributeSubpacketVector	userAttributes)
+            PgpUserAttributeSubpacketVector userAttributes)
         {
             return RemoveCert(key, userAttributes);
         }
@@ -1031,7 +1203,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="key">The key the certifications are to be removed from.</param>
         /// <param name="id">The ID that is to be removed.</param>
         /// <returns>The re-certified key, or null if the ID was not found on the key.</returns>
-        public static PgpPublicKey RemoveCertification(PgpPublicKey	key, string id)
+        public static PgpPublicKey RemoveCertification(PgpPublicKey key, string id)
         {
             return RemoveCert(key, new UserIdPacket(id));
         }
@@ -1045,7 +1217,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return RemoveCert(key, new UserIdPacket(rawId));
         }
 
-        private static PgpPublicKey RemoveCert(PgpPublicKey	key, IUserDataPacket id)
+        private static PgpPublicKey RemoveCert(PgpPublicKey key, IUserDataPacket id)
         {
             PgpPublicKey returnKey = new PgpPublicKey(key);
             bool found = false;
@@ -1079,7 +1251,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="id">The ID that the certfication is to be removed from.</param>
         /// <param name="certification">The certfication to be removed.</param>
         /// <returns>The re-certified key, or null if the certification was not found.</returns>
-        public static PgpPublicKey RemoveCertification(PgpPublicKey	key, string id, PgpSignature certification)
+        public static PgpPublicKey RemoveCertification(PgpPublicKey key, string id, PgpSignature certification)
         {
             return RemoveCert(key, new UserIdPacket(id), certification);
         }
@@ -1095,7 +1267,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return RemoveCert(key, userAttributes, certification);
         }
 
-        private static PgpPublicKey RemoveCert(PgpPublicKey	key, IUserDataPacket id, PgpSignature certification)
+        private static PgpPublicKey RemoveCert(PgpPublicKey key, IUserDataPacket id, PgpSignature certification)
         {
             PgpPublicKey returnKey = new PgpPublicKey(key);
             bool found = false;
@@ -1140,7 +1312,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="key">The key the certifications are to be removed from.</param>
         /// <param name="certification">The certfication to be removed.</param>
         /// <returns>The modified key, null if the certification was not found.</returns>
-        public static PgpPublicKey RemoveCertification(PgpPublicKey	key, PgpSignature certification)
+        public static PgpPublicKey RemoveCertification(PgpPublicKey key, PgpSignature certification)
         {
             var returnKey = new PgpPublicKey(key);
             var sigs = returnKey.subSigs ?? returnKey.keySigs;
@@ -1180,7 +1352,12 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             List<PgpSignature> keySigs = new List<PgpSignature>(key.keySigs);
             List<IUserDataPacket> ids = new List<IUserDataPacket>(key.ids);
             List<TrustPacket> idTrusts = new List<TrustPacket>(key.idTrusts);
-            List<IList<PgpSignature>> idSigs = new List<IList<PgpSignature>>(key.idSigs);
+            List<IList<PgpSignature>> idSigs = new List<IList<PgpSignature>>(key.idSigs.Count);
+            for (int i = 0; i != key.idSigs.Count; i++)
+            {
+                // copy each list too, the merge below adds to them and key must be left as it was
+                idSigs.Add(new List<PgpSignature>(key.idSigs[i]));
+            }
             List<PgpSignature> subSigs = key.subSigs == null ? null : new List<PgpSignature>(key.subSigs);
 
             if (joinTrustPackets)
@@ -1192,48 +1369,26 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             }
 
             // key signatures
-            foreach (PgpSignature keySig in copy.keySigs)
-            {
-                bool found = false;
-                for (int i = 0; i < keySigs.Count; i++)
-                {
-                    PgpSignature existingKeySig = keySigs[i];
-                    if (PgpSignature.IsSignatureEncodingEqual(existingKeySig, keySig))
-                    {
-                        found = true;
-                        // join existing sig with copy to apply modifications in unhashed subpackets
-                        existingKeySig = PgpSignature.Join(existingKeySig, keySig);
-                        keySigs[i] = existingKeySig;
-                        break;
-                    }
-                }
-                if (found)
-                    break;
+            JoinPgpSignatureList(copy.keySigs, keySigs, needBreak: false, isNotNull: true);
 
-                keySigs.Add(keySig);
+            // user-ids and id sigs - the key's indexed once rather than scanned for each of the copy's, the first
+            // occurrence keeping its index
+            var idIndices = new Dictionary<IUserDataPacket, int>();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                CollectionUtilities.TryAdd(idIndices, ids[i], i);
             }
 
-            // user-ids and id sigs
             for (int idIdx = 0; idIdx < copy.ids.Count; idIdx++)
             {
                 IUserDataPacket copyId = copy.ids[idIdx];
                 List<PgpSignature> copyIdSigs = new List<PgpSignature>(copy.idSigs[idIdx]);
                 TrustPacket copyTrust = copy.idTrusts[idIdx];
 
-                int existingIdIndex = -1;
-                for (int i = 0; i < ids.Count; i++)
-                {
-                    IUserDataPacket existingId = ids[i];
-                    if (existingId.Equals(copyId))
-                    {
-                        existingIdIndex = i;
-                        break;
-                    }
-                }
-
                 // new user-id
-                if (existingIdIndex == -1)
+                if (!idIndices.TryGetValue(copyId, out int existingIdIndex))
                 {
+                    idIndices.Add(copyId, ids.Count);
                     ids.Add(copyId);
                     idSigs.Add(copyIdSigs);
                     idTrusts.Add(joinTrustPackets ? copyTrust : null);
@@ -1252,26 +1407,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
 
                 var existingIdSigs = idSigs[existingIdIndex];
-                foreach (PgpSignature newSig in copyIdSigs)
-                {
-                    bool found = false;
-                    for (int i = 0; i < existingIdSigs.Count; i++)
-                    {
-                        PgpSignature existingSig = existingIdSigs[i];
-                        if (PgpSignature.IsSignatureEncodingEqual(newSig, existingSig))
-                        {
-                            found = true;
-                            // join existing sig with copy to apply modifications in unhashed subpackets
-                            existingSig = PgpSignature.Join(existingSig, newSig);
-                            existingIdSigs[i] = existingSig;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        existingIdSigs.Add(newSig);
-                    }
-                }
+                JoinPgpSignatureList(copyIdSigs, existingIdSigs, needBreak: false, isNotNull: true);
             }
 
             // subSigs
@@ -1283,26 +1419,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
                 else
                 {
-                    foreach (PgpSignature copySubSig in copy.subSigs)
-                    {
-                        bool found = false;
-                        for (int i = 0; subSigs != null && i < subSigs.Count; i++)
-                        {
-                            PgpSignature existingSubSig = subSigs[i];
-                            if (PgpSignature.IsSignatureEncodingEqual(existingSubSig, copySubSig))
-                            {
-                                found = true;
-                                // join existing sig with copy to apply modifications in unhashed subpackets
-                                existingSubSig = PgpSignature.Join(existingSubSig, copySubSig);
-                                subSigs[i] = existingSubSig;
-                                break;
-                            }
-                        }
-                        if (!found && subSigs != null)
-                        {
-                            subSigs.Add(copySubSig);
-                        }
-                    }
+                    JoinPgpSignatureList(copy.subSigs, subSigs, needBreak: false, isNotNull: subSigs != null);
                 }
             }
 
@@ -1310,6 +1427,39 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             merged.subSigs = subSigs;
 
             return merged;
+        }
+
+        /// <exception cref="PgpException"/>
+        private static void JoinPgpSignatureList(IList<PgpSignature> source, IList<PgpSignature> rlt, bool needBreak,
+            bool isNotNull)
+        {
+            if (!isNotNull)
+                return;
+
+            // rlt is indexed once rather than scanned for each signature of source, which was quadratic - see PGPSignature.Identity
+            var indices = new Dictionary<PgpSignature.Identity, int>();
+            for (int i = 0; i < rlt.Count; i++)
+            {
+                var identity = new PgpSignature.Identity(rlt[i]);
+                CollectionUtilities.TryAdd(indices, identity, i);
+            }
+
+            foreach (PgpSignature copySubSig in source)
+            {
+                var identity = new PgpSignature.Identity(copySubSig);
+                if (indices.TryGetValue(identity, out int i))
+                {
+                    rlt[i] = PgpSignature.Join(rlt[i], copySubSig);
+
+                    if (needBreak)
+                        break;
+                }
+                else
+                {
+                    indices.Add(identity, rlt.Count);
+                    rlt.Add(copySubSig);
+                }
+            }
         }
     }
 }

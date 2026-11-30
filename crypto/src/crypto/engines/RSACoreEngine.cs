@@ -23,10 +23,7 @@ namespace Org.BouncyCastle.Crypto.Engines
          */
         public virtual void Init(bool forEncryption, ICipherParameters parameters)
         {
-            if (parameters is ParametersWithRandom withRandom)
-            {
-                parameters = withRandom.Parameters;
-            }
+            parameters = ParameterUtilities.IgnoreRandom(parameters);
 
             m_key = parameters as RsaKeyParameters ?? throw new InvalidKeyException("Not an RSA key");
             m_forEncryption = forEncryption;
@@ -71,6 +68,7 @@ namespace Org.BouncyCastle.Crypto.Engines
             return (m_bitSize - 1) / 8;
         }
 
+        /// <inheritdoc/>
         public virtual BigInteger ConvertInput(byte[] inBuf, int inOff, int inLen)
         {
             CheckInitialised();
@@ -91,6 +89,7 @@ namespace Org.BouncyCastle.Crypto.Engines
             return input;
         }
 
+        /// <inheritdoc/>
         public virtual byte[] ConvertOutput(BigInteger result)
         {
             CheckInitialised();
@@ -100,6 +99,7 @@ namespace Org.BouncyCastle.Crypto.Engines
                 : BigIntegers.AsUnsignedByteArray(result);
         }
 
+        /// <inheritdoc/>
         public virtual BigInteger ProcessBlock(BigInteger input)
         {
             CheckInitialised();
@@ -130,7 +130,7 @@ namespace Org.BouncyCastle.Crypto.Engines
             // m = h * q + mQ
             BigInteger m = h.Multiply(q).Add(mQ);
 
-            // defence against Arjen Lenstra�s CRT attack
+            // defence against Arjen Lenstra’s CRT attack
             BigInteger check = m.ModPow(crt.PublicExponent, crt.Modulus);
             if (!check.Equals(input))
                 throw new InvalidOperationException("RSA engine faulty decryption/signing detected");

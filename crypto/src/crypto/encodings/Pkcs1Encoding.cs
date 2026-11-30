@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
 
-using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 
@@ -18,7 +17,20 @@ namespace Org.BouncyCastle.Crypto.Encodings
          * some providers fail to include the leading zero in PKCS1 encoded blocks. If you need to
          * work with one of these set the system property Org.BouncyCastle.Pkcs1.Strict to false.
          */
+        [Obsolete("Use 'Properties.Pkcs1NotStrict' instead")]
         public const string StrictLengthEnabledProperty = "Org.BouncyCastle.Pkcs1.Strict";
+
+        private static bool NotStrict()
+        {
+            //return Properties.GetBoolean(Properties.Pkcs1NotStrict, false);
+
+            if (Properties.TryGetBoolean(Properties.Pkcs1NotStrict, out var notStrict))
+                return notStrict;
+
+#pragma warning disable CS0618 // Type or member is obsolete
+            return !StrictLengthEnabled;
+#pragma warning restore CS0618 // Type or member is obsolete
+        }
 
         private const int HeaderLength = 10;
 
@@ -29,6 +41,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
          * true by default.
          * </p>
          */
+        [Obsolete("Use 'Properties.Pkcs1NotStrict' instead")]
         public static bool StrictLengthEnabled
         {
             get { return Convert.ToBoolean(Interlocked.Read(ref m_strictLengthEnabled)); }
@@ -39,7 +52,9 @@ namespace Org.BouncyCastle.Crypto.Encodings
 
         static Pkcs1Encoding()
         {
+#pragma warning disable CS0618 // Type or member is obsolete
             string strictProperty = Platform.GetEnvironmentVariable(StrictLengthEnabledProperty);
+#pragma warning restore CS0618 // Type or member is obsolete
             bool strictLengthEnabled = strictProperty == null || Platform.EqualsIgnoreCase("true", strictProperty);
 
             m_strictLengthEnabled = Convert.ToInt64(strictLengthEnabled);
@@ -50,7 +65,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
         private IAsymmetricBlockCipher engine;
         private bool forEncryption;
         private bool forPrivateKey;
-        private bool useStrictLength;
+        private readonly bool m_useStrictLength;
         private int pLen = -1;
         private byte[] fallback = null;
         private byte[] blockBuffer = null;
@@ -63,26 +78,26 @@ namespace Org.BouncyCastle.Crypto.Encodings
         public Pkcs1Encoding(IAsymmetricBlockCipher cipher)
         {
             this.engine = cipher;
-            this.useStrictLength = StrictLengthEnabled;
+            m_useStrictLength = !NotStrict();
         }
 
         /**
          * Constructor for decryption with a fixed plaintext length.
-         * 
+         *
          * @param cipher The cipher to use for cryptographic operation.
          * @param pLen Length of the expected plaintext.
          */
         public Pkcs1Encoding(IAsymmetricBlockCipher cipher, int pLen)
         {
             this.engine = cipher;
-            this.useStrictLength = StrictLengthEnabled;
+            m_useStrictLength = !NotStrict();
             this.pLen = pLen;
         }
 
         /**
          * Constructor for decryption with a fixed plaintext length and a fallback
          * value that is returned, if the padding is incorrect.
-         * 
+         *
          * @param cipher
          *            The cipher to use for cryptographic operation.
          * @param fallback
@@ -91,25 +106,23 @@ namespace Org.BouncyCastle.Crypto.Encodings
         public Pkcs1Encoding(IAsymmetricBlockCipher cipher, byte[] fallback)
         {
             this.engine = cipher;
-            this.useStrictLength = StrictLengthEnabled;
+            m_useStrictLength = !NotStrict();
             this.fallback = fallback;
             this.pLen = fallback.Length;
         }
 
+        /// <inheritdoc/>
         public string AlgorithmName => engine.AlgorithmName + "/PKCS1Padding";
 
+        /// <summary>Gets the underlying cipher.</summary>
         public IAsymmetricBlockCipher UnderlyingCipher => engine;
 
+        /// <inheritdoc/>
         public void Init(bool forEncryption, ICipherParameters parameters)
         {
             engine.Init(forEncryption, parameters);
 
-            SecureRandom providedRandom = null;
-            if (parameters is ParametersWithRandom withRandom)
-            {
-                providedRandom = withRandom.Random;
-                parameters = withRandom.Parameters;
-            }
+            parameters = ParameterUtilities.GetRandom(parameters, out var providedRandom);
 
             AsymmetricKeyParameter kParam = (AsymmetricKeyParameter)parameters;
 
@@ -121,6 +134,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
             this.random = needsRandom ? CryptoServicesRegistrar.GetSecureRandom(providedRandom) : null;
         }
 
+        /// <inheritdoc/>
         public int GetInputBlockSize()
         {
             int blockSize = engine.GetInputBlockSize();
@@ -128,6 +142,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
             return forEncryption ? GetReducedBlockSize(blockSize) : blockSize;
         }
 
+        /// <inheritdoc/>
         public int GetOutputBlockSize()
         {
             int blockSize = engine.GetOutputBlockSize();
@@ -137,11 +152,33 @@ namespace Org.BouncyCastle.Crypto.Encodings
 
         private static int GetReducedBlockSize(int blockSize) => blockSize - HeaderLength;
 
+        /// <summary>
+        /// Process a block, applying (encryption) or removing (decryption) PKCS#1 v1.5 padding.
+        /// </summary>
+        /// <remarks>
+        /// If constructed with an expected plaintext length or a fallback value, private-key decryption checks the
+        /// padding and selects its output without secret-dependent branches, and returns random bytes (or the
+        /// fallback) when the padding is invalid, instead of throwing. Callers must not treat a successful return as
+        /// proof of valid padding.
+        /// </remarks>
+        /// <param name="input">The buffer holding the input.</param>
+        /// <param name="inOff">The offset of the input in <paramref name="input"/>.</param>
+        /// <param name="length">The length of the input.</param>
+        /// <returns>The processed block.</returns>
+        /// <exception cref="ArgumentException">The input is too large to encode.</exception>
+        /// <exception cref="DataLengthException">The input is rejected by the underlying cipher.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The underlying cipher is not initialised or detects a faulty computation.
+        /// </exception>
+        /// <exception cref="InvalidCipherTextException">
+        /// The decrypted block is not correctly padded (for private-key decryption, only when no expected plaintext
+        /// length or fallback was configured).
+        /// </exception>
         public byte[] ProcessBlock(byte[] input, int inOff, int length)
         {
             return forEncryption
-                ?	EncodeBlock(input, inOff, length)
-                :	DecodeBlock(input, inOff, length);
+                ? EncodeBlock(input, inOff, length)
+                : DecodeBlock(input, inOff, length);
         }
 
         private byte[] EncodeBlock(byte[] input, int inOff, int inLen)
@@ -269,7 +306,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
 
         /**
          * Decode PKCS#1.5 encoding, and return a random value if the padding is not correct.
-         * 
+         *
          * @param in The encrypted block.
          * @param inOff Offset in the encrypted block.
          * @param inLen Length of the encrypted block.
@@ -297,7 +334,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
             byte[] data = block;
             if (block.Length != strictBlockSize)
             {
-                if (useStrictLength || block.Length < strictBlockSize)
+                if (m_useStrictLength || block.Length < strictBlockSize)
                 {
                     data = blockBuffer;
                 }
@@ -309,7 +346,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
              * Now, to a constant time constant memory copy of the decrypted value
              * or the random value, depending on the validity of the padding.
              */
-            int dataOff = data.Length - plaintextLength; 
+            int dataOff = data.Length - plaintextLength;
             byte[] result = new byte[plaintextLength];
             for (int i = 0; i < plaintextLength; ++i)
             {
@@ -337,7 +374,7 @@ namespace Org.BouncyCastle.Crypto.Encodings
             int strictBlockSize = engine.GetOutputBlockSize();
             byte[] block = engine.ProcessBlock(input, inOff, inLen);
 
-            bool incorrectLength = useStrictLength & (block.Length != strictBlockSize);
+            bool incorrectLength = m_useStrictLength & (block.Length != strictBlockSize);
 
             byte[] data = block;
             if (block.Length < strictBlockSize)

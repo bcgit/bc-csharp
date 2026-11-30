@@ -6,163 +6,176 @@ using Org.BouncyCastle.Utilities.Collections;
 
 namespace Org.BouncyCastle.Asn1.X509
 {
+    /// <summary>The Extensions structure of RFC 5280: a set of certificate or CRL extensions.</summary>
     public class X509Extensions
         : Asn1Encodable
     {
-		/**
-		 * Subject Directory Attributes
-		 */
-		public static readonly DerObjectIdentifier SubjectDirectoryAttributes = new DerObjectIdentifier("2.5.29.9");
+        /**
+         * Subject Directory Attributes
+         */
+        public static readonly DerObjectIdentifier SubjectDirectoryAttributes = new DerObjectIdentifier("2.5.29.9");
 
-		/**
+        /**
          * Subject Key Identifier
          */
         public static readonly DerObjectIdentifier SubjectKeyIdentifier = new DerObjectIdentifier("2.5.29.14");
 
-		/**
+        /**
          * Key Usage
          */
         public static readonly DerObjectIdentifier KeyUsage = new DerObjectIdentifier("2.5.29.15");
 
-		/**
+        /**
          * Private Key Usage Period
          */
         public static readonly DerObjectIdentifier PrivateKeyUsagePeriod = new DerObjectIdentifier("2.5.29.16");
 
-		/**
+        /**
          * Subject Alternative Name
          */
         public static readonly DerObjectIdentifier SubjectAlternativeName = new DerObjectIdentifier("2.5.29.17");
 
-		/**
+        /**
          * Issuer Alternative Name
          */
         public static readonly DerObjectIdentifier IssuerAlternativeName = new DerObjectIdentifier("2.5.29.18");
 
-		/**
+        /**
          * Basic Constraints
          */
         public static readonly DerObjectIdentifier BasicConstraints = new DerObjectIdentifier("2.5.29.19");
 
-		/**
+        /**
          * CRL Number
          */
         public static readonly DerObjectIdentifier CrlNumber = new DerObjectIdentifier("2.5.29.20");
 
-		/**
+        /**
          * Reason code
          */
         public static readonly DerObjectIdentifier ReasonCode = new DerObjectIdentifier("2.5.29.21");
 
-		/**
+        /**
          * Hold Instruction Code
          */
         public static readonly DerObjectIdentifier InstructionCode = new DerObjectIdentifier("2.5.29.23");
 
-		/**
+        /**
          * Invalidity Date
          */
         public static readonly DerObjectIdentifier InvalidityDate = new DerObjectIdentifier("2.5.29.24");
 
-		/**
+        /**
          * Delta CRL indicator
          */
         public static readonly DerObjectIdentifier DeltaCrlIndicator = new DerObjectIdentifier("2.5.29.27");
 
-		/**
+        /**
          * Issuing Distribution Point
          */
         public static readonly DerObjectIdentifier IssuingDistributionPoint = new DerObjectIdentifier("2.5.29.28");
 
-		/**
+        /**
          * Certificate Issuer
          */
         public static readonly DerObjectIdentifier CertificateIssuer = new DerObjectIdentifier("2.5.29.29");
 
-		/**
+        /**
          * Name Constraints
          */
         public static readonly DerObjectIdentifier NameConstraints = new DerObjectIdentifier("2.5.29.30");
 
-		/**
+        /**
          * CRL Distribution Points
          */
         public static readonly DerObjectIdentifier CrlDistributionPoints = new DerObjectIdentifier("2.5.29.31");
 
-		/**
+        /**
          * Certificate Policies
          */
         public static readonly DerObjectIdentifier CertificatePolicies = new DerObjectIdentifier("2.5.29.32");
 
-		/**
+        /**
          * Policy Mappings
          */
         public static readonly DerObjectIdentifier PolicyMappings = new DerObjectIdentifier("2.5.29.33");
 
-		/**
+        /**
          * Authority Key Identifier
          */
         public static readonly DerObjectIdentifier AuthorityKeyIdentifier = new DerObjectIdentifier("2.5.29.35");
 
-		/**
+        /**
          * Policy Constraints
          */
         public static readonly DerObjectIdentifier PolicyConstraints = new DerObjectIdentifier("2.5.29.36");
 
-		/**
+        /**
          * Extended Key Usage
          */
         public static readonly DerObjectIdentifier ExtendedKeyUsage = new DerObjectIdentifier("2.5.29.37");
 
-		/**
-		 * Freshest CRL
-		 */
-		public static readonly DerObjectIdentifier FreshestCrl = new DerObjectIdentifier("2.5.29.46");
+        /**
+         * Freshest CRL
+         */
+        public static readonly DerObjectIdentifier FreshestCrl = new DerObjectIdentifier("2.5.29.46");
 
-		/**
+        /**
          * Inhibit Any Policy
          */
         public static readonly DerObjectIdentifier InhibitAnyPolicy = new DerObjectIdentifier("2.5.29.54");
 
-		/**
+        /**
          * Authority Info Access
          */
-		public static readonly DerObjectIdentifier AuthorityInfoAccess = X509ObjectIdentifiers.IdPE.Branch("1");
+        public static readonly DerObjectIdentifier AuthorityInfoAccess = X509ObjectIdentifiers.IdPE.Branch("1");
 
         /**
-		 * BiometricInfo
-		 */
+         * BiometricInfo
+         */
         public static readonly DerObjectIdentifier BiometricInfo = X509ObjectIdentifiers.IdPE.Branch("2");
 
         /**
-		 * QCStatements
-		 */
+         * QCStatements
+         */
         public static readonly DerObjectIdentifier QCStatements = X509ObjectIdentifiers.IdPE.Branch("3");
 
         /**
-		 * Audit identity extension in attribute certificates.
-		 */
+         * Audit identity extension in attribute certificates.
+         */
         public static readonly DerObjectIdentifier AuditIdentity = X509ObjectIdentifiers.IdPE.Branch("4");
 
         /**
-		 * Subject Info Access
-		 */
+         * Subject Info Access
+         */
         public static readonly DerObjectIdentifier SubjectInfoAccess = X509ObjectIdentifiers.IdPE.Branch("11");
 
         /**
-		 * Logo Type
-		 */
+         * Logo Type
+         */
         public static readonly DerObjectIdentifier LogoType = X509ObjectIdentifiers.IdPE.Branch("12");
 
         /**
-		 * NoRevAvail extension in attribute certificates.
-		 */
+         * NoRevAvail extension in attribute certificates.
+         */
         public static readonly DerObjectIdentifier NoRevAvail = new DerObjectIdentifier("2.5.29.56");
 
-		/**
-		 * TargetInformation extension in attribute certificates.
-		 */
-		public static readonly DerObjectIdentifier TargetInformation = new DerObjectIdentifier("2.5.29.55");
+        /**
+         * RelatedCertificate extension - RFC 9763 sec. 3.
+         * <p>
+         * SHOULD NOT be marked critical. Carries a {@code RelatedCertificate}
+         * SEQUENCE binding the certificate to a separately-issued related
+         * certificate by hash; used during post-quantum migration to assert
+         * that a traditional and a post-quantum end-entity certificate belong
+         * to the same subject.
+         * </p>
+         */
+        public static readonly DerObjectIdentifier RelatedCertificate = X509ObjectIdentifiers.id_pe_relatedCert;
+
+        /**
+         * TargetInformation extension in attribute certificates.
+         */
+        public static readonly DerObjectIdentifier TargetInformation = new DerObjectIdentifier("2.5.29.55");
 
         /**
          * Expired Certificates on CRL extension
@@ -170,7 +183,7 @@ namespace Org.BouncyCastle.Asn1.X509
         public static readonly DerObjectIdentifier ExpiredCertsOnCrl = new DerObjectIdentifier("2.5.29.60");
 
         /**
-         * the subject�s alternative public key information
+         * the subject’s alternative public key information
          */
         public static readonly DerObjectIdentifier SubjectAltPublicKeyInfo = new DerObjectIdentifier("2.5.29.72");
 
@@ -194,15 +207,32 @@ namespace Org.BouncyCastle.Asn1.X509
             new Dictionary<DerObjectIdentifier, X509Extension>();
         private readonly List<DerObjectIdentifier> m_ordering;
 
+        /// <summary>Get an extension from a table of extensions.</summary>
+        /// <param name="extensions">The extensions, or null.</param>
+        /// <param name="oid">The extension type.</param>
+        /// <returns>The extension, or null if it is not present.</returns>
         public static X509Extension GetExtension(X509Extensions extensions, DerObjectIdentifier oid) =>
             extensions?.GetExtension(oid);
 
+        /// <summary>Get the parsed value of an extension from a table of extensions.</summary>
+        /// <param name="extensions">The extensions, or null.</param>
+        /// <param name="oid">The extension type.</param>
+        /// <returns>The parsed value, or null if the extension is not present.</returns>
         public static Asn1Object GetExtensionParsedValue(X509Extensions extensions, DerObjectIdentifier oid) =>
             extensions?.GetExtensionParsedValue(oid);
 
+        /// <summary>Get the value octets of an extension from a table of extensions.</summary>
+        /// <param name="extensions">The extensions, or null.</param>
+        /// <param name="oid">The extension type.</param>
+        /// <returns>The value, or null if the extension is not present.</returns>
         public static Asn1OctetString GetExtensionValue(X509Extensions extensions, DerObjectIdentifier oid) =>
             extensions?.GetExtensionValue(oid);
 
+        /// <summary>Return an <see cref="X509Extensions"/> from the given object.</summary>
+        /// <param name="obj">
+        /// An <see cref="X509Extensions"/>, an object from which one can be constructed, or null.
+        /// </param>
+        /// <returns>The <see cref="X509Extensions"/>, or null if <paramref name="obj"/> is null.</returns>
         public static X509Extensions GetInstance(object obj)
         {
             if (obj == null)
@@ -221,9 +251,19 @@ namespace Org.BouncyCastle.Asn1.X509
             throw new ArgumentException("unknown object in factory: " + Platform.GetTypeName(obj), nameof(obj));
         }
 
+        /// <summary>Return an <see cref="X509Extensions"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="X509Extensions"/>.</returns>
         public static X509Extensions GetInstance(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new X509Extensions(Asn1Sequence.GetInstance(taggedObject, declaredExplicit));
 
+        /// <summary>Return an <see cref="X509Extensions"/> from the given element, if it is one.</summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// The <see cref="X509Extensions"/>, or null if <paramref name="element"/> is of another type.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
         public static X509Extensions GetOptional(Asn1Encodable element)
         {
             if (element == null)
@@ -239,6 +279,10 @@ namespace Org.BouncyCastle.Asn1.X509
             return null;
         }
 
+        /// <summary>Return an <see cref="X509Extensions"/> from a tagged object.</summary>
+        /// <param name="taggedObject">The tagged object.</param>
+        /// <param name="declaredExplicit">true if the tagging is explicit, false if implicit.</param>
+        /// <returns>The <see cref="X509Extensions"/>.</returns>
         public static X509Extensions GetTagged(Asn1TaggedObject taggedObject, bool declaredExplicit) =>
             new X509Extensions(Asn1Sequence.GetTagged(taggedObject, declaredExplicit));
 
@@ -251,29 +295,29 @@ namespace Org.BouncyCastle.Asn1.X509
         {
             m_ordering = new List<DerObjectIdentifier>();
 
-            // Don't require empty sequence; we see empty extension blocks in the wild
+            // Don't require non-empty sequence; we see empty extension blocks in the wild
 
-			foreach (Asn1Encodable ae in seq)
-			{
+            foreach (Asn1Encodable ae in seq)
+            {
                 // TODO Move this block to an X509Extension.GetInstance method
 
-				Asn1Sequence s = Asn1Sequence.GetInstance(ae);
+                Asn1Sequence s = Asn1Sequence.GetInstance(ae);
 
-				if (s.Count < 2 || s.Count > 3)
-					throw new ArgumentException("Bad sequence size: " + s.Count);
+                if (s.Count < 2 || s.Count > 3)
+                    throw new ArgumentException("Bad sequence size: " + s.Count);
 
-				DerObjectIdentifier oid = DerObjectIdentifier.GetInstance(s[0]);
+                DerObjectIdentifier oid = DerObjectIdentifier.GetInstance(s[0]);
 
-				bool isCritical = s.Count == 3 && DerBoolean.GetInstance(s[1]).IsTrue;
+                bool isCritical = s.Count == 3 && DerBoolean.GetInstance(s[1]).IsTrue;
 
-				Asn1OctetString octets = Asn1OctetString.GetInstance(s[s.Count - 1]);
+                Asn1OctetString octets = Asn1OctetString.GetInstance(s[s.Count - 1]);
 
                 if (m_extensions.ContainsKey(oid))
                     throw new ArgumentException("repeated extension found: " + oid);
 
                 m_extensions.Add(oid, new X509Extension(isCritical, octets));
-				m_ordering.Add(oid);
-			}
+                m_ordering.Add(oid);
+            }
         }
 
         /**
@@ -326,19 +370,16 @@ namespace Org.BouncyCastle.Asn1.X509
             }
         }
 
+        /// <summary>Gets the count.</summary>
         public int Count => m_ordering.Count;
 
-		/**
-		 * return an Enumeration of the extension field's object ids.
-		 */
-		public IEnumerable<DerObjectIdentifier> ExtensionOids
-        {
-			get { return CollectionUtilities.Proxy(m_ordering); }
-        }
+        /**
+         * return an Enumeration of the extension field's object ids.
+         */
+        public IEnumerable<DerObjectIdentifier> ExtensionOids => CollectionUtilities.Proxy(m_ordering);
 
-		/**
-         * return the extension represented by the object identifier
-         * passed in.
+        /**
+         * return the extension represented by the object identifier passed in.
          *
          * @return the extension if it's present, null otherwise.
          */
@@ -353,24 +394,27 @@ namespace Org.BouncyCastle.Asn1.X509
          */
         public Asn1Object GetExtensionParsedValue(DerObjectIdentifier oid) => GetExtension(oid)?.GetParsedValue();
 
+        /// <summary>Get the value octets of an extension.</summary>
+        /// <param name="oid">The extension type.</param>
+        /// <returns>The value, or null if the extension is not present.</returns>
         public Asn1OctetString GetExtensionValue(DerObjectIdentifier oid) => GetExtension(oid)?.Value;
 
-		/**
-		 * <pre>
-		 *     Extensions        ::=   SEQUENCE SIZE (1..MAX) OF Extension
-		 *
-		 *     Extension         ::=   SEQUENCE {
-		 *        extnId            EXTENSION.&amp;id ({ExtensionSet}),
-		 *        critical          BOOLEAN DEFAULT FALSE,
-		 *        extnValue         OCTET STRING }
-		 * </pre>
-		 */
-		public override Asn1Object ToAsn1Object()
+        /**
+         * <pre>
+         *     Extensions        ::=   SEQUENCE SIZE (1..MAX) OF Extension
+         *
+         *     Extension         ::=   SEQUENCE {
+         *        extnId            EXTENSION.&amp;id ({ExtensionSet}),
+         *        critical          BOOLEAN DEFAULT FALSE,
+         *        extnValue         OCTET STRING }
+         * </pre>
+         */
+        public override Asn1Object ToAsn1Object()
         {
-            Asn1EncodableVector	v = new Asn1EncodableVector(m_ordering.Count);
+            Asn1EncodableVector v = new Asn1EncodableVector(m_ordering.Count);
 
-			foreach (DerObjectIdentifier oid in m_ordering)
-			{
+            foreach (DerObjectIdentifier oid in m_ordering)
+            {
                 X509Extension ext = m_extensions[oid];
                 if (ext.IsCritical)
                 {
@@ -382,7 +426,7 @@ namespace Org.BouncyCastle.Asn1.X509
                 }
             }
 
-			return new DerSequence(v);
+            return new DerSequence(v);
         }
 
         internal Asn1Sequence ToAsn1ObjectTrimmed()
@@ -409,10 +453,16 @@ namespace Org.BouncyCastle.Asn1.X509
 
             return new DerSequence(v);
         }
-		public bool Equivalent(X509Extensions other)
-		{
-			if (m_extensions.Count != other.m_extensions.Count)
-				return false;
+        /// <summary>
+        /// Determine whether these extensions are equivalent to another table, that is, hold equal extensions
+        /// regardless of order.
+        /// </summary>
+        /// <param name="other">The other extensions.</param>
+        /// <returns>true if they are equivalent, false otherwise.</returns>
+        public bool Equivalent(X509Extensions other)
+        {
+            if (m_extensions.Count != other.m_extensions.Count)
+                return false;
 
             foreach (var entry in m_extensions)
             {
@@ -420,15 +470,20 @@ namespace Org.BouncyCastle.Asn1.X509
                     return false;
             }
 
-			return true;
-		}
+            return true;
+        }
 
-		public DerObjectIdentifier[] GetExtensionOids() => m_ordering.ToArray();
+        /// <summary>Return the extension oids.</summary>
+        public DerObjectIdentifier[] GetExtensionOids() => m_ordering.ToArray();
 
-		public DerObjectIdentifier[] GetNonCriticalExtensionOids() => GetExtensionOids(false);
+        /// <summary>Return the non critical extension oids.</summary>
+        public DerObjectIdentifier[] GetNonCriticalExtensionOids() => GetExtensionOids(false);
 
-		public DerObjectIdentifier[] GetCriticalExtensionOids() => GetExtensionOids(true);
+        /// <summary>Return the critical extension oids.</summary>
+        public DerObjectIdentifier[] GetCriticalExtensionOids() => GetExtensionOids(true);
 
+        /// <summary>Determine whether any extension is marked critical.</summary>
+        /// <returns>true if there is a critical extension, false otherwise.</returns>
         public bool HasAnyCriticalExtensions()
         {
             foreach (DerObjectIdentifier oid in m_ordering)
@@ -441,18 +496,18 @@ namespace Org.BouncyCastle.Asn1.X509
         }
 
         private DerObjectIdentifier[] GetExtensionOids(bool isCritical)
-		{
-			var oids = new List<DerObjectIdentifier>();
+        {
+            var oids = new List<DerObjectIdentifier>();
 
-			foreach (DerObjectIdentifier oid in m_ordering)
+            foreach (DerObjectIdentifier oid in m_ordering)
             {
-				if (m_extensions[oid].IsCritical == isCritical)
-				{
-					oids.Add(oid);
-				}
+                if (m_extensions[oid].IsCritical == isCritical)
+                {
+                    oids.Add(oid);
+                }
             }
 
             return oids.ToArray();
-		}
-	}
+        }
+    }
 }
