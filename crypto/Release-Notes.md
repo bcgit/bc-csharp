@@ -542,7 +542,7 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 
 #### IMPORTANT
 
-- This release brings our Poly1305 implementation into line wih RFC 7539, which breaks backward compatibility. The essential difference from 1.8.1 is that the two halves of the 32-byte Poly1305 key have swapped places. If you have persisted Poly1305 keys, or are interoperating with other Poly1305 implementations, you may need to account for this change when migrating to 1.8.2.
+- This release brings our Poly1305 implementation into line with RFC 7539, which breaks backward compatibility. The essential difference from 1.8.1 is that the two halves of the 32-byte Poly1305 key have swapped places. If you have persisted Poly1305 keys, or are interoperating with other Poly1305 implementations, you may need to account for this change when migrating to 1.8.2.
 
 #### Defects Fixed
 
@@ -820,7 +820,7 @@ This release is dedicated to [Claire Novotny](https://github.com/clairernovotny)
 - Signer mechanisms: ECDSA, ECGOST3410, and GOST3410.
 - ...and many more features, bug fixes, and performance improvements.
 
-### Tuesday Febuary 1, 2005
+### Tuesday February 1, 2005
 
 This is the second beta release of the Bouncy Castle API C# implementation.
 Reliability improvement to ASN1InputStream.
