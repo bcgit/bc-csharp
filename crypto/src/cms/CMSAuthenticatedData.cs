@@ -66,33 +66,27 @@ namespace Org.BouncyCastle.Cms
             // RFC 6211 Validate Algorithm Protection attribute if present
             VerifyAlgorithmProtectionAttribute();
 
-            // TODO Verify other attributes; for message-digest need the calculated content-digest (if any) to compare
+            // TODO[cms] Verify other attributes; message-digest needs the calculated content-digest (if any)
 
             //
             // build the RecipientInformationStore
             //
+            CmsSecureReadable secureReadable;
+
             var authAttrs = m_authenticatedData.AuthAttrs;
             if (authAttrs == null)
             {
-                CmsSecureReadable secureReadable = new CmsEnvelopedHelper.CmsAuthenticatedSecureReadable(
-                    m_authenticatedData.MacAlgorithm, readable);
-                m_recipientInfoStore = CmsEnvelopedHelper.BuildRecipientInformationStore(recipientInfos, secureReadable);
-                return;
+                secureReadable = new CmsEnvelopedHelper.CmsAuthenticatedSecureReadable(m_authenticatedData.MacAlgorithm,
+                    encapContentInfo.ContentType, readable);
+            }
+            else
+            {
+                secureReadable = new CmsEnvelopedHelper.CmsDigestAuthenticatedSecureReadable(
+                    m_authenticatedData.DigestAlgorithm, encapContentInfo.ContentType, readable);
+                secureReadable.AuthAttrSet = authAttrs;
             }
 
-            throw new NotImplementedException();
-
-            //try
-            //{
-            //    CMSSecureReadable secureReadable = new CMSEnvelopedHelper.CMSDigestAuthenticatedSecureReadable(
-            //        digestCalculatorProvider.get(authData.getDigestAlgorithm()), encInfo.getContentType(), readable);
-            //    secureReadable.setAuthAttrSet(authAttrs);
-            //    this.recipientInfoStore = CMSEnvelopedHelper.buildRecipientInformationStore(recipientInfos, this.macAlg, secureReadable);
-            //}
-            //catch (OperatorCreationException e)
-            //{
-            //    throw new CMSException("unable to create digest calculator: " + e.getMessage(), e);
-            //}
+            m_recipientInfoStore = CmsEnvelopedHelper.BuildRecipientInformationStore(recipientInfos, secureReadable);
         }
 
         /// <summary>Gets the underlying ASN.1 AuthenticatedData structure.</summary>

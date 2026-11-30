@@ -91,6 +91,10 @@ namespace Org.BouncyCastle.Cms
 
             public AlgorithmIdentifier Algorithm => m_parent.ContentEncryptionAlgorithm;
 
+            public Asn1Set AuthAttrSet { get; set; } = null;
+
+            public DerObjectIdentifier ContentType => null;
+
             public object CryptoObject => null;
 
             public CmsReadable GetReadable(KeyParameter key)

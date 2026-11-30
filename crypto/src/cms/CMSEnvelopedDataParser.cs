@@ -78,7 +78,7 @@ namespace Org.BouncyCastle.Cms
             CmsReadable readable = new CmsProcessableInputStream(
                 ((Asn1OctetStringParser)encInfo.GetEncryptedContent(Asn1Tags.OctetString)).GetOctetStream());
             CmsSecureReadable secureReadable = new CmsEnvelopedHelper.CmsEnvelopedSecureReadable(
-                this._encAlg, readable);
+                this._encAlg, encInfo.ContentType, readable);
 
             //
             // build the RecipientInformationStore

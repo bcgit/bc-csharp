@@ -56,7 +56,7 @@ namespace Org.BouncyCastle.Cms
 
             CmsReadable readable = CmsUtilities.ProcessEncryptedContent(encryptedContentInfo);
             CmsSecureReadable secureReadable = new CmsEnvelopedHelper.CmsEnvelopedSecureReadable(
-                encryptedContentInfo.ContentEncryptionAlgorithm, readable);
+                encryptedContentInfo.ContentEncryptionAlgorithm, encryptedContentInfo.ContentType, readable);
 
             //
             // build the RecipientInformationStore

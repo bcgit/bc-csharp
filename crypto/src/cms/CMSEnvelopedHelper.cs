@@ -118,7 +118,7 @@ namespace Org.BouncyCastle.Cms
             return name;
         }
 
-        private static void ReadRecipientInfo(IList<RecipientInformation> infos, RecipientInfo info,
+        private static void ReadRecipientInfo(List<RecipientInformation> infos, RecipientInfo info,
             CmsSecureReadable secureReadable)
         {
             Asn1Encodable recipInfo = info.Info;
@@ -138,40 +138,78 @@ namespace Org.BouncyCastle.Cms
             {
                 infos.Add(new PasswordRecipientInformation(passwordRecipientInfo, secureReadable));
             }
+            else if (recipInfo is OtherRecipientInfo otherRecipientInfo)
+            {
+                if (CmsObjectIdentifiers.id_ori_kem.Equals(otherRecipientInfo.OriType))
+                {
+                    var kemRecipientInfo = KemRecipientInfo.GetInstance(otherRecipientInfo.OriValue);
+
+                    // TODO[cms] Add support
+                    //infos.Add(new KemRecipientInformation(kemRecipientInfo, secureReadable));
+                }
+            }
+        }
+
+        internal abstract class CmsDefaultSecureReadable
+            : CmsSecureReadable
+        {
+            protected readonly DerObjectIdentifier m_contentType;
+            protected readonly CmsReadable m_readable;
+            protected Asn1Set m_authAttrSet;
+
+            protected CmsDefaultSecureReadable(DerObjectIdentifier contentType, CmsReadable readable)
+            {
+                m_contentType = contentType ?? throw new ArgumentNullException(nameof(contentType));
+                m_readable = readable ?? throw new ArgumentNullException(nameof(readable));
+            }
+
+            public abstract AlgorithmIdentifier Algorithm { get; }
+
+            public Asn1Set AuthAttrSet
+            {
+                get { return m_authAttrSet; }
+                set { m_authAttrSet = value; }
+            }
+
+            public DerObjectIdentifier ContentType => m_contentType;
+
+		    public abstract object CryptoObject { get; }
+
+            public abstract CmsReadable GetReadable(KeyParameter key);
         }
 
         internal class CmsAuthenticatedSecureReadable
-            : CmsSecureReadable
+            : CmsDefaultSecureReadable
         {
-            private AlgorithmIdentifier algorithm;
-            private IMac mac;
-            private CmsReadable readable;
+            private AlgorithmIdentifier m_algorithm;
+            private IMac m_mac;
 
-            internal CmsAuthenticatedSecureReadable(AlgorithmIdentifier algorithm, CmsReadable readable)
+            internal CmsAuthenticatedSecureReadable(AlgorithmIdentifier algorithm, DerObjectIdentifier contentType,
+                CmsReadable readable)
+                : base(contentType, readable)
             {
-                this.algorithm = algorithm;
-                this.readable = readable;
+                m_algorithm = algorithm ?? throw new ArgumentNullException(nameof(algorithm));
             }
 
-            public AlgorithmIdentifier Algorithm => this.algorithm;
+            public override AlgorithmIdentifier Algorithm => m_algorithm;
 
-            public object CryptoObject => this.mac;
+            public override object CryptoObject => m_mac;
 
-            public CmsReadable GetReadable(KeyParameter sKey)
+            public override CmsReadable GetReadable(KeyParameter sKey)
             {
-                string macAlg = this.algorithm.Algorithm.Id;
+                string macAlg = m_algorithm.Algorithm.Id;
                 //Asn1Object sParams = this.algorithm.Parameters.ToAsn1Object();
 
                 try
                 {
-                    this.mac = MacUtilities.GetMac(macAlg);
+                    m_mac = MacUtilities.GetMac(macAlg);
 
                     // FIXME Support for MAC algorithm parameters similar to cipher parameters
                     //ASN1Object sParams = (ASN1Object)macAlg.getParameters();
 
                     //if (X509Utilities.IsAbsentParameters(sParams))
                     {
-                        mac.Init(sKey);
+                        m_mac.Init(sKey);
                     }
                     //else
                     //{
@@ -220,8 +258,8 @@ namespace Org.BouncyCastle.Cms
                 {
                     return new CmsProcessableInputStream(
                         new TeeInputStream(
-                            readable.GetInputStream(),
-                            new MacSink(this.mac)));
+                            m_readable.GetInputStream(),
+                            new MacSink(m_mac)));
                 }
                 catch (IOException e)
                 {
@@ -230,25 +268,49 @@ namespace Org.BouncyCastle.Cms
             }
         }
 
+        internal class CmsDigestAuthenticatedSecureReadable
+            : CmsDefaultSecureReadable
+        {
+            private AlgorithmIdentifier m_digestAlgorithm;
+            private IDigest m_digest;
+
+            internal CmsDigestAuthenticatedSecureReadable(AlgorithmIdentifier digestAlgorithm,
+                DerObjectIdentifier contentType, CmsReadable readable)
+                : base(contentType, readable)
+            {
+                m_digestAlgorithm = digestAlgorithm ?? throw new ArgumentNullException(nameof(digestAlgorithm));
+                m_digest = DigestUtilities.GetDigest(m_digestAlgorithm);
+            }
+
+            public override AlgorithmIdentifier Algorithm => m_digestAlgorithm;
+
+            public override object CryptoObject => m_digest;
+
+            public override CmsReadable GetReadable(KeyParameter sKey)
+            {
+                throw new NotImplementedException();
+            }
+        }
+
         internal class CmsEnvelopedSecureReadable
-            : CmsSecureReadable
+            : CmsDefaultSecureReadable
         {
             private readonly AlgorithmIdentifier m_algorithm;
-            private readonly CmsReadable m_readable;
 
             private IBufferedCipher m_cipher;
 
-            internal CmsEnvelopedSecureReadable(AlgorithmIdentifier algorithm, CmsReadable readable)
+            internal CmsEnvelopedSecureReadable(AlgorithmIdentifier algorithm, DerObjectIdentifier contentType,
+                CmsReadable readable)
+                : base(contentType, readable)
             {
-                m_algorithm = algorithm;
-                m_readable = readable;
+                m_algorithm = algorithm ?? throw new ArgumentNullException(nameof(algorithm));
             }
 
-            public AlgorithmIdentifier Algorithm => m_algorithm;
+            public override AlgorithmIdentifier Algorithm => m_algorithm;
 
-            public object CryptoObject => m_cipher;
+            public override object CryptoObject => m_cipher;
 
-            public CmsReadable GetReadable(KeyParameter sKey)
+            public override CmsReadable GetReadable(KeyParameter sKey)
             {
                 try
                 {

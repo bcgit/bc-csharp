@@ -33,29 +33,25 @@ namespace Org.BouncyCastle.Cms
         {
             try
             {
-                AlgorithmIdentifier kekAlg = AlgorithmIdentifier.GetInstance(m_info.KeyEncryptionAlgorithm);
+                AlgorithmIdentifier kekAlg = m_info.KeyEncryptionAlgorithm;
                 Asn1Sequence kekAlgParams = (Asn1Sequence)kekAlg.Parameters;
-                byte[] encryptedKey = m_info.EncryptedKey.GetOctets();
                 var kekAlgOid = DerObjectIdentifier.GetInstance(kekAlgParams[0]);
                 string cName = CmsEnvelopedHelper.GetRfc3211WrapperName(kekAlgOid.GetID());
-                IWrapper keyWrapper = WrapperUtilities.GetWrapper(cName);
+                IWrapper unwrapper = WrapperUtilities.GetWrapper(cName);
 
                 var iv = Asn1OctetString.GetInstance(kekAlgParams[1]);
 
                 ICipherParameters parameters = ((CmsPbeKey)key).GetEncoded(kekAlgOid);
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                parameters = new ParametersWithIV(parameters, iv.GetOctetsSpan());
-#else
                 parameters = new ParametersWithIV(parameters, iv.GetOctets());
-#endif
 
-                keyWrapper.Init(false, parameters);
+                unwrapper.Init(forWrapping: false, parameters);
 
-                KeyParameter sKey = ParameterUtilities.CreateKeyParameter(
-                    GetContentAlgorithmName(), keyWrapper.Unwrap(encryptedKey, 0, encryptedKey.Length));
+                byte[] sessionKeyBytes = WrapperUtilities.Unwrap(unwrapper, m_info.EncryptedKey.GetOctets());
 
-                return GetContentFromSessionKey(sKey);
+                KeyParameter sessionKey = ParameterUtilities.CreateKeyParameter(GetContentAlgorithmName(),
+                    sessionKeyBytes);
+
+                return GetContentFromSessionKey(sessionKey);
             }
             catch (SecurityUtilityException e)
             {

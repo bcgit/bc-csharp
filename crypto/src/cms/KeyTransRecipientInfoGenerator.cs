@@ -68,21 +68,16 @@ namespace Org.BouncyCastle.Cms
             }
 
             return new RecipientInfo(new KeyTransRecipientInfo(recipId, keyEncryptionAlgorithm,
-                new DerOctetString(encryptedKeyBytes)));
+                DerOctetString.FromContents(encryptedKeyBytes)));
         }
 
         /// <summary>Gets the key-encryption algorithm identifier from the key wrapper.</summary>
-        protected virtual AlgorithmIdentifier AlgorithmDetails
-        {
-            get { return (AlgorithmIdentifier)m_keyWrapper.AlgorithmDetails; }
-        }
+        protected virtual AlgorithmIdentifier AlgorithmDetails => (AlgorithmIdentifier)m_keyWrapper.AlgorithmDetails;
 
         /// <summary>Wraps the content-encryption key using the configured key wrapper.</summary>
         /// <param name="contentEncryptionKey">The content-encryption key to wrap.</param>
         /// <returns>The wrapped key bytes.</returns>
-        protected virtual byte[] GenerateWrappedKey(KeyParameter contentEncryptionKey)
-        {
-            return m_keyWrapper.Wrap(contentEncryptionKey.GetKey()).Collect();
-        }
+        protected virtual byte[] GenerateWrappedKey(KeyParameter contentEncryptionKey) =>
+            m_keyWrapper.Wrap(contentEncryptionKey.GetKey()).Collect();
     }
 }

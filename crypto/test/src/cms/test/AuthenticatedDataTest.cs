@@ -6,14 +6,19 @@ using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
+using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Asn1.Oiw;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
+using Org.BouncyCastle.Utilities.Collections;
 using Org.BouncyCastle.Utilities.Encoders;
 using Org.BouncyCastle.X509;
+
+using Attribute = Org.BouncyCastle.Asn1.Cms.Attribute;
+using AttributeTable = Org.BouncyCastle.Asn1.Cms.AttributeTable;
 
 namespace Org.BouncyCastle.Cms.Tests
 {
@@ -274,57 +279,57 @@ namespace Org.BouncyCastle.Cms.Tests
         }
 
         // TODO[cms] Enable once the authenticated attributes path works
-        //[Test]
-        //public void SuppliedAlgorithmProtectionReplaced()
-        //{
-        //    byte[] data = Encoding.ASCII.GetBytes("Eric H. Echidna");
+        [Test, Ignore("incomplete")]
+        public void SuppliedAlgorithmProtectionReplaced()
+        {
+            byte[] data = Encoding.ASCII.GetBytes("Eric H. Echidna");
 
-        //    // a stale attribute, as copied from a message that used another MAC
-        //    Asn1EncodableVector v = new Asn1EncodableVector()
-        //    {
-        //        new Attribute(CmsAttributes.CmsAlgorithmProtect, new DerSet(new CmsAlgorithmProtection(
-        //            new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1), CmsAlgorithmProtection.Mac,
-        //            new AlgorithmIdentifier(NistObjectIdentifiers.IdAes128Cbc)))),
-        //    };
+            // a stale attribute, as copied from a message that used another MAC
+            Asn1EncodableVector v = new Asn1EncodableVector()
+            {
+                new Attribute(CmsAttributes.CmsAlgorithmProtect, new DerSet(new CmsAlgorithmProtection(
+                    new AlgorithmIdentifier(OiwObjectIdentifiers.IdSha1), CmsAlgorithmProtection.Mac,
+                    new AlgorithmIdentifier(NistObjectIdentifiers.IdAes128Cbc)))),
+            };
 
-        //    CmsAuthenticatedDataGenerator adGen = new CmsAuthenticatedDataGenerator();
+            CmsAuthenticatedDataGenerator adGen = new CmsAuthenticatedDataGenerator();
 
-        //    byte[] kekId = new byte[] { 1, 2, 3, 4, 5 };
-        //    KeyParameter kek = CmsTestUtil.MakeDesEde192Key();
-        //    string keyAlgorithm = ParameterUtilities.GetCanonicalAlgorithmName("1.2.840.113549.1.9.16.3.6");
+            byte[] kekId = new byte[]{ 1, 2, 3, 4, 5 };
+            KeyParameter kek = CmsTestUtil.MakeDesEde192Key();
+            string keyAlgorithm = ParameterUtilities.GetCanonicalAlgorithmName("1.2.840.113549.1.9.16.3.6");
 
-        //    adGen.AddKekRecipient(keyAlgorithm, kek, kekId);
-        //    adGen.AuthenticatedAttributeGenerator = new DefaultAuthenticatedAttributeTableGenerator(new AttributeTable(v));
+            adGen.AddKekRecipient(keyAlgorithm, kek, kekId);
+            adGen.AuthenticatedAttributeGenerator = new DefaultAuthenticatedAttributeTableGenerator(new AttributeTable(v));
 
-        //    CmsAuthenticatedData ad = adGen.Generate(
-        //        new CmsProcessableByteArray(data),
-        //        Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc,
-        //        OiwObjectIdentifiers.IdSha1);
+            CmsAuthenticatedData ad = adGen.Generate(
+                new CmsProcessableByteArray(data),
+                Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc,
+                OiwObjectIdentifiers.IdSha1);
 
-        //    Attribute attr = ad.AuthAttributes[CmsAttributes.CmsAlgorithmProtect];
+            Attribute attr = ad.AuthAttributes[CmsAttributes.CmsAlgorithmProtect];
 
-        //    Assert.AreEqual(1, attr.AttrValues.Count);
-        //    Assert.AreEqual(Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc,
-        //        CmsAlgorithmProtection.GetInstance(attr.AttrValues[0]).MacAlgorithm.Algorithm);
+            Assert.AreEqual(1, attr.AttrValues.Count);
+            Assert.AreEqual(Asn1.Pkcs.PkcsObjectIdentifiers.DesEde3Cbc,
+                CmsAlgorithmProtection.GetInstance(attr.AttrValues[0]).MacAlgorithm.Algorithm);
 
-        //    // the receiver's RFC 6211 check runs on parsing
-        //    CheckData(data, kek, new CmsAuthenticatedData(ad.GetEncoded()));
-        //}
+            // the receiver's RFC 6211 check runs on parsing
+            CheckData(data, kek, new CmsAuthenticatedData(ad.GetEncoded()));
+        }
 
-        //private void CheckData(byte[] data, KeyParameter kek, CmsAuthenticatedData ad)
-        //{
-        //    RecipientInformationStore recipients = ad.GetRecipientInfos();
+        private void CheckData(byte[] data, KeyParameter kek, CmsAuthenticatedData ad)
+        {
+            RecipientInformationStore recipients = ad.GetRecipientInfos();
 
-        //    var recipient = CollectionUtilities.GetFirstOrNull(recipients.GetRecipients());
-        //    Assert.NotNull(recipient, "no recipient found");
+            var recipient = CollectionUtilities.GetFirstOrNull(recipients.GetRecipients());
+            Assert.NotNull(recipient, "no recipient found");
 
-        //    byte[] recData = recipient.GetContent(kek);
+            byte[] recData = recipient.GetContent(kek);
 
-        //    Assert.That(Arrays.AreEqual(data, recData));
-        //    Assert.That(Arrays.AreEqual(ad.GetMac(), recipient.GetMac()));
-        //    // TODO[cms] RecipientInformation.GetContentDigest
-        //    //Assert.That(Arrays.AreEqual(ad.GetContentDigest(), recipient.GetContentDigest()));
-        //}
+            Assert.That(Arrays.AreEqual(data, recData));
+            Assert.That(Arrays.AreEqual(ad.GetMac(), recipient.GetMac()));
+            // TODO[cms] RecipientInformation.GetContentDigest
+            //Assert.That(Arrays.AreEqual(ad.GetContentDigest(), recipient.GetContentDigest()));
+        }
 
         private void TryKeyTrans(DerObjectIdentifier macAlgOid)
         {
@@ -396,7 +401,7 @@ namespace Org.BouncyCastle.Cms.Tests
 
             CmsAuthenticatedDataGenerator adGen = new CmsAuthenticatedDataGenerator();
 
-            byte[] kekId = new byte[] { 1, 2, 3, 4, 5 };
+            byte[] kekId = new byte[]{ 1, 2, 3, 4, 5 };
 
             // FIXME Will this work for macs?
             string keyAlgorithm = ParameterUtilities.GetCanonicalAlgorithmName(algOid.GetID());

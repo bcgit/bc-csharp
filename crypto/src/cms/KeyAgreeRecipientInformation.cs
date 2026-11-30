@@ -6,7 +6,6 @@ using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Asn1.Cms.Ecc;
 using Org.BouncyCastle.Asn1.CryptoPro;
-using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto;
@@ -95,13 +94,13 @@ namespace Org.BouncyCastle.Cms
             return GetPublicKeyFromOriginatorID(origID);
         }
 
-        private static AsymmetricKeyParameter GetPublicKeyFromOriginatorPublicKey(AsymmetricKeyParameter receiverPrivateKey,
-            OriginatorPublicKey originatorPublicKey)
+        private static AsymmetricKeyParameter GetPublicKeyFromOriginatorPublicKey(
+            AsymmetricKeyParameter receiverPrivateKey, OriginatorPublicKey originatorPublicKey)
         {
-            PrivateKeyInfo privInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(receiverPrivateKey);
-            SubjectPublicKeyInfo pubInfo = new SubjectPublicKeyInfo(privInfo.PrivateKeyAlgorithm,
+            var privateKeyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(receiverPrivateKey);
+            var subjectPublicKeyInfo = new SubjectPublicKeyInfo(privateKeyInfo.PrivateKeyAlgorithm,
                 originatorPublicKey.PublicKey);
-            return PublicKeyFactory.CreateKey(pubInfo);
+            return PublicKeyFactory.CreateKey(subjectPublicKeyInfo);
         }
 
         private static AsymmetricKeyParameter GetPublicKeyFromOriginatorID(OriginatorID origID)
@@ -165,12 +164,12 @@ namespace Org.BouncyCastle.Cms
 
         private KeyParameter UnwrapSessionKey(DerObjectIdentifier wrapAlgOid, KeyParameter agreedKey)
         {
-            byte[] encKeyOctets = m_encryptedKey.GetOctets();
+            IWrapper unwrapper = WrapperUtilities.GetWrapper(wrapAlgOid);
+            unwrapper.Init(forWrapping: false, agreedKey);
 
-            IWrapper keyCipher = WrapperUtilities.GetWrapper(wrapAlgOid);
-            keyCipher.Init(false, agreedKey);
-            byte[] sKeyBytes = keyCipher.Unwrap(encKeyOctets, 0, encKeyOctets.Length);
-            return ParameterUtilities.CreateKeyParameter(GetContentAlgorithmName(), sKeyBytes);
+            byte[] sessionKeyBytes = WrapperUtilities.Unwrap(unwrapper, m_encryptedKey.GetOctets());
+
+            return ParameterUtilities.CreateKeyParameter(GetContentAlgorithmName(), sessionKeyBytes);
         }
 
         internal KeyParameter GetSessionKey(AsymmetricKeyParameter receiverPrivateKey)
@@ -272,8 +271,7 @@ namespace Org.BouncyCastle.Cms
         /// <exception cref="ArgumentException">Thrown if <paramref name="key"/> is not a private asymmetric key.
         /// </exception>
         /// <exception cref="CmsException">Thrown if key agreement or content-key recovery fails.</exception>
-        public override CmsTypedStream GetContentStream(
-            ICipherParameters key)
+        public override CmsTypedStream GetContentStream(ICipherParameters key)
         {
             if (!(key is AsymmetricKeyParameter receiverPrivateKey))
                 throw new ArgumentException("KeyAgreement requires asymmetric key", nameof(key));
@@ -281,9 +279,9 @@ namespace Org.BouncyCastle.Cms
             if (!receiverPrivateKey.IsPrivate)
                 throw new ArgumentException("Expected private key", nameof(key));
 
-            KeyParameter sKey = GetSessionKey(receiverPrivateKey);
+            KeyParameter sessionKey = GetSessionKey(receiverPrivateKey);
 
-            return GetContentFromSessionKey(sKey);
+            return GetContentFromSessionKey(sessionKey);
         }
     }
 }

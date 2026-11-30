@@ -382,14 +382,14 @@ namespace Org.BouncyCastle.Cms
 
         internal static CmsProcessableByteArray ProcessContentOctetString(ContentInfo contentInfo)
         {
-            Asn1OctetString content = CmsUtilities.SafeGetContent(contentInfo, Asn1OctetString.GetInstance);
+            Asn1OctetString content = SafeGetContent(contentInfo, Asn1OctetString.GetInstance);
 
             return new CmsProcessableByteArray(contentInfo.ContentType, content.GetOctets());
         }
 
         internal static CmsProcessableByteArray ProcessEncryptedContent(EncryptedContentInfo encryptedContentInfo)
         {
-            Asn1OctetString content = CmsUtilities.SafeGetEncryptedContent(encryptedContentInfo);
+            Asn1OctetString content = SafeGetEncryptedContent(encryptedContentInfo);
 
             return new CmsProcessableByteArray(encryptedContentInfo.ContentType, content.GetOctets());
         }

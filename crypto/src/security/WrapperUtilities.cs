@@ -149,6 +149,10 @@ namespace Org.BouncyCastle.Security
             return CollectionUtilities.GetValueOrNull(Algorithms, oid.Id);
         }
 
+        public static byte[] Unwrap(IWrapper unwrapper, byte[] data) => unwrapper.Unwrap(data, 0, data.Length);
+
+        public static byte[] Wrap(IWrapper wrapper, byte[] data) => wrapper.Wrap(data, 0, data.Length);
+
         private class BufferedCipherWrapper
             : IWrapper
         {

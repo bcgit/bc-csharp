@@ -108,16 +108,17 @@ namespace Org.BouncyCastle.Cms
 
                 if (Asn1.Pkcs.PkcsObjectIdentifiers.IdRsaesOaep.Equals(keyEncAlg.Algorithm))
                 {
-                    IKeyUnwrapper keyWrapper = new Asn1KeyUnwrapper(keyEncAlg.Algorithm, keyEncAlg.Parameters, key);
-                    byte[] keyBytes = keyWrapper.Unwrap(encryptedKey, 0, encryptedKey.Length).Collect();
+                    IKeyUnwrapper keyUnwrapper = new Asn1KeyUnwrapper(keyEncAlg.Algorithm, keyEncAlg.Parameters, key);
+                    byte[] keyBytes = keyUnwrapper.Unwrap(encryptedKey, 0, encryptedKey.Length).Collect();
                     return ParameterUtilities.CreateKeyParameter(contentAlgorithmName, keyBytes);
                 }
 
                 {
                     string keyExchangeAlgorithm = GetExchangeEncryptionAlgorithmName(keyEncAlg);
-                    IWrapper keyWrapper = WrapperUtilities.GetWrapper(keyExchangeAlgorithm);
-                    keyWrapper.Init(forWrapping: false, key);
-                    byte[] keyBytes = keyWrapper.Unwrap(encryptedKey, 0, encryptedKey.Length);
+                    IWrapper unwrapper = WrapperUtilities.GetWrapper(keyExchangeAlgorithm);
+                    unwrapper.Init(forWrapping: false, key);
+
+                    byte[] keyBytes = WrapperUtilities.Unwrap(unwrapper, encryptedKey);
 
                     // FIXME Support for MAC algorithm parameters similar to cipher parameters
                     return ParameterUtilities.CreateKeyParameter(contentAlgorithmName, keyBytes);

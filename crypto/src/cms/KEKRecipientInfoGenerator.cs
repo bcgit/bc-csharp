@@ -64,16 +64,17 @@ namespace Org.BouncyCastle.Cms
         {
             byte[] keyBytes = contentEncryptionKey.GetKey();
 
-            IWrapper keyWrapper = WrapperUtilities.GetWrapper(keyEncryptionAlgorithm.Algorithm);
-            keyWrapper.Init(true, new ParametersWithRandom(keyEncryptionKey, random));
-            Asn1OctetString encryptedKey = new DerOctetString(
-                keyWrapper.Wrap(keyBytes, 0, keyBytes.Length));
+            IWrapper wrapper = WrapperUtilities.GetWrapper(keyEncryptionAlgorithm.Algorithm);
+            wrapper.Init(forWrapping: true, new ParametersWithRandom(keyEncryptionKey, random));
 
-            return new RecipientInfo(new KekRecipientInfo(kekIdentifier, keyEncryptionAlgorithm, encryptedKey));
+            Asn1OctetString encryptedKey = DerOctetString.FromContents(WrapperUtilities.Wrap(wrapper, keyBytes));
+
+            var kekRecipientInfo = new KekRecipientInfo(kekIdentifier, keyEncryptionAlgorithm, encryptedKey);
+
+            return new RecipientInfo(kekRecipientInfo);
         }
 
-        private static AlgorithmIdentifier DetermineKeyEncAlg(
-            string algorithm, KeyParameter key)
+        private static AlgorithmIdentifier DetermineKeyEncAlg(string algorithm, KeyParameter key)
         {
             if (Platform.StartsWith(algorithm, "DES"))
             {

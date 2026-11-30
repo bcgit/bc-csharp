@@ -188,6 +188,7 @@ namespace Org.BouncyCastle.Cms
                         (ECPublicKeyParameters)recipientPublicParams);
                 }
 
+                // TODO[cms] Prefer to get an IRawAgreement
                 // Use key agreement to choose a wrap key for this recipient
                 IBasicAgreement keyAgreement = AgreementUtilities.GetBasicAgreementWithKdf(m_keyAgreementOid,
                     keyEncAlgorithm);
@@ -200,18 +201,18 @@ namespace Org.BouncyCastle.Cms
                     m_keyEncryptionOid, keyEncryptionKeyBytes);
 
                 // Wrap the content encryption key with the agreement key
-                IWrapper keyWrapper = WrapperUtilities.GetWrapper(m_keyEncryptionOid);
-                keyWrapper.Init(forWrapping: true, new ParametersWithRandom(keyEncryptionKey, random));
-                byte[] encryptedKeyBytes = keyWrapper.Wrap(keyBytes, 0, keyBytes.Length);
+                IWrapper wrapper = WrapperUtilities.GetWrapper(m_keyEncryptionOid);
+                wrapper.Init(forWrapping: true, new ParametersWithRandom(keyEncryptionKey, random));
 
-                Asn1OctetString encryptedKey = new DerOctetString(encryptedKeyBytes);
+                Asn1OctetString encryptedKey = DerOctetString.FromContents(WrapperUtilities.Wrap(wrapper, keyBytes));
 
                 recipientEncryptedKeys.Add(new RecipientEncryptedKey(recipientID, encryptedKey));
             }
 
-            return new RecipientInfo(
-                new KeyAgreeRecipientInfo(originator, ukm, keyAgreeAlgorithm,
-                    DerSequence.FromVector(recipientEncryptedKeys)));
+            var keyAgreeRecipientInfo = new KeyAgreeRecipientInfo(originator, ukm, keyAgreeAlgorithm,
+                DerSequence.FromVector(recipientEncryptedKeys));
+
+            return new RecipientInfo(keyAgreeRecipientInfo);
         }
 
         private static OriginatorPublicKey CreateOriginatorPublicKey(AsymmetricKeyParameter publicKey) =>

@@ -2,9 +2,7 @@
 using System.IO;
 
 using Org.BouncyCastle.Asn1.Pkcs;
-using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.IO;
 
 namespace Org.BouncyCastle.Pkcs
@@ -14,15 +12,14 @@ namespace Org.BouncyCastle.Pkcs
     /// </summary>
     public class Pkcs8EncryptedPrivateKeyInfo
     {
-        private EncryptedPrivateKeyInfo encryptedPrivateKeyInfo;
+        private readonly EncryptedPrivateKeyInfo m_encryptedPrivateKeyInfo;
 
-        private static EncryptedPrivateKeyInfo parseBytes(byte[] pkcs8Encoding)
+        private static EncryptedPrivateKeyInfo ParseBytes(byte[] pkcs8Encoding)
         {
             try
             {
                 return EncryptedPrivateKeyInfo.GetInstance(pkcs8Encoding);
             }
-
             catch (ArgumentException e)
             {
                 throw new PkcsIOException("malformed data: " + e.Message, e);
@@ -39,44 +36,36 @@ namespace Org.BouncyCastle.Pkcs
         /// <param name="encryptedPrivateKeyInfo">A PKCS#8 EncryptedPrivateKeyInfo object.</param>
         public Pkcs8EncryptedPrivateKeyInfo(EncryptedPrivateKeyInfo encryptedPrivateKeyInfo)
         {
-            this.encryptedPrivateKeyInfo = encryptedPrivateKeyInfo;
+            m_encryptedPrivateKeyInfo = encryptedPrivateKeyInfo
+                ?? throw new ArgumentNullException(nameof(encryptedPrivateKeyInfo));
         }
 
         /// <summary>
         /// Base constructor from a BER encoding of a PKCS#8 EncryptedPrivateKeyInfo object.
         /// </summary>
         /// <param name="encryptedPrivateKeyInfo">A BER encoding of a PKCS#8 EncryptedPrivateKeyInfo objects.</param>
-        public Pkcs8EncryptedPrivateKeyInfo(byte[] encryptedPrivateKeyInfo) : this(parseBytes(encryptedPrivateKeyInfo))
+        public Pkcs8EncryptedPrivateKeyInfo(byte[] encryptedPrivateKeyInfo)
+            : this(ParseBytes(encryptedPrivateKeyInfo))
         {
-
         }
 
         /// <summary>
         /// Returns the underlying ASN.1 structure inside this object.
         /// </summary>
         /// <returns>Return the EncryptedPrivateKeyInfo structure in this object.</returns>
-        public EncryptedPrivateKeyInfo ToAsn1Structure()
-        {
-            return encryptedPrivateKeyInfo;
-        }
+        public EncryptedPrivateKeyInfo ToAsn1Structure() => m_encryptedPrivateKeyInfo;
 
         /// <summary>
         /// Returns a copy of the encrypted data in this structure.
         /// </summary>
         /// <returns>Return a copy of the encrypted data in this object.</returns>
-        public byte[] GetEncryptedData()
-        {
-            return encryptedPrivateKeyInfo.GetEncryptedData();
-        }
+        public byte[] GetEncryptedData() => m_encryptedPrivateKeyInfo.GetEncryptedData();
 
         /// <summary>
         /// Return a binary ASN.1 encoding of the EncryptedPrivateKeyInfo structure in this object.
         /// </summary>
         /// <returns>A byte array containing the encoded object.</returns>
-        public byte[] GetEncoded()
-        {
-            return encryptedPrivateKeyInfo.GetEncoded();
-        }
+        public byte[] GetEncoded() => m_encryptedPrivateKeyInfo.GetEncoded();
 
         /// <summary>
         /// Get a decryptor from the passed in provider and decrypt the encrypted private key info, returning the result.
@@ -88,10 +77,10 @@ namespace Org.BouncyCastle.Pkcs
             try
             {
                 ICipherBuilder decryptorBuilder = inputDecryptorProvider.CreateDecryptorBuilder(
-                    encryptedPrivateKeyInfo.EncryptionAlgorithm);
+                    m_encryptedPrivateKeyInfo.EncryptionAlgorithm);
 
                 ICipher encIn = decryptorBuilder.BuildCipher(
-                    new MemoryStream(encryptedPrivateKeyInfo.GetEncryptedData(), false));
+                    new MemoryStream(m_encryptedPrivateKeyInfo.GetEncryptedData(), false));
 
                 byte[] data;
                 using (var strm = encIn.Stream)
