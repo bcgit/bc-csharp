@@ -229,6 +229,7 @@ namespace Org.BouncyCastle.Utilities.Collections
         }
 
         /// <summary>Format the elements of a sequence as a comma-separated list enclosed in square brackets.</summary>
+        /// <remarks>An element that is the sequence itself is shown as "(this Collection)".</remarks>
         /// <param name="c">The sequence.</param>
         /// <returns>The string representation of the sequence.</returns>
         public static string ToString<T>(IEnumerable<T> c)
@@ -238,11 +239,24 @@ namespace Org.BouncyCastle.Utilities.Collections
                 return "[]";
 
             StringBuilder sb = new StringBuilder("[");
-            sb.Append(e.Current);
-            while (e.MoveNext())
+            for (;;)
             {
+                T element = e.Current;
+
+                // A sequence that contains itself would otherwise be formatted recursively without end.
+                if (ReferenceEquals(element, c))
+                {
+                    sb.Append("(this Collection)");
+                }
+                else
+                {
+                    sb.Append(element);
+                }
+
+                if (!e.MoveNext())
+                    break;
+
                 sb.Append(", ");
-                sb.Append(e.Current);
             }
             sb.Append(']');
             return sb.ToString();
