@@ -26,7 +26,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Certificate Path Test1 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -41,7 +41,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid CA Signature Test2 EE")
                 .WithCrls("Bad Signed CA CRL")
-                .WithCerts("Bad Signed CA Cert")
+                .WithCAs("Bad Signed CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidSignature,
                     "TrustAnchor found but certificate validation failed.");
         }
@@ -57,7 +57,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid EE Signature Test3 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidSignature,
                     "Could not validate certificate signature.");
         }
@@ -73,7 +73,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DSA Signatures Test4 EE")
                 .WithCrls("DSA CA CRL")
-                .WithCerts("DSA CA Cert")
+                .WithCAs("DSA CA Cert")
                 .DoTest();
         }
 
@@ -89,7 +89,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DSA Parameter Inheritance Test5 EE")
                 .WithCrls("DSA Parameters Inherited CA CRL", "DSA CA CRL")
-                .WithCerts("DSA Parameters Inherited CA Cert", "DSA CA Cert")
+                .WithCAs("DSA Parameters Inherited CA Cert", "DSA CA Cert")
                 .DoTest();
         }
 
@@ -104,7 +104,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DSA Signature Test6 EE")
                 .WithCrls("DSA CA CRL")
-                .WithCerts("DSA CA Cert")
+                .WithCAs("DSA CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidSignature,
                     "Could not validate certificate signature.");
         }
@@ -120,7 +120,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid CA notBefore Date Test1 EE")
                 .WithCrls("Bad notBefore Date CA CRL")
-                .WithCerts("Bad notBefore Date CA Cert")
+                .WithCAs("Bad notBefore Date CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.NotYetValid,
                     $"Could not validate certificate: certificate not valid until {expectedDate}");
         }
@@ -136,7 +136,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid EE notBefore Date Test2 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.NotYetValid,
                     $"Could not validate certificate: certificate not valid until {expectedDate}");
         }
@@ -151,7 +151,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid pre2000 UTC notBefore Date Test3 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -165,7 +165,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid GeneralizedTime notBefore Date Test4 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -180,7 +180,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid CA notAfter Date Test5 EE")
                 .WithCrls("Bad notAfter Date CA CRL")
-                .WithCerts("Bad notAfter Date CA Cert")
+                .WithCAs("Bad notAfter Date CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.Expired,
                     $"Could not validate certificate: certificate expired on {expectedDate}");
         }
@@ -196,7 +196,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid EE notAfter Date Test6 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Expired,
                     $"Could not validate certificate: certificate expired on {expectedDate}");
         }
@@ -212,7 +212,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid pre2000 UTC EE notAfter Date Test7 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Expired,
                     $"Could not validate certificate: certificate expired on {expectedDate}");
         }
@@ -227,7 +227,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid GeneralizedTime notAfter Date Test8 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -242,7 +242,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Name Chaining Test1 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 // TODO[pkix] Stable X509Name strings
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=Good CA Root,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -261,7 +261,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Name Chaining Order Test2 EE")
                 .WithCrls("Name Order CA CRL")
-                .WithCerts("Name Ordering CA Cert")
+                .WithCAs("Name Ordering CA Cert")
                 // TODO[pkix] Stable X509Name strings
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=Name Ordering CA,ou=Organizational Unit Name 1,ou=Organizational Unit Name 2,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -280,7 +280,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Name Chaining Whitespace Test3 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -296,7 +296,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Name Chaining Whitespace Test4 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -312,7 +312,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Name Chaining Capitalization Test5 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -327,7 +327,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Name UIDs Test6 EE")
                 .WithCrls("UID CA CRL")
-                .WithCerts("UID CA Cert")
+                .WithCAs("UID CA Cert")
                 .DoTest();
         }
 
@@ -342,8 +342,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid RFC3280 Mandatory Attribute Types Test7 EE")
-                .WithCrls("RFC3280 Mandatory AttributeTypes CA CRL")
-                .WithCerts("RFC3280 Mandatory Attribute Types CA Cert")
+                .WithCrls("RFC3280 Mandatory Attribute Types CA CRL")
+                .WithCAs("RFC3280 Mandatory Attribute Types CA Cert")
                 .DoTest();
         }
 
@@ -358,8 +358,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid RFC3280 Optional Attribute Types Test8 EE")
-                .WithCrls("RFC3280 Optional AttributeTypes CA CRL")
-                .WithCerts("RFC3280 Optional Attribute Types CA Cert")
+                .WithCrls("RFC3280 Optional Attribute Types CA CRL")
+                .WithCAs("RFC3280 Optional Attribute Types CA Cert")
                 .DoTest();
         }
 
@@ -375,7 +375,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid UTF8String Encoded Names Test9 EE")
                 .WithCrls("UTF8String Encoded Names CA CRL")
-                .WithCerts("UTF8String Encoded Names CA Cert")
+                .WithCAs("UTF8String Encoded Names CA Cert")
                 .DoTest();
         }
 
@@ -391,8 +391,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid Rollover from PrintableString to UTF8String Test10 EE")
-                .WithCrls("Rollover fromPrintableString to UTF8String CA CRL")
-                .WithCerts("Rollover from PrintableString to UTF8String CA Cert")
+                .WithCrls("Rollover from PrintableString to UTF8String CA CRL")
+                .WithCAs("Rollover from PrintableString to UTF8String CA Cert")
                 .DoTest();
         }
 
@@ -409,8 +409,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid UTF8String Case Insensitive Match Test11 EE")
-                .WithCrls("UTF8String Case InsensitiveMatch CA CRL")
-                .WithCerts("UTF8String Case Insensitive Match CA Cert")
+                .WithCrls("UTF8String Case Insensitive Match CA CRL")
+                .WithCAs("UTF8String Case Insensitive Match CA Cert")
                 .DoTest();
         }
 
@@ -424,7 +424,7 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid Missing CRL Test1 EE")
-                .WithCerts("No CRL CA Cert")
+                .WithCAs("No CRL CA Cert")
                 // TODO[pkix] Stable X509Name strings
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=No CRL CA,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -443,7 +443,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Revoked CA Test2 EE")
                 .WithCrls("Revoked subCA CRL", "Good CA CRL")
-                .WithCerts("Revoked subCA Cert", "Good CA Cert")
+                .WithCAs("Revoked subCA Cert", "Good CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -460,7 +460,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Revoked EE Test3 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -475,7 +475,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Bad CRL Signature Test4 EE")
                 .WithCrls("Bad CRL Signature CA CRL")
-                .WithCerts("Bad CRL Signature CA Cert")
+                .WithCAs("Bad CRL Signature CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus, "Cannot verify CRL.");
         }
 
@@ -490,7 +490,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Bad CRL Issuer Name Test5 EE")
                 .WithCrls("Bad CRL Issuer Name CA CRL")
-                .WithCerts("Bad CRL Issuer Name CA Cert")
+                .WithCAs("Bad CRL Issuer Name CA Cert")
                 // TODO[pkix] Stable X509Name strings
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=Bad CRL Issuer Name CA,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -509,7 +509,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Wrong CRL Test6 EE")
                 .WithCrls("Wrong CRL CA CRL")
-                .WithCerts("Wrong CRL CA Cert")
+                .WithCAs("Wrong CRL CA Cert")
                 // TODO[pkix]
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=Wrong CRL CA,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -529,7 +529,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Two CRLs Test7 EE")
                 .WithCrls("Two CRLs CA Bad CRL", "Two CRLs CA Good CRL")
-                .WithCerts("Two CRLs CA Cert")
+                .WithCAs("Two CRLs CA Cert")
                 .DoTest();
         }
 
@@ -547,8 +547,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid Unknown CRL Entry Extension Test8 EE")
-                .WithCrls("Unknown CRL Entry Extension CACRL")
-                .WithCerts("Unknown CRL Entry Extension CA Cert")
+                .WithCrls("Unknown CRL Entry Extension CA CRL")
+                .WithCAs("Unknown CRL Entry Extension CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "CRL entry has unsupported critical extensions.");
         }
@@ -567,7 +567,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Unknown CRL Extension Test9 EE")
                 .WithCrls("Unknown CRL Extension CA CRL")
-                .WithCerts("Unknown CRL Extension CA Cert")
+                .WithCAs("Unknown CRL Extension CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "CRL contains unsupported critical extensions.");
         }
@@ -587,7 +587,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Unknown CRL Extension Test10 EE")
                 .WithCrls("Unknown CRL Extension CA CRL")
-                .WithCerts("Unknown CRL Extension CA Cert")
+                .WithCAs("Unknown CRL Extension CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "CRL contains unsupported critical extensions.");
         }
@@ -606,7 +606,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Old CRL nextUpdate Test11 EE")
                 .WithCrls("Old CRL nextUpdate CA CRL")
-                .WithCerts("Old CRL nextUpdate CA Cert")
+                .WithCAs("Old CRL nextUpdate CA Cert")
                 // TODO[pkix]
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=Old CRL nextUpdate CA,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -627,7 +627,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid pre2000 CRL nextUpdate Test12 EE")
                 .WithCrls("pre2000 CRL nextUpdate CA CRL")
-                .WithCerts("pre2000 CRL nextUpdate CA Cert")
+                .WithCAs("pre2000 CRL nextUpdate CA Cert")
                 // TODO[pkix]
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=pre2000 CRL nextUpdate CA,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -646,8 +646,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid GeneralizedTime CRL nextUpdate Test13 EE")
-                .WithCrls("GeneralizedTime CRL nextUpdateCA CRL")
-                .WithCerts("GeneralizedTime CRL nextUpdate CA Cert")
+                .WithCrls("GeneralizedTime CRL nextUpdate CA CRL")
+                .WithCAs("GeneralizedTime CRL nextUpdate CA Cert")
                 .DoTest();
         }
 
@@ -665,7 +665,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Negative Serial Number Test14 EE")
                 .WithCrls("Negative Serial Number CA CRL")
-                .WithCerts("Negative Serial Number CA Cert")
+                .WithCAs("Negative Serial Number CA Cert")
                 .DoTest();
         }
 
@@ -683,7 +683,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Negative Serial Number Test15 EE")
                 .WithCrls("Negative Serial Number CA CRL")
-                .WithCerts("Negative Serial Number CA Cert")
+                .WithCAs("Negative Serial Number CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -701,7 +701,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Long Serial Number Test16 EE")
                 .WithCrls("Long Serial Number CA CRL")
-                .WithCerts("Long Serial Number CA Cert")
+                .WithCAs("Long Serial Number CA Cert")
                 .DoTest();
         }
 
@@ -718,7 +718,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Long Serial Number Test17 EE")
                 .WithCrls("Long Serial Number CA CRL")
-                .WithCerts("Long Serial Number CA Cert")
+                .WithCAs("Long Serial Number CA Cert")
                 .DoTest();
         }
 
@@ -735,7 +735,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Long Serial Number Test18 EE")
                 .WithCrls("Long Serial Number CA CRL")
-                .WithCerts("Long Serial Number CA Cert")
+                .WithCAs("Long Serial Number CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -746,15 +746,14 @@ namespace Org.BouncyCastle.Tests.Nist
         /// Anchor CA has issued two certificates to the intermediate CA, one for each key. The end entity's
         /// certificate was signed using the intermediate CA's certificate signing key.
         /// </remarks>
-        [Test, Ignore("CHECK -- \"Trust anchor for certification path not found.\"")]
+        [Test]
         public void Test4_4_19()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Valid Separate Certificate and CRL Keys Test19 EE")
-                .WithCrls("Separate Certificate and CRLKeys CRL")
-                .WithCerts("SeparateCertificate and CRL Keys CRL Signing Cert",
-                    "Separate Certificate and CRL Keys Certificate Signing CA Cert")
+                .WithCrls("Separate Certificate and CRL Keys CRL")
+                .WithCAs("Separate Certificate and CRL Keys Certificate Signing CA Cert")
+                .WithCerts("Separate Certificate and CRL Keys CRL Signing Cert")
                 .DoTest();
         }
 
@@ -765,16 +764,17 @@ namespace Org.BouncyCastle.Tests.Nist
         /// certificate was signed using the intermediate CA's certificate signing key. The CRL issued by the
         /// intermediate CA lists the end entity's certificate as revoked.
         /// </remarks>
-        [Test, Ignore("CHECK getting \"Trust anchor for certification path not found.\"")]
+        [Test]
         public void Test4_4_20()
         {
-            // TODO[pkix] Resolve Ignore
+            var expectedDate = FormatRevocationDate(2001, 4, 19, 14, 57, 20);
             new PkitsTest()
                 .WithEndEntity("Invalid Separate Certificate and CRL Keys Test20 EE")
-                .WithCrls("Separate Certificate and CRLKeys CRL")
-                .WithCerts("SeparateCertificate and CRL Keys CRL Signing Cert",
-                    "Separate Certificate and CRL Keys Certificate Signing CA Cert")
-                .DoExceptionTest(1, PkixCertPathValidatorReason.Revoked, "--");
+                .WithCrls("Separate Certificate and CRL Keys CRL")
+                .WithCAs("Separate Certificate and CRL Keys Certificate Signing CA Cert")
+                .WithCerts("Separate Certificate and CRL Keys CRL Signing Cert")
+                .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
+                    $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
 
         /// <summary>4.4.21 Invalid Separate Certificate and CRL Keys Test21</summary>
@@ -784,16 +784,16 @@ namespace Org.BouncyCastle.Tests.Nist
         /// issued to the intermediate CA's CRL verification key has been revoked. The end entity's certificate
         /// was signed using the intermediate CA's certificate signing key.
         /// </remarks>
-        [Test, Ignore("CHECK -- Got: Trust anchor for certification path not found.")]
+        [Test]
         public void Test4_4_21()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Invalid Separate Certificate and CRL Keys Test21 EE")
-                .WithCrls("Separate Certificate and CRLKeys CA2 CRL")
-                .WithCerts("SeparateCertificate and CRL Keys CA2 CRL Signing Cert",
-                    "Separate Certificate and CRL Keys CA2 Certificate Signing CA Cert")
-                .DoExceptionTest(1, PkixCertPathValidatorReason.UndeterminedRevocationStatus, "--");
+                .WithCrls("Separate Certificate and CRL Keys CA2 CRL")
+                .WithCAs("Separate Certificate and CRL Keys CA2 Certificate Signing CA Cert")
+                .WithCerts("Separate Certificate and CRL Keys CA2 CRL Signing Cert")
+                .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
+                    "CertPath for CRL signer failed to validate.");
         }
 
         /// <summary>4.5.1 Valid Basic Self-Issued Old With New Test1</summary>
@@ -808,9 +808,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_5_1()
         {
             new PkitsTest()
-                .WithEndEntity("Valid Basic SelfIssued Old With New Test1 EE")
-                .WithCerts("Basic SelfIssued New Key OldWithNew CA Cert", "Basic SelfIssued New Key CA Cert")
-                .WithCrls("Basic SelfIssued New Key CA CRL")
+                .WithEndEntity("Valid Basic Self-Issued Old With New Test1 EE")
+                .WithCAs("Basic Self-Issued New Key OldWithNew CA Cert", "Basic Self-Issued New Key CA Cert")
+                .WithCrls("Basic Self-Issued New Key CA CRL")
                 .DoTest();
         }
 
@@ -828,9 +828,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             var expectedDate = FormatRevocationDate(2001, 4, 19, 14, 57, 20);
             new PkitsTest()
-                .WithEndEntity("Invalid Basic SelfIssued Old With New Test2 EE")
-                .WithCerts("Basic SelfIssued New Key OldWithNew CA Cert", "Basic SelfIssued New Key CA Cert")
-                .WithCrls("Basic SelfIssued New Key CA CRL")
+                .WithEndEntity("Invalid Basic Self-Issued Old With New Test2 EE")
+                .WithCAs("Basic Self-Issued New Key OldWithNew CA Cert", "Basic Self-Issued New Key CA Cert")
+                .WithCrls("Basic Self-Issued New Key CA CRL")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -849,9 +849,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_5_3()
         {
             new PkitsTest()
-                .WithEndEntity("Valid Basic SelfIssued New With Old Test3 EE")
-                .WithCrls("Basic SelfIssued Old Key CACRL", "Basic SelfIssued Old Key SelfIssued CertCRL")
-                .WithCerts("Basic SelfIssued Old Key NewWithOld CA Cert", "Basic SelfIssued Old Key CA Cert")
+                .WithEndEntity("Valid Basic Self-Issued New With Old Test3 EE")
+                .WithCrls("Basic Self-Issued Old Key CA CRL", "Basic Self-Issued Old Key Self-Issued Cert CRL")
+                .WithCAs("Basic Self-Issued Old Key NewWithOld CA Cert", "Basic Self-Issued Old Key CA Cert")
                 .DoTest();
         }
 
@@ -867,14 +867,14 @@ namespace Org.BouncyCastle.Tests.Nist
         /// entity's certificate. There is a second CRL, signed using the intermediate CA's old private key that
         /// only covers the new-signed-with-old self-issued certificate.
         /// </remarks>
-        [Test, Ignore("CHECK I think it is not using the new-signed-with-old")]
+        [Test]
         public void Test4_5_4()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
-                .WithEndEntity("Valid Basic SelfIssued New With Old Test4 EE")
-                .WithCrls("Basic SelfIssued Old Key CACRL", "Basic SelfIssued Old Key SelfIssued CertCRL")
-                .WithCerts("Basic SelfIssued Old Key NewWithOld CA Cert", "Basic SelfIssued Old Key CA Cert")
+                .WithEndEntity("Valid Basic Self-Issued New With Old Test4 EE")
+                .WithCrls("Basic Self-Issued Old Key CA CRL", "Basic Self-Issued Old Key Self-Issued Cert CRL")
+                .WithCAs("Basic Self-Issued Old Key CA Cert")
+                .WithCerts("Basic Self-Issued Old Key NewWithOld CA Cert")
                 .DoTest();
         }
 
@@ -891,15 +891,17 @@ namespace Org.BouncyCastle.Tests.Nist
         /// only covers the new-signed-with-old self-issued certificate. The end entity's certificate has been
         /// revoked.
         /// </remarks>
-        [Test, Ignore("CHECK I think it is not using the new-signed-with-old")]
+        [Test]
         public void Test4_5_5()
         {
-            // TODO[pkix] Resolve Ignore
+            var expectedDate = FormatRevocationDate(2001, 4, 19, 14, 57, 20);
             new PkitsTest()
-                .WithEndEntity("Invalid Basic SelfIssued New With Old Test5 EE")
-                .WithCrls("Basic SelfIssued Old Key CACRL", "Basic SelfIssued Old Key SelfIssued CertCRL")
-                .WithCerts("Basic SelfIssued Old Key NewWithOld CA Cert", "Basic SelfIssued Old Key CA Cert")
-                .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked, "--");
+                .WithEndEntity("Invalid Basic Self-Issued New With Old Test5 EE")
+                .WithCrls("Basic Self-Issued Old Key CA CRL", "Basic Self-Issued Old Key Self-Issued Cert CRL")
+                .WithCAs("Basic Self-Issued Old Key CA Cert")
+                .WithCerts("Basic Self-Issued Old Key NewWithOld CA Cert")
+                .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
+                    $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
 
         /// <summary>4.5.6 Valid Basic Self-Issued CRL Signing Key Test6</summary>
@@ -911,16 +913,15 @@ namespace Org.BouncyCastle.Tests.Nist
         /// certificate signing private key has been used to sign a CRL that only covers the self-issued
         /// certificate.
         /// </remarks>
-        [Test, Ignore("CHECK we may be too strict here, \"Intermediate certificate lacks BasicConstraints\"")]
+        [Test]
         public void Test4_5_6()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
-                .WithEndEntity("Valid Basic SelfIssued CRL Signing Key Test6 EE")
-                .WithCrls("Basic SelfIssued CRL SigningKey CA CRL")
-                .WithCerts("Basic SelfIssued CRL Signing Key CRL Cert")
-                .WithCrls("Basic SelfIssued CRL SigningKey CRL Cert CRL")
-                .WithCerts("Basic SelfIssued CRL Signing Key CA Cert")
+                .WithEndEntity("Valid Basic Self-Issued CRL Signing Key Test6 EE")
+                .WithCrls("Basic Self-Issued CRL Signing Key CA CRL")
+                .WithCerts("Basic Self-Issued CRL Signing Key CRL Cert")
+                .WithCrls("Basic Self-Issued CRL Signing Key CRL Cert CRL")
+                .WithCAs("Basic Self-Issued CRL Signing Key CA Cert")
                 .DoTest();
         }
 
@@ -933,15 +934,17 @@ namespace Org.BouncyCastle.Tests.Nist
         /// certificate signing private key has been used to sign a CRL that only covers the self-issued
         /// certificate. The end entity's certificate has been revoked.
         /// </remarks>
-        [Test, Ignore("CHECK we may be too strict here, \"Intermediate certificate lacks BasicConstraints\"")]
+        [Test]
         public void Test4_5_7()
         {
-            // TODO[pkix] Resolve Ignore
+            var expectedDate = FormatRevocationDate(2001, 4, 19, 14, 57, 20);
             new PkitsTest()
-                .WithEndEntity("Invalid Basic SelfIssued CRL Signing Key Test7 EE")
-                .WithCrls("Basic SelfIssued CRL SigningKey CA CRL", "Basic SelfIssued CRL SigningKey CRL Cert CRL")
-                .WithCerts("Basic SelfIssued CRL Signing Key CRL Cert", "Basic SelfIssued CRL Signing Key CA Cert")
-                .DoExceptionTest(1, PkixCertPathValidatorReason.Revoked, "--");
+                .WithEndEntity("Invalid Basic Self-Issued CRL Signing Key Test7 EE")
+                .WithCrls("Basic Self-Issued CRL Signing Key CA CRL", "Basic Self-Issued CRL Signing Key CRL Cert CRL")
+                .WithCAs("Basic Self-Issued CRL Signing Key CA Cert")
+                .WithCerts("Basic Self-Issued CRL Signing Key CRL Cert")
+                .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
+                    $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
 
         /// <summary>4.5.8 Invalid Basic Self-Issued CRL Signing Key Test7</summary>
@@ -957,11 +960,11 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_5_8()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid Basic SelfIssued CRL Signing Key Test8 EE")
-                .WithCrls("Basic SelfIssued CRL SigningKey CA CRL")
-                .WithCerts("Basic SelfIssued CRL Signing Key CRL Cert")
-                .WithCrls("Basic SelfIssued CRL SigningKey CRL Cert CRL")
-                .WithCerts("Basic SelfIssued CRL Signing Key CA Cert")
+                .WithEndEntity("Invalid Basic Self-Issued CRL Signing Key Test8 EE")
+                .WithCrls("Basic Self-Issued CRL Signing Key CA CRL")
+                .WithCAs("Basic Self-Issued CRL Signing Key CRL Cert")
+                .WithCrls("Basic Self-Issued CRL Signing Key CRL Cert CRL")
+                .WithCAs("Basic Self-Issued CRL Signing Key CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.NotCACertificate,
                     "Intermediate certificate lacks BasicConstraints");
         }
@@ -976,7 +979,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Missing basicConstraints Test1 EE")
                 .WithCrls("Missing basicConstraints CA CRL")
-                .WithCerts("Missing basicConstraints CA Cert")
+                .WithCAs("Missing basicConstraints CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.NotCACertificate,
                     "Intermediate certificate lacks BasicConstraints");
         }
@@ -992,8 +995,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid cA False Test2 EE")
-                .WithCrls("basicConstraints Critical cA FalseCA CRL")
-                .WithCerts("basicConstraints Critical cA False CA Cert")
+                .WithCrls("basicConstraints Critical cA False CA CRL")
+                .WithCAs("basicConstraints Critical cA False CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.NotCACertificate, "Not a CA certificate");
         }
 
@@ -1010,8 +1013,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid cA False Test3 EE")
-                .WithCrls("basicConstraints Not CriticalcA False CA CRL")
-                .WithCerts("basicConstraints Not Critical cA False CA Cert")
+                .WithCrls("basicConstraints Not Critical cA False CA CRL")
+                .WithCAs("basicConstraints Not Critical cA False CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.NotCACertificate, "Not a CA certificate");
         }
 
@@ -1026,7 +1029,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid basicConstraints Not Critical Test4 EE")
                 .WithCrls("basicConstraints Not Critical CA CRL")
-                .WithCerts("basicConstraints Not Critical CA Cert")
+                .WithCAs("basicConstraints Not Critical CA Cert")
                 .DoTest();
         }
 
@@ -1042,7 +1045,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid pathLenConstraint Test5 EE")
                 .WithCrls("pathLenConstraint0 subCA CRL", "pathLenConstraint0 CA CRL")
-                .WithCerts("pathLenConstraint0 subCA Cert", "pathLenConstraint0 CA Cert")
+                .WithCAs("pathLenConstraint0 subCA Cert", "pathLenConstraint0 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.PathTooLong, "Max path length not greater than zero");
         }
 
@@ -1058,7 +1061,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid pathLenConstraint Test6 EE")
                 .WithCrls("pathLenConstraint0 subCA CRL", "pathLenConstraint0 CA CRL")
-                .WithCerts("pathLenConstraint0 subCA Cert", "pathLenConstraint0 CA Cert")
+                .WithCAs("pathLenConstraint0 subCA Cert", "pathLenConstraint0 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.PathTooLong, "Max path length not greater than zero");
         }
 
@@ -1074,7 +1077,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid pathLenConstraint Test7 EE")
                 .WithCrls("pathLenConstraint0 CA CRL")
-                .WithCerts("pathLenConstraint0 CA Cert")
+                .WithCAs("pathLenConstraint0 CA Cert")
                 .DoTest();
         }
 
@@ -1090,7 +1093,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid pathLenConstraint Test8 EE")
                 .WithCrls("pathLenConstraint0 CA CRL")
-                .WithCerts("pathLenConstraint0 CA Cert")
+                .WithCAs("pathLenConstraint0 CA Cert")
                 .DoTest();
         }
 
@@ -1107,7 +1110,7 @@ namespace Org.BouncyCastle.Tests.Nist
                 .WithEndEntity("Invalid pathLenConstraint Test9 EE")
                 .WithCrls("pathLenConstraint6 subsubCA00 CRL", "pathLenConstraint6 subCA0 CRL",
                     "pathLenConstraint6 CA CRL")
-                .WithCerts("pathLenConstraint6 subsubCA00 Cert", "pathLenConstraint6 subCA0 Cert",
+                .WithCAs("pathLenConstraint6 subsubCA00 Cert", "pathLenConstraint6 subCA0 Cert",
                     "pathLenConstraint6 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.PathTooLong, "Max path length not greater than zero");
         }
@@ -1125,7 +1128,7 @@ namespace Org.BouncyCastle.Tests.Nist
                 .WithEndEntity("Invalid pathLenConstraint Test10 EE")
                 .WithCrls("pathLenConstraint6 subsubCA00 CRL", "pathLenConstraint6 subCA0 CRL",
                     "pathLenConstraint6 CA CRL")
-                .WithCerts("pathLenConstraint6 subsubCA00 Cert", "pathLenConstraint6 subCA0 Cert",
+                .WithCAs("pathLenConstraint6 subsubCA00 Cert", "pathLenConstraint6 subCA0 Cert",
                     "pathLenConstraint6 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.PathTooLong, "Max path length not greater than zero");
         }
@@ -1142,9 +1145,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid pathLenConstraint Test11 EE")
-                .WithCrls("pathLenConstraint6subsubsubCA11X CRL", "pathLenConstraint6 subsubCA11 CRL",
+                .WithCrls("pathLenConstraint6 subsubsubCA11X CRL", "pathLenConstraint6 subsubCA11 CRL",
                     "pathLenConstraint6 subCA1 CRL", "pathLenConstraint6 CA CRL")
-                .WithCerts("pathLenConstraint6 subsubsubCA11X Cert", "pathLenConstraint6 subsubCA11 Cert",
+                .WithCAs("pathLenConstraint6 subsubsubCA11X Cert", "pathLenConstraint6 subsubCA11 Cert",
                     "pathLenConstraint6 subCA1 Cert", "pathLenConstraint6 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.PathTooLong, "Max path length not greater than zero");
         }
@@ -1161,9 +1164,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid pathLenConstraint Test12 EE")
-                .WithCrls("pathLenConstraint6subsubsubCA11X CRL", "pathLenConstraint6 subsubCA11 CRL",
+                .WithCrls("pathLenConstraint6 subsubsubCA11X CRL", "pathLenConstraint6 subsubCA11 CRL",
                     "pathLenConstraint6 subCA1 CRL", "pathLenConstraint6 CA CRL")
-                .WithCerts("pathLenConstraint6 subsubsubCA11X Cert", "pathLenConstraint6 subsubCA11 Cert",
+                .WithCAs("pathLenConstraint6 subsubsubCA11X Cert", "pathLenConstraint6 subsubCA11 Cert",
                     "pathLenConstraint6 subCA1 Cert", "pathLenConstraint6 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.PathTooLong, "Max path length not greater than zero");
         }
@@ -1180,9 +1183,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid pathLenConstraint Test13 EE")
-                .WithCrls("pathLenConstraint6subsubsubCA41X CRL", "pathLenConstraint6 subsubCA41 CRL",
+                .WithCrls("pathLenConstraint6 subsubsubCA41X CRL", "pathLenConstraint6 subsubCA41 CRL",
                     "pathLenConstraint6 subCA4 CRL", "pathLenConstraint6 CA CRL")
-                .WithCerts("pathLenConstraint6 subsubsubCA41X Cert", "pathLenConstraint6 subsubCA41 Cert",
+                .WithCAs("pathLenConstraint6 subsubsubCA41X Cert", "pathLenConstraint6 subsubCA41 Cert",
                     "pathLenConstraint6 subCA4 Cert", "pathLenConstraint6 CA Cert")
                 .DoTest();
         }
@@ -1199,9 +1202,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid pathLenConstraint Test14 EE")
-                .WithCrls("pathLenConstraint6subsubsubCA41X CRL", "pathLenConstraint6 subsubCA41 CRL",
+                .WithCrls("pathLenConstraint6 subsubsubCA41X CRL", "pathLenConstraint6 subsubCA41 CRL",
                     "pathLenConstraint6 subCA4 CRL", "pathLenConstraint6 CA CRL")
-                .WithCerts("pathLenConstraint6 subsubsubCA41X Cert", "pathLenConstraint6 subsubCA41 Cert",
+                .WithCAs("pathLenConstraint6 subsubsubCA41X Cert", "pathLenConstraint6 subsubCA41 Cert",
                     "pathLenConstraint6 subCA4 Cert", "pathLenConstraint6 CA Cert")
                 .DoTest();
         }
@@ -1216,8 +1219,8 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_6_15()
         {
             new PkitsTest()
-                .WithEndEntity("Valid SelfIssued pathLenConstraint Test15 EE")
-                .WithCerts("pathLenConstraint0 SelfIssued CA Cert", "pathLenConstraint0 CA Cert")
+                .WithEndEntity("Valid Self-Issued pathLenConstraint Test15 EE")
+                .WithCAs("pathLenConstraint0 Self-Issued CA Cert", "pathLenConstraint0 CA Cert")
                 .WithCrls("pathLenConstraint0 CA CRL")
                 .DoTest();
         }
@@ -1233,9 +1236,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_6_16()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued pathLenConstraint Test16 EE")
+                .WithEndEntity("Invalid Self-Issued pathLenConstraint Test16 EE")
                 .WithCrls("pathLenConstraint0 subCA2 CRL", "pathLenConstraint0 CA CRL")
-                .WithCerts("pathLenConstraint0 subCA2 Cert", "pathLenConstraint0 SelfIssued CA Cert",
+                .WithCAs("pathLenConstraint0 subCA2 Cert", "pathLenConstraint0 Self-Issued CA Cert",
                     "pathLenConstraint0 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.PathTooLong, "Max path length not greater than zero");
         }
@@ -1251,9 +1254,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_6_17()
         {
             new PkitsTest()
-                .WithEndEntity("Valid SelfIssued pathLenConstraint Test17 EE")
-                .WithCerts("pathLenConstraint1 SelfIssued subCA Cert", "pathLenConstraint1 subCA Cert",
-                    "pathLenConstraint1 SelfIssued CA Cert", "pathLenConstraint1 CA Cert")
+                .WithEndEntity("Valid Self-Issued pathLenConstraint Test17 EE")
+                .WithCAs("pathLenConstraint1 Self-Issued subCA Cert", "pathLenConstraint1 subCA Cert",
+                    "pathLenConstraint1 Self-Issued CA Cert", "pathLenConstraint1 CA Cert")
                 .WithCrls("pathLenConstraint1 subCA CRL", "pathLenConstraint1 CA CRL")
                 .DoTest();
         }
@@ -1268,8 +1271,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid keyUsage Critical keyCertSign False Test1 EE")
-                .WithCrls("keyUsage Critical keyCertSignFalse CA CRL")
-                .WithCerts("keyUsage Critical keyCertSign False CA Cert")
+                .WithCrls("keyUsage Critical keyCertSign False CA CRL")
+                .WithCAs("keyUsage Critical keyCertSign False CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidKeyUsage,
                     "Issuer certificate keyusage extension is critical and does not permit key signing.");
         }
@@ -1284,8 +1287,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid keyUsage Not Critical keyCertSign False Test2 EE")
-                .WithCrls("keyUsage Not CriticalkeyCertSign False CA CRL")
-                .WithCerts("keyUsage Not Critical keyCertSign False CA Cert")
+                .WithCrls("keyUsage Not Critical keyCertSign False CA CRL")
+                .WithCAs("keyUsage Not Critical keyCertSign False CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidKeyUsage,
                     "Issuer certificate keyusage extension is critical and does not permit key signing.");
         }
@@ -1300,7 +1303,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid keyUsage Not Critical Test3 EE")
                 .WithCrls("keyUsage Not Critical CA CRL")
-                .WithCerts("keyUsage Not Critical CA Cert")
+                .WithCAs("keyUsage Not Critical CA Cert")
                 .DoTest();
         }
 
@@ -1314,8 +1317,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid keyUsage Critical cRLSign False Test4 EE")
-                .WithCrls("keyUsage Critical cRLSign False CACRL")
-                .WithCerts("keyUsage Critical cRLSign False CA Cert")
+                .WithCrls("keyUsage Critical cRLSign False CA CRL")
+                .WithCAs("keyUsage Critical cRLSign False CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "Issuer certificate key usage extension does not permit CRL signing.");
         }
@@ -1330,8 +1333,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid keyUsage Not Critical cRLSign False Test5 EE")
-                .WithCrls("keyUsage Not Critical cRLSignFalse CA CRL")
-                .WithCerts("keyUsage Not Critical cRLSign False CA Cert")
+                .WithCrls("keyUsage Not Critical cRLSign False CA CRL")
+                .WithCAs("keyUsage Not Critical cRLSign False CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "Issuer certificate key usage extension does not permit CRL signing.");
         }
@@ -1359,7 +1362,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Certificate Path Test1 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .WithExplicitPolicyRequired(true)
                 .DoTest();
 
@@ -1367,7 +1370,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Certificate Path Test1 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .WithExplicitPolicyRequired(true)
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
@@ -1376,7 +1379,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Certificate Path Test1 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .WithExplicitPolicyRequired(true)
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
@@ -1385,7 +1388,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Certificate Path Test1 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .WithExplicitPolicyRequired(true)
                 .WithPoliciesByName("NIST-test-policy-1", "NIST-test-policy-2")
                 .DoTest();
@@ -1407,14 +1410,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("All Certificates No Policies Test2 EE")
                 .WithCrls("No Policies CA CRL")
-                .WithCerts("No Policies CA Cert")
+                .WithCAs("No Policies CA Cert")
                 .DoTest();
 
             // 2
             new PkitsTest()
                 .WithEndEntity("All Certificates No Policies Test2 EE")
                 .WithCrls("No Policies CA CRL")
-                .WithCerts("No Policies CA Cert")
+                .WithCAs("No Policies CA Cert")
                 .WithExplicitPolicyRequired(true)
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -1438,13 +1441,13 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Different Policies Test3 EE")
                 .WithCrls("Policies P2 subCA CRL", "Good CA CRL")
-                .WithCerts("Policies P2 subCA Cert", "Good CA Cert")
+                .WithCAs("Policies P2 subCA Cert", "Good CA Cert")
                 .DoTest();
 
             new PkitsTest()
                 .WithEndEntity("Different Policies Test3 EE")
                 .WithCrls("Policies P2 subCA CRL", "Good CA CRL")
-                .WithCerts("Policies P2 subCA Cert", "Good CA Cert")
+                .WithCAs("Policies P2 subCA Cert", "Good CA Cert")
                 .WithExplicitPolicyRequired(true)
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -1452,7 +1455,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Different Policies Test3 EE")
                 .WithCrls("Policies P2 subCA CRL", "Good CA CRL")
-                .WithCerts("Policies P2 subCA Cert", "Good CA Cert")
+                .WithCAs("Policies P2 subCA Cert", "Good CA Cert")
                 .WithExplicitPolicyRequired(true)
                 .WithPoliciesByName("NIST-test-policy-1", "NIST-test-policy-2")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy,
@@ -1470,7 +1473,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Different Policies Test4 EE")
                 .WithCrls("Good subCA CRL", "Good CA CRL")
-                .WithCerts("Good subCA Cert", "Good CA Cert")
+                .WithCAs("Good subCA Cert", "Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -1485,7 +1488,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Different Policies Test5 EE")
                 .WithCrls("Policies P2 subCA2 CRL", "Good CA CRL")
-                .WithCerts("Policies P2 subCA2 Cert", "Good CA Cert")
+                .WithCAs("Policies P2 subCA2 Cert", "Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -1508,16 +1511,16 @@ namespace Org.BouncyCastle.Tests.Nist
             // 1
             new PkitsTest()
                 .WithEndEntity("Overlapping Policies Test6 EE")
-                .WithCrls("Policies P1234 subsubCAP123P12CRL", "Policies P1234 subCAP123 CRL", "Policies P1234 CA CRL")
-                .WithCerts("Policies P1234 subsubCAP123P12 Cert", "Policies P1234 subCAP123 Cert",
+                .WithCrls("Policies P1234 subsubCAP123P12 CRL", "Policies P1234 subCAP123 CRL", "Policies P1234 CA CRL")
+                .WithCAs("Policies P1234 subsubCAP123P12 Cert", "Policies P1234 subCAP123 Cert",
                     "Policies P1234 CA Cert")
                 .DoTest();
 
             // 2
             new PkitsTest()
                 .WithEndEntity("Overlapping Policies Test6 EE")
-                .WithCrls("Policies P1234 subsubCAP123P12CRL", "Policies P1234 subCAP123 CRL", "Policies P1234 CA CRL")
-                .WithCerts("Policies P1234 subsubCAP123P12 Cert", "Policies P1234 subCAP123 Cert",
+                .WithCrls("Policies P1234 subsubCAP123P12 CRL", "Policies P1234 subCAP123 CRL", "Policies P1234 CA CRL")
+                .WithCAs("Policies P1234 subsubCAP123P12 Cert", "Policies P1234 subCAP123 Cert",
                     "Policies P1234 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
@@ -1525,8 +1528,8 @@ namespace Org.BouncyCastle.Tests.Nist
             // 3
             new PkitsTest()
                 .WithEndEntity("Overlapping Policies Test6 EE")
-                .WithCrls("Policies P1234 subsubCAP123P12CRL", "Policies P1234 subCAP123 CRL", "Policies P1234 CA CRL")
-                .WithCerts("Policies P1234 subsubCAP123P12 Cert", "Policies P1234 subCAP123 Cert",
+                .WithCrls("Policies P1234 subsubCAP123P12 CRL", "Policies P1234 subCAP123 CRL", "Policies P1234 CA CRL")
+                .WithCAs("Policies P1234 subsubCAP123P12 Cert", "Policies P1234 subCAP123 Cert",
                     "Policies P1234 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
@@ -1543,7 +1546,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Different Policies Test7 EE")
                 .WithCrls("Policies P123 subsubCAP12P1 CRL", "Policies P123 subCAP12 CRL", "Policies P123 CA CRL")
-                .WithCerts("Policies P123 subsubCAP12P1 Cert", "Policies P123 subCAP12 Cert", "Policies P123 CA Cert")
+                .WithCAs("Policies P123 subsubCAP12P1 Cert", "Policies P123 subCAP12 Cert", "Policies P123 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -1559,7 +1562,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Different Policies Test8 EE")
                 .WithCrls("Policies P12 subsubCAP1P2 CRL", "Policies P12 subCAP1 CRL", "Policies P12 CA CRL")
-                .WithCerts("Policies P12 subsubCAP1P2 Cert", "Policies P12 subCAP1 Cert", "Policies P12 CA Cert")
+                .WithCAs("Policies P12 subsubCAP1P2 Cert", "Policies P12 subCAP1 Cert", "Policies P12 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -1574,9 +1577,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Different Policies Test9 EE")
-                .WithCrls("Policies P123subsubsubCAP12P2P1 CRL", "Policies P123 subsubCAP2P2 CRL",
+                .WithCrls("Policies P123 subsubsubCAP12P2P1 CRL", "Policies P123 subsubCAP2P2 CRL",
                     "Policies P123 subCAP12 CRL", "Policies P123 CA CRL")
-                .WithCerts("Policies P123 subsubsubCAP12P2P1 Cert", "Policies P123 subsubCAP12P2 Cert",
+                .WithCAs("Policies P123 subsubsubCAP12P2P1 Cert", "Policies P123 subsubCAP12P2 Cert",
                     "Policies P123 subCAP12 Cert", "Policies P123 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -1600,14 +1603,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("All Certificates Same Policies Test10 EE")
                 .WithCrls("Policies P12 CA CRL")
-                .WithCerts("Policies P12 CA Cert")
+                .WithCAs("Policies P12 CA Cert")
                 .DoTest();
 
             // 2
             new PkitsTest()
                 .WithEndEntity("All Certificates Same Policies Test10 EE")
                 .WithCrls("Policies P12 CA CRL")
-                .WithCerts("Policies P12 CA Cert")
+                .WithCAs("Policies P12 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
@@ -1615,7 +1618,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("All Certificates Same Policies Test10 EE")
                 .WithCrls("Policies P12 CA CRL")
-                .WithCerts("Policies P12 CA Cert")
+                .WithCAs("Policies P12 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoTest();
         }
@@ -1635,14 +1638,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("All Certificates anyPolicy Test11 EE")
                 .WithCrls("anyPolicy CA CRL")
-                .WithCerts("anyPolicy CA Cert")
+                .WithCAs("anyPolicy CA Cert")
                 .DoTest();
 
             // 2
             new PkitsTest()
                 .WithEndEntity("All Certificates anyPolicy Test11 EE")
                 .WithCrls("anyPolicy CA CRL")
-                .WithCerts("anyPolicy CA Cert")
+                .WithCAs("anyPolicy CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
         }
@@ -1657,7 +1660,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Different Policies Test12 EE")
                 .WithCrls("Policies P3 CA CRL")
-                .WithCerts("Policies P3 CA Cert")
+                .WithCAs("Policies P3 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -1681,7 +1684,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("All Certificates Same Policies Test13 EE")
                 .WithCrls("Policies P123 CA CRL")
-                .WithCerts("Policies P123 CA Cert")
+                .WithCAs("Policies P123 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
@@ -1689,7 +1692,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("All Certificates Same Policies Test13 EE")
                 .WithCrls("Policies P123 CA CRL")
-                .WithCerts("Policies P123 CA Cert")
+                .WithCAs("Policies P123 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoTest();
 
@@ -1697,7 +1700,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("All Certificates Same Policies Test13 EE")
                 .WithCrls("Policies P123 CA CRL")
-                .WithCerts("Policies P123 CA Cert")
+                .WithCAs("Policies P123 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-3")
                 .DoTest();
         }
@@ -1719,7 +1722,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("AnyPolicy Test14 EE")
                 .WithCrls("anyPolicy CA CRL")
-                .WithCerts("anyPolicy CA Cert")
+                .WithCAs("anyPolicy CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
@@ -1727,7 +1730,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("AnyPolicy Test14 EE")
                 .WithCrls("anyPolicy CA CRL")
-                .WithCerts("anyPolicy CA Cert")
+                .WithCAs("anyPolicy CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
         }
@@ -1769,7 +1772,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("User Notice Qualifier Test16 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
         }
@@ -1790,7 +1793,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("User Notice Qualifier Test17 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
         }
@@ -1817,14 +1820,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("User Notice Qualifier Test18 EE")
                 .WithCrls("Policies P12 CA CRL")
-                .WithCerts("Policies P12 CA Cert")
+                .WithCAs("Policies P12 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
             new PkitsTest()
                 .WithEndEntity("User Notice Qualifier Test18 EE")
                 .WithCrls("Policies P12 CA CRL")
-                .WithCerts("Policies P12 CA Cert")
+                .WithCAs("Policies P12 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoTest();
         }
@@ -1858,7 +1861,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("CPS Pointer Qualifier Test20 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert")
+                .WithCAs("Good CA Cert")
                 .DoTest();
         }
 
@@ -1873,9 +1876,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid requireExplicitPolicy Test1 EE")
-                .WithCrls("requireExplicitPolicy10subsubsubCA CRL", "requireExplicitPolicy10 subsubCACRL",
+                .WithCrls("requireExplicitPolicy10 subsubsubCA CRL", "requireExplicitPolicy10 subsubCA CRL",
                     "requireExplicitPolicy10 subCA CRL", "requireExplicitPolicy10 CA CRL")
-                .WithCerts("requireExplicitPolicy10 subsubsubCA Cert", "requireExplicitPolicy10 subsubCA Cert",
+                .WithCAs("requireExplicitPolicy10 subsubsubCA Cert", "requireExplicitPolicy10 subsubCA Cert",
                     "requireExplicitPolicy10 subCA Cert", "requireExplicitPolicy10 CA Cert")
                 .DoTest();
         }
@@ -1891,9 +1894,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid requireExplicitPolicy Test2 EE")
-                .WithCrls("requireExplicitPolicy5 subsubsubCACRL", "requireExplicitPolicy5 subsubCA CRL",
+                .WithCrls("requireExplicitPolicy5 subsubsubCA CRL", "requireExplicitPolicy5 subsubCA CRL",
                     "requireExplicitPolicy5 subCA CRL", "requireExplicitPolicy5 CA CRL")
-                .WithCerts("requireExplicitPolicy5 subsubsubCA Cert", "requireExplicitPolicy5 subsubCA Cert",
+                .WithCAs("requireExplicitPolicy5 subsubsubCA Cert", "requireExplicitPolicy5 subsubCA Cert",
                     "requireExplicitPolicy5 subCA Cert", "requireExplicitPolicy5 CA Cert")
                 .DoTest();
         }
@@ -1909,9 +1912,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid requireExplicitPolicy Test3 EE")
-                .WithCrls("requireExplicitPolicy4 subsubsubCACRL", "requireExplicitPolicy4 subsubCA CRL",
+                .WithCrls("requireExplicitPolicy4 subsubsubCA CRL", "requireExplicitPolicy4 subsubCA CRL",
                     "requireExplicitPolicy4 subCA CRL", "requireExplicitPolicy4 CA CRL")
-                .WithCerts("requireExplicitPolicy4 subsubsubCA Cert", "requireExplicitPolicy4 subsubCA Cert",
+                .WithCAs("requireExplicitPolicy4 subsubsubCA Cert", "requireExplicitPolicy4 subsubCA Cert",
                     "requireExplicitPolicy4 subCA Cert", "requireExplicitPolicy4 CA Cert")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
         }
@@ -1927,9 +1930,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid requireExplicitPolicy Test4 EE")
-                .WithCrls("requireExplicitPolicy0 subsubsubCACRL", "requireExplicitPolicy0 subsubCA CRL",
+                .WithCrls("requireExplicitPolicy0 subsubsubCA CRL", "requireExplicitPolicy0 subsubCA CRL",
                     "requireExplicitPolicy0 subCA CRL", "requireExplicitPolicy0 CA CRL")
-                .WithCerts("requireExplicitPolicy0 subsubsubCA Cert", "requireExplicitPolicy0 subsubCA Cert",
+                .WithCAs("requireExplicitPolicy0 subsubsubCA Cert", "requireExplicitPolicy0 subsubCA Cert",
                     "requireExplicitPolicy0 subCA Cert", "requireExplicitPolicy0 CA Cert")
                 .DoTest();
         }
@@ -1948,9 +1951,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid requireExplicitPolicy Test5 EE")
-                .WithCrls("requireExplicitPolicy7subsubsubCARE2RE4 CRL", "requireExplicitPolicy7subsubCARE2RE4 CRL",
+                .WithCrls("requireExplicitPolicy7 subsubsubCARE2RE4 CRL", "requireExplicitPolicy7 subsubCARE2RE4 CRL",
                     "requireExplicitPolicy7 subCARE2 CRL", "requireExplicitPolicy7 CA CRL")
-                .WithCerts("requireExplicitPolicy7 subsubsubCARE2RE4 Cert",
+                .WithCAs("requireExplicitPolicy7 subsubsubCARE2RE4 Cert",
                     "requireExplicitPolicy7 subsubCARE2RE4 Cert", "requireExplicitPolicy7 subCARE2 Cert",
                     "requireExplicitPolicy7 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
@@ -1967,8 +1970,8 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_9_6()
         {
             new PkitsTest()
-                .WithEndEntity("Valid SelfIssued requireExplicitPolicy Test6 EE")
-                .WithCerts("requireExplicitPolicy2 SelfIssued CA Cert", "requireExplicitPolicy2 CA Cert")
+                .WithEndEntity("Valid Self-Issued requireExplicitPolicy Test6 EE")
+                .WithCAs("requireExplicitPolicy2 Self-Issued CA Cert", "requireExplicitPolicy2 CA Cert")
                 .WithCrls("requireExplicitPolicy2 CA CRL")
                 .DoTest();
         }
@@ -1984,9 +1987,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_9_7()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued requireExplicitPolicy Test7 EE")
+                .WithEndEntity("Invalid Self-Issued requireExplicitPolicy Test7 EE")
                 .WithCrls("requireExplicitPolicy2 subCA CRL", "requireExplicitPolicy2 CA CRL")
-                .WithCerts("requireExplicitPolicy2 subCA Cert", "requireExplicitPolicy2 SelfIssued CA Cert",
+                .WithCAs("requireExplicitPolicy2 subCA Cert", "requireExplicitPolicy2 Self-Issued CA Cert",
                     "requireExplicitPolicy2 CA Cert")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
         }
@@ -2002,9 +2005,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_9_8()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued requireExplicitPolicy Test8 EE")
-                .WithCerts("requireExplicitPolicy2 SelfIssued subCA Cert", "requireExplicitPolicy2 subCA Cert",
-                    "requireExplicitPolicy2 SelfIssued CA Cert", "requireExplicitPolicy2 CA Cert")
+                .WithEndEntity("Invalid Self-Issued requireExplicitPolicy Test8 EE")
+                .WithCAs("requireExplicitPolicy2 Self-Issued subCA Cert", "requireExplicitPolicy2 subCA Cert",
+                    "requireExplicitPolicy2 Self-Issued CA Cert", "requireExplicitPolicy2 CA Cert")
                 .WithCrls("requireExplicitPolicy2 subCA CRL", "requireExplicitPolicy2 CA CRL")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
         }
@@ -2027,21 +2030,21 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test1 EE")
                 .WithCrls("Mapping 1to2 CA CRL")
-                .WithCerts("Mapping 1to2 CA Cert")
+                .WithCAs("Mapping 1to2 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test1 EE")
                 .WithCrls("Mapping 1to2 CA CRL")
-                .WithCerts("Mapping 1to2 CA Cert")
+                .WithCAs("Mapping 1to2 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
 
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test1 EE")
                 .WithCrls("Mapping 1to2 CA CRL")
-                .WithCerts("Mapping 1to2 CA Cert")
+                .WithCAs("Mapping 1to2 CA Cert")
                 .WithPolicyMappingInhibited(true)
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2062,14 +2065,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Policy Mapping Test2 EE")
                 .WithCrls("Mapping 1to2 CA CRL")
-                .WithCerts("Mapping 1to2 CA Cert")
+                .WithCAs("Mapping 1to2 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
 
             new PkitsTest()
                 .WithEndEntity("Invalid Policy Mapping Test2 EE")
                 .WithCrls("Mapping 1to2 CA CRL")
-                .WithCerts("Mapping 1to2 CA Cert")
+                .WithCAs("Mapping 1to2 CA Cert")
                 .WithPolicyMappingInhibited(true)
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2090,14 +2093,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test3 EE")
                 .WithCrls("P12 Mapping 1to3 subsubCA CRL", "P12 Mapping 1to3 subCA CRL", "P12 Mapping 1to3 CA CRL")
-                .WithCerts("P12 Mapping 1to3 subsubCA Cert", "P12 Mapping 1to3 subCA Cert", "P12 Mapping 1to3 CA Cert")
+                .WithCAs("P12 Mapping 1to3 subsubCA Cert", "P12 Mapping 1to3 subCA Cert", "P12 Mapping 1to3 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
 
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test3 EE")
                 .WithCrls("P12 Mapping 1to3 subsubCA CRL", "P12 Mapping 1to3 subCA CRL", "P12 Mapping 1to3 CA CRL")
-                .WithCerts("P12 Mapping 1to3 subsubCA Cert", "P12 Mapping 1to3 subCA Cert", "P12 Mapping 1to3 CA Cert")
+                .WithCAs("P12 Mapping 1to3 subsubCA Cert", "P12 Mapping 1to3 subCA Cert", "P12 Mapping 1to3 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoTest();
         }
@@ -2112,7 +2115,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Policy Mapping Test4 EE")
                 .WithCrls("P12 Mapping 1to3 subsubCA CRL", "P12 Mapping 1to3 subCA CRL", "P12 Mapping 1to3 CA CRL")
-                .WithCerts("P12 Mapping 1to3 subsubCA Cert", "P12 Mapping 1to3 subCA Cert", "P12 Mapping 1to3 CA Cert")
+                .WithCAs("P12 Mapping 1to3 subsubCA Cert", "P12 Mapping 1to3 subCA Cert", "P12 Mapping 1to3 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2132,14 +2135,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test5 EE")
                 .WithCrls("P1 Mapping 1to234 subCA CRL", "P1 Mapping 1to234 CA CRL")
-                .WithCerts("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
+                .WithCAs("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test5 EE")
                 .WithCrls("P1 Mapping 1to234 subCA CRL", "P1 Mapping 1to234 CA CRL")
-                .WithCerts("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
+                .WithCAs("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-6")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
         }
@@ -2159,14 +2162,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test6 EE")
                 .WithCrls("P1 Mapping 1to234 subCA CRL", "P1 Mapping 1to234 CA CRL")
-                .WithCerts("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
+                .WithCAs("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test6 EE")
                 .WithCrls("P1 Mapping 1to234 subCA CRL", "P1 Mapping 1to234 CA CRL")
-                .WithCerts("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
+                .WithCAs("P1 Mapping 1to234 subCA Cert", "P1 Mapping 1to234 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-6")
                 .DoExceptionTest(-1, PkixCertPathValidatorReason.InvalidPolicy, "Path processing failed on policy.");
         }
@@ -2185,7 +2188,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Mapping From anyPolicy Test7 EE")
                 .WithCrls("Mapping From anyPolicy CA CRL")
-                .WithCerts("Mapping From anyPolicy CA Cert")
+                .WithCAs("Mapping From anyPolicy CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy, "IssuerDomainPolicy is anyPolicy");
         }
 
@@ -2203,7 +2206,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid Mapping To anyPolicy Test8 EE")
                 .WithCrls("Mapping To anyPolicy CA CRL")
-                .WithCerts("Mapping To anyPolicy CA Cert")
+                .WithCAs("Mapping To anyPolicy CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy, "SubjectDomainPolicy is anyPolicy");
         }
 
@@ -2218,7 +2221,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test9 EE")
                 .WithCrls("PanyPolicy Mapping 1to2 CA CRL")
-                .WithCerts("PanyPolicy Mapping 1to2 CA Cert")
+                .WithCAs("PanyPolicy Mapping 1to2 CA Cert")
                 .DoTest();
         }
 
@@ -2233,8 +2236,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid Policy Mapping Test10 EE")
-                .WithCrls("Good subCA PanyPolicyMapping 1to2 CA CRL", "Good CA CRL")
-                .WithCerts("Good subCA PanyPolicy Mapping 1to2 CA Cert", "Good CA Cert")
+                .WithCrls("Good subCA PanyPolicy Mapping 1to2 CA CRL", "Good CA CRL")
+                .WithCAs("Good subCA PanyPolicy Mapping 1to2 CA Cert", "Good CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2250,8 +2253,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test11 EE")
-                .WithCrls("Good subCA PanyPolicyMapping 1to2 CA CRL", "Good CA CRL")
-                .WithCerts("Good subCA PanyPolicy Mapping 1to2 CA Cert", "Good CA Cert")
+                .WithCrls("Good subCA PanyPolicy Mapping 1to2 CA CRL", "Good CA CRL")
+                .WithCAs("Good subCA PanyPolicy Mapping 1to2 CA Cert", "Good CA Cert")
                 .DoTest();
         }
 
@@ -2274,14 +2277,14 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test12 EE")
                 .WithCrls("P12 Mapping 1to3 CA CRL")
-                .WithCerts("P12 Mapping 1to3 CA Cert")
+                .WithCAs("P12 Mapping 1to3 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-1")
                 .DoTest();
 
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test12 EE")
                 .WithCrls("P12 Mapping 1to3 CA CRL")
-                .WithCerts("P12 Mapping 1to3 CA Cert")
+                .WithCAs("P12 Mapping 1to3 CA Cert")
                 .WithPoliciesByName("NIST-test-policy-2")
                 .DoTest();
         }
@@ -2298,7 +2301,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test13 EE")
                 .WithCrls("P1anyPolicy Mapping 1to2 CA CRL")
-                .WithCerts("P1anyPolicy Mapping 1to2 CA Cert")
+                .WithCAs("P1anyPolicy Mapping 1to2 CA Cert")
                 .DoTest();
         }
 
@@ -2314,7 +2317,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid Policy Mapping Test14 EE")
                 .WithCrls("P1anyPolicy Mapping 1to2 CA CRL")
-                .WithCerts("P1anyPolicy Mapping 1to2 CA Cert")
+                .WithCAs("P1anyPolicy Mapping 1to2 CA Cert")
                 .DoTest();
         }
 
@@ -2331,7 +2334,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitPolicyMapping Test1 EE")
                 .WithCrls("inhibitPolicyMapping0 subCA CRL", "inhibitPolicyMapping0 CA CRL")
-                .WithCerts("inhibitPolicyMapping0 subCA Cert", "inhibitPolicyMapping0 CA Cert")
+                .WithCAs("inhibitPolicyMapping0 subCA Cert", "inhibitPolicyMapping0 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2348,8 +2351,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid inhibitPolicyMapping Test2 EE")
-                .WithCrls("inhibitPolicyMapping1 P12 subCACRL", "inhibitPolicyMapping1 P12 CA CRL")
-                .WithCerts("inhibitPolicyMapping1 P12 subCA Cert", "inhibitPolicyMapping1 P12 CA Cert")
+                .WithCrls("inhibitPolicyMapping1 P12 subCA CRL", "inhibitPolicyMapping1 P12 CA CRL")
+                .WithCAs("inhibitPolicyMapping1 P12 subCA Cert", "inhibitPolicyMapping1 P12 CA Cert")
                 .DoTest();
         }
 
@@ -2367,9 +2370,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitPolicyMapping Test3 EE")
-                .WithCrls("inhibitPolicyMapping1 P12subsubCA CRL", "inhibitPolicyMapping1 P12 subCACRL",
+                .WithCrls("inhibitPolicyMapping1 P12 subsubCA CRL", "inhibitPolicyMapping1 P12 subCA CRL",
                     "inhibitPolicyMapping1 P12 CA CRL")
-                .WithCerts("inhibitPolicyMapping1 P12 subsubCA Cert", "inhibitPolicyMapping1 P12 subCA Cert",
+                .WithCAs("inhibitPolicyMapping1 P12 subsubCA Cert", "inhibitPolicyMapping1 P12 subCA Cert",
                     "inhibitPolicyMapping1 P12 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2389,9 +2392,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid inhibitPolicyMapping Test4 EE")
-                .WithCrls("inhibitPolicyMapping1 P12subsubCA CRL", "inhibitPolicyMapping1 P12 subCACRL",
+                .WithCrls("inhibitPolicyMapping1 P12 subsubCA CRL", "inhibitPolicyMapping1 P12 subCA CRL",
                     "inhibitPolicyMapping1 P12 CA CRL")
-                .WithCerts("inhibitPolicyMapping1 P12 subsubCA Cert", "inhibitPolicyMapping1 P12 subCA Cert",
+                .WithCAs("inhibitPolicyMapping1 P12 subsubCA Cert", "inhibitPolicyMapping1 P12 subCA Cert",
                     "inhibitPolicyMapping1 P12 CA Cert")
                 .DoTest();
         }
@@ -2410,9 +2413,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitPolicyMapping Test5 EE")
-                .WithCrls("inhibitPolicyMapping5subsubsubCA CRL", "inhibitPolicyMapping5 subsubCA CRL",
+                .WithCrls("inhibitPolicyMapping5 subsubsubCA CRL", "inhibitPolicyMapping5 subsubCA CRL",
                     "inhibitPolicyMapping5 subCA CRL", "inhibitPolicyMapping5 CA CRL")
-                .WithCerts("inhibitPolicyMapping5 subsubsubCA Cert", "inhibitPolicyMapping5 subsubCA Cert",
+                .WithCAs("inhibitPolicyMapping5 subsubsubCA Cert", "inhibitPolicyMapping5 subsubCA Cert",
                     "inhibitPolicyMapping5 subCA Cert", "inhibitPolicyMapping5 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2432,9 +2435,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitPolicyMapping Test6 EE")
-                .WithCrls("inhibitPolicyMapping1 P12subsubCAIPM5 CRL", "inhibitPolicyMapping1 P12subCAIPM5 CRL",
+                .WithCrls("inhibitPolicyMapping1 P12 subsubCAIPM5 CRL", "inhibitPolicyMapping1 P12 subCAIPM5 CRL",
                     "inhibitPolicyMapping1 P12 CA CRL")
-                .WithCerts("inhibitPolicyMapping1 P12 subsubCAIPM5 Cert", "inhibitPolicyMapping1 P12 subCAIPM5 Cert",
+                .WithCAs("inhibitPolicyMapping1 P12 subsubCAIPM5 Cert", "inhibitPolicyMapping1 P12 subCAIPM5 Cert",
                     "inhibitPolicyMapping1 P12 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2452,9 +2455,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_11_7()
         {
             new PkitsTest()
-                .WithEndEntity("Valid SelfIssued inhibitPolicyMapping Test7 EE")
+                .WithEndEntity("Valid Self-Issued inhibitPolicyMapping Test7 EE")
                 .WithCrls("inhibitPolicyMapping1 P1 subCA CRL", "inhibitPolicyMapping1 P1 CA CRL")
-                .WithCerts("inhibitPolicyMapping1 P1 subCA Cert", "inhibitPolicyMapping1 P1 SelfIssued CA Cert",
+                .WithCAs("inhibitPolicyMapping1 P1 subCA Cert", "inhibitPolicyMapping1 P1 Self-Issued CA Cert",
                     "inhibitPolicyMapping1 P1 CA Cert")
                 .DoTest();
         }
@@ -2472,11 +2475,11 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_11_8()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued inhibitPolicyMapping Test8 EE")
-                .WithCrls("inhibitPolicyMapping1 P1 subsubCACRL", "inhibitPolicyMapping1 P1 subCA CRL",
+                .WithEndEntity("Invalid Self-Issued inhibitPolicyMapping Test8 EE")
+                .WithCrls("inhibitPolicyMapping1 P1 subsubCA CRL", "inhibitPolicyMapping1 P1 subCA CRL",
                     "inhibitPolicyMapping1 P1 CA CRL")
-                .WithCerts("inhibitPolicyMapping1 P1 subsubCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
-                    "inhibitPolicyMapping1 P1 SelfIssued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
+                .WithCAs("inhibitPolicyMapping1 P1 subsubCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
+                    "inhibitPolicyMapping1 P1 Self-Issued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2494,11 +2497,11 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_11_9()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued inhibitPolicyMapping Test9 EE")
-                .WithCrls("inhibitPolicyMapping1 P1 subsubCACRL", "inhibitPolicyMapping1 P1 subCA CRL",
+                .WithEndEntity("Invalid Self-Issued inhibitPolicyMapping Test9 EE")
+                .WithCrls("inhibitPolicyMapping1 P1 subsubCA CRL", "inhibitPolicyMapping1 P1 subCA CRL",
                     "inhibitPolicyMapping1 P1 CA CRL")
-                .WithCerts("inhibitPolicyMapping1 P1 subsubCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
-                    "inhibitPolicyMapping1 P1 SelfIssued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
+                .WithCAs("inhibitPolicyMapping1 P1 subsubCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
+                    "inhibitPolicyMapping1 P1 Self-Issued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2516,9 +2519,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_11_10()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued inhibitPolicyMapping Test10 EE")
-                .WithCerts("inhibitPolicyMapping1 P1 SelfIssued subCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
-                    "inhibitPolicyMapping1 P1 SelfIssued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
+                .WithEndEntity("Invalid Self-Issued inhibitPolicyMapping Test10 EE")
+                .WithCAs("inhibitPolicyMapping1 P1 Self-Issued subCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
+                    "inhibitPolicyMapping1 P1 Self-Issued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
                 .WithCrls("inhibitPolicyMapping1 P1 subCA CRL", "inhibitPolicyMapping1 P1 CA CRL")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2537,9 +2540,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_11_11()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued inhibitPolicyMapping Test11 EE")
-                .WithCerts("inhibitPolicyMapping1 P1 SelfIssued subCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
-                    "inhibitPolicyMapping1 P1 SelfIssued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
+                .WithEndEntity("Invalid Self-Issued inhibitPolicyMapping Test11 EE")
+                .WithCAs("inhibitPolicyMapping1 P1 Self-Issued subCA Cert", "inhibitPolicyMapping1 P1 subCA Cert",
+                    "inhibitPolicyMapping1 P1 Self-Issued CA Cert", "inhibitPolicyMapping1 P1 CA Cert")
                 .WithCrls("inhibitPolicyMapping1 P1 subCA CRL", "inhibitPolicyMapping1 P1 CA CRL")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2556,7 +2559,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitAnyPolicy Test1 EE")
                 .WithCrls("inhibitAnyPolicy0 CA CRL")
-                .WithCerts("inhibitAnyPolicy0 CA Cert")
+                .WithCAs("inhibitAnyPolicy0 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2572,7 +2575,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid inhibitAnyPolicy Test2 EE")
                 .WithCrls("inhibitAnyPolicy0 CA CRL")
-                .WithCerts("inhibitAnyPolicy0 CA Cert")
+                .WithCAs("inhibitAnyPolicy0 CA Cert")
                 .DoTest();
         }
 
@@ -2592,13 +2595,13 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("inhibitAnyPolicy Test3 EE")
                 .WithCrls("inhibitAnyPolicy1 subCA1 CRL", "inhibitAnyPolicy1 CA CRL")
-                .WithCerts("inhibitAnyPolicy1 subCA1 Cert", "inhibitAnyPolicy1 CA Cert")
+                .WithCAs("inhibitAnyPolicy1 subCA1 Cert", "inhibitAnyPolicy1 CA Cert")
                 .DoTest();
 
             new PkitsTest()
                 .WithEndEntity("inhibitAnyPolicy Test3 EE")
                 .WithCrls("inhibitAnyPolicy1 subCA1 CRL", "inhibitAnyPolicy1 CA CRL")
-                .WithCerts("inhibitAnyPolicy1 subCA1 Cert", "inhibitAnyPolicy1 CA Cert")
+                .WithCAs("inhibitAnyPolicy1 subCA1 Cert", "inhibitAnyPolicy1 CA Cert")
                 .WithInhibitAnyPolicy(true)
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2616,7 +2619,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitAnyPolicy Test4 EE")
                 .WithCrls("inhibitAnyPolicy1 subCA1 CRL", "inhibitAnyPolicy1 CA CRL")
-                .WithCerts("inhibitAnyPolicy1 subCA1 Cert", "inhibitAnyPolicy1 CA Cert")
+                .WithCAs("inhibitAnyPolicy1 subCA1 Cert", "inhibitAnyPolicy1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2634,7 +2637,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitAnyPolicy Test5 EE")
                 .WithCrls("inhibitAnyPolicy5 subsubCA CRL", "inhibitAnyPolicy5 subCA CRL", "inhibitAnyPolicy5 CA CRL")
-                .WithCerts("inhibitAnyPolicy5 subsubCA Cert", "inhibitAnyPolicy5 subCA Cert",
+                .WithCAs("inhibitAnyPolicy5 subsubCA Cert", "inhibitAnyPolicy5 subCA Cert",
                     "inhibitAnyPolicy5 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2652,7 +2655,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid inhibitAnyPolicy Test6 EE")
                 .WithCrls("inhibitAnyPolicy1 subCAIAP5 CRL", "inhibitAnyPolicy1 CA CRL")
-                .WithCerts("inhibitAnyPolicy1 subCAIAP5 Cert", "inhibitAnyPolicy1 CA Cert")
+                .WithCAs("inhibitAnyPolicy1 subCAIAP5 Cert", "inhibitAnyPolicy1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2668,9 +2671,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_12_7()
         {
             new PkitsTest()
-                .WithEndEntity("Valid SelfIssued inhibitAnyPolicy Test7 EE")
+                .WithEndEntity("Valid Self-Issued inhibitAnyPolicy Test7 EE")
                 .WithCrls("inhibitAnyPolicy1 subCA2 CRL", "inhibitAnyPolicy1 CA CRL")
-                .WithCerts("inhibitAnyPolicy1 subCA2 Cert", "inhibitAnyPolicy1 SelfIssued CA Cert",
+                .WithCAs("inhibitAnyPolicy1 subCA2 Cert", "inhibitAnyPolicy1 Self-Issued CA Cert",
                     "inhibitAnyPolicy1 CA Cert")
                 .DoTest();
         }
@@ -2686,10 +2689,10 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_12_8()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued inhibitAnyPolicy Test8 EE")
+                .WithEndEntity("Invalid Self-Issued inhibitAnyPolicy Test8 EE")
                 .WithCrls("inhibitAnyPolicy1 subsubCA2 CRL", "inhibitAnyPolicy1 subCA2 CRL", "inhibitAnyPolicy1 CA CRL")
-                .WithCerts("inhibitAnyPolicy1 subsubCA2 Cert", "inhibitAnyPolicy1 subCA2 Cert",
-                    "inhibitAnyPolicy1 SelfIssued CA Cert", "inhibitAnyPolicy1 CA Cert")
+                .WithCAs("inhibitAnyPolicy1 subsubCA2 Cert", "inhibitAnyPolicy1 subCA2 Cert",
+                    "inhibitAnyPolicy1 Self-Issued CA Cert", "inhibitAnyPolicy1 CA Cert")
                 .DoExceptionTest(1, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
         }
@@ -2707,9 +2710,9 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithPoliciesByName("NIST-test-policy-1")
-                .WithEndEntity("Valid SelfIssued inhibitAnyPolicy Test9 EE")
-                .WithCerts("inhibitAnyPolicy1 SelfIssued subCA2 Cert", "inhibitAnyPolicy1 subCA2 Cert",
-                    "inhibitAnyPolicy1 SelfIssued CA Cert", "inhibitAnyPolicy1 CA Cert")
+                .WithEndEntity("Valid Self-Issued inhibitAnyPolicy Test9 EE")
+                .WithCAs("inhibitAnyPolicy1 Self-Issued subCA2 Cert", "inhibitAnyPolicy1 subCA2 Cert",
+                    "inhibitAnyPolicy1 Self-Issued CA Cert", "inhibitAnyPolicy1 CA Cert")
                 .WithCrls("inhibitAnyPolicy1 subCA2 CRL", "inhibitAnyPolicy1 CA CRL")
                 .DoTest();
         }
@@ -2725,9 +2728,9 @@ namespace Org.BouncyCastle.Tests.Nist
         public void Test4_12_10()
         {
             new PkitsTest()
-                .WithEndEntity("Invalid SelfIssued inhibitAnyPolicy Test10 EE")
+                .WithEndEntity("Invalid Self-Issued inhibitAnyPolicy Test10 EE")
                 .WithCrls("inhibitAnyPolicy1 subCA2 CRL", "inhibitAnyPolicy1 CA CRL")
-                .WithCerts("inhibitAnyPolicy1 subCA2 Cert", "inhibitAnyPolicy1 SelfIssued CA Cert",
+                .WithCAs("inhibitAnyPolicy1 subCA2 Cert", "inhibitAnyPolicy1 Self-Issued CA Cert",
                     "inhibitAnyPolicy1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidPolicy,
                     "No valid policy tree found when one expected.");
@@ -2745,7 +2748,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test1 EE")
                 .WithCrls("nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 CA Cert")
                 .DoTest();
         }
 
@@ -2761,7 +2764,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test2 EE")
                 .WithCrls("nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -2778,7 +2781,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test3 EE")
                 .WithCrls("nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -2795,7 +2798,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test4 EE")
                 .WithCrls("nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 CA Cert")
                 .DoTest();
         }
 
@@ -2811,7 +2814,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test5 EE")
                 .WithCrls("nameConstraints DN2 CA CRL")
-                .WithCerts("nameConstraints DN2 CA Cert")
+                .WithCAs("nameConstraints DN2 CA Cert")
                 .DoTest();
         }
 
@@ -2827,7 +2830,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test6 EE")
                 .WithCrls("nameConstraints DN3 CA CRL")
-                .WithCerts("nameConstraints DN3 CA Cert")
+                .WithCAs("nameConstraints DN3 CA Cert")
                 .DoTest();
         }
 
@@ -2843,7 +2846,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test7 EE")
                 .WithCrls("nameConstraints DN3 CA CRL")
-                .WithCerts("nameConstraints DN3 CA Cert")
+                .WithCAs("nameConstraints DN3 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -2860,7 +2863,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test8 EE")
                 .WithCrls("nameConstraints DN4 CA CRL")
-                .WithCerts("nameConstraints DN4 CA Cert")
+                .WithCAs("nameConstraints DN4 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -2877,7 +2880,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test9 EE")
                 .WithCrls("nameConstraints DN4 CA CRL")
-                .WithCerts("nameConstraints DN4 CA Cert")
+                .WithCAs("nameConstraints DN4 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -2895,7 +2898,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test10 EE")
                 .WithCrls("nameConstraints DN5 CA CRL")
-                .WithCerts("nameConstraints DN5 CA Cert")
+                .WithCAs("nameConstraints DN5 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -2913,7 +2916,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test11 EE")
                 .WithCrls("nameConstraints DN5 CA CRL")
-                .WithCerts("nameConstraints DN5 CA Cert")
+                .WithCAs("nameConstraints DN5 CA Cert")
                 .DoTest();
         }
 
@@ -2932,7 +2935,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test12 EE")
                 .WithCrls("nameConstraints DN1 subCA1 CRL", "nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 subCA1 Cert", "nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 subCA1 Cert", "nameConstraints DN1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -2952,7 +2955,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test13 EE")
                 .WithCrls("nameConstraints DN1 subCA2 CRL", "nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 subCA2 Cert", "nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 subCA2 Cert", "nameConstraints DN1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -2972,7 +2975,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test14 EE")
                 .WithCrls("nameConstraints DN1 subCA2 CRL", "nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 subCA2 Cert", "nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 subCA2 Cert", "nameConstraints DN1 CA Cert")
                 .DoTest();
         }
 
@@ -2991,7 +2994,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test15 EE")
                 .WithCrls("nameConstraints DN3 subCA1 CRL", "nameConstraints DN3 CA CRL")
-                .WithCerts("nameConstraints DN3 subCA1 Cert", "nameConstraints DN3 CA Cert")
+                .WithCAs("nameConstraints DN3 subCA1 Cert", "nameConstraints DN3 CA Cert")
                 .DoExceptionTest(00, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -3011,7 +3014,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test16 EE")
                 .WithCrls("nameConstraints DN3 subCA1 CRL", "nameConstraints DN3 CA CRL")
-                .WithCerts("nameConstraints DN3 subCA1 Cert", "nameConstraints DN3 CA Cert")
+                .WithCAs("nameConstraints DN3 subCA1 Cert", "nameConstraints DN3 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -3031,7 +3034,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test17 EE")
                 .WithCrls("nameConstraints DN3 subCA2 CRL", "nameConstraints DN3 CA CRL")
-                .WithCerts("nameConstraints DN3 subCA2 Cert", "nameConstraints DN3 CA Cert")
+                .WithCAs("nameConstraints DN3 subCA2 Cert", "nameConstraints DN3 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -3051,7 +3054,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test18 EE")
                 .WithCrls("nameConstraints DN3 subCA2 CRL", "nameConstraints DN3 CA CRL")
-                .WithCerts("nameConstraints DN3 subCA2 Cert", "nameConstraints DN3 CA Cert")
+                .WithCAs("nameConstraints DN3 subCA2 Cert", "nameConstraints DN3 CA Cert")
                 .DoTest();
         }
 
@@ -3068,7 +3071,7 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Valid DN nameConstraints Test19 EE")
-                .WithCerts("nameConstraints DN1 SelfIssued CA Cert", "nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 Self-Issued CA Cert", "nameConstraints DN1 CA Cert")
                 .WithCrls("nameConstraints DN1 CA CRL")
                 .DoTest();
         }
@@ -3086,7 +3089,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN nameConstraints Test20 EE")
                 .WithCrls("nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject failed.");
         }
@@ -3103,7 +3106,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid RFC822 nameConstraints Test21 EE")
                 .WithCrls("nameConstraints RFC822 CA1 CRL")
-                .WithCerts("nameConstraints RFC822 CA1 Cert")
+                .WithCAs("nameConstraints RFC822 CA1 Cert")
                 .DoTest();
         }
 
@@ -3119,7 +3122,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid RFC822 nameConstraints Test22 EE")
                 .WithCrls("nameConstraints RFC822 CA1 CRL")
-                .WithCerts("nameConstraints RFC822 CA1 Cert")
+                .WithCAs("nameConstraints RFC822 CA1 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3136,7 +3139,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid RFC822 nameConstraints Test23 EE")
                 .WithCrls("nameConstraints RFC822 CA2 CRL")
-                .WithCerts("nameConstraints RFC822 CA2 Cert")
+                .WithCAs("nameConstraints RFC822 CA2 Cert")
                 .DoTest();
         }
 
@@ -3152,7 +3155,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid RFC822 nameConstraints Test24 EE")
                 .WithCrls("nameConstraints RFC822 CA2 CRL")
-                .WithCerts("nameConstraints RFC822 CA2 Cert")
+                .WithCAs("nameConstraints RFC822 CA2 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3169,7 +3172,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid RFC822 nameConstraints Test25 EE")
                 .WithCrls("nameConstraints RFC822 CA3 CRL")
-                .WithCerts("nameConstraints RFC822 CA3 Cert")
+                .WithCAs("nameConstraints RFC822 CA3 Cert")
                 .DoTest();
         }
 
@@ -3185,7 +3188,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid RFC822 nameConstraints Test26 EE")
                 .WithCrls("nameConstraints RFC822 CA3 CRL")
-                .WithCerts("nameConstraints RFC822 CA3 Cert")
+                .WithCAs("nameConstraints RFC822 CA3 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3205,7 +3208,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DN and RFC822 nameConstraints Test27 EE")
                 .WithCrls("nameConstraints DN1 subCA3 CRL", "nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 subCA3 Cert", "nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 subCA3 Cert", "nameConstraints DN1 CA Cert")
                 .DoTest();
         }
 
@@ -3224,7 +3227,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN and RFC822 nameConstraints Test28 EE")
                 .WithCrls("nameConstraints DN1 subCA3 CRL", "nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 subCA3 Cert", "nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 subCA3 Cert", "nameConstraints DN1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3245,7 +3248,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DN and RFC822 nameConstraints Test29 EE")
                 .WithCrls("nameConstraints DN1 subCA3 CRL", "nameConstraints DN1 CA CRL")
-                .WithCerts("nameConstraints DN1 subCA3 Cert", "nameConstraints DN1 CA Cert")
+                .WithCAs("nameConstraints DN1 subCA3 Cert", "nameConstraints DN1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative email failed.");
         }
@@ -3262,7 +3265,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DNS nameConstraints Test30 EE")
                 .WithCrls("nameConstraints DNS1 CA CRL")
-                .WithCerts("nameConstraints DNS1 CA Cert")
+                .WithCAs("nameConstraints DNS1 CA Cert")
                 .DoTest();
         }
 
@@ -3278,7 +3281,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DNS nameConstraints Test31 EE")
                 .WithCrls("nameConstraints DNS1 CA CRL")
-                .WithCerts("nameConstraints DNS1 CA Cert")
+                .WithCAs("nameConstraints DNS1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3295,7 +3298,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid DNS nameConstraints Test32 EE")
                 .WithCrls("nameConstraints DNS2 CA CRL")
-                .WithCerts("nameConstraints DNS2 CA Cert")
+                .WithCAs("nameConstraints DNS2 CA Cert")
                 .DoTest();
         }
 
@@ -3311,7 +3314,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DNS nameConstraints Test33 EE")
                 .WithCrls("nameConstraints DNS2 CA CRL")
-                .WithCerts("nameConstraints DNS2 CA Cert")
+                .WithCAs("nameConstraints DNS2 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3328,7 +3331,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid URI nameConstraints Test34 EE")
                 .WithCrls("nameConstraints URI1 CA CRL")
-                .WithCerts("nameConstraints URI1 CA Cert")
+                .WithCAs("nameConstraints URI1 CA Cert")
                 .DoTest();
         }
 
@@ -3344,7 +3347,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid URI nameConstraints Test35 EE")
                 .WithCrls("nameConstraints URI1 CA CRL")
-                .WithCerts("nameConstraints URI1 CA Cert")
+                .WithCAs("nameConstraints URI1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3361,7 +3364,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid URI nameConstraints Test36 EE")
                 .WithCrls("nameConstraints URI2 CA CRL")
-                .WithCerts("nameConstraints URI2 CA Cert")
+                .WithCAs("nameConstraints URI2 CA Cert")
                 .DoTest();
         }
 
@@ -3377,7 +3380,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid URI nameConstraints Test37 EE")
                 .WithCrls("nameConstraints URI2 CA CRL")
-                .WithCerts("nameConstraints URI2 CA Cert")
+                .WithCAs("nameConstraints URI2 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3395,7 +3398,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid DNS nameConstraints Test38 EE")
                 .WithCrls("nameConstraints DNS1 CA CRL")
-                .WithCerts("nameConstraints DNS1 CA Cert")
+                .WithCAs("nameConstraints DNS1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.InvalidName,
                     "Subtree check for certificate subject alternative name failed.");
         }
@@ -3413,7 +3416,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid distributionPoint Test1 EE")
                 .WithCrls("distributionPoint1 CA CRL")
-                .WithCerts("distributionPoint1 CA Cert")
+                .WithCAs("distributionPoint1 CA Cert")
                 .DoTest();
         }
 
@@ -3431,7 +3434,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid distributionPoint Test2 EE")
                 .WithCrls("distributionPoint1 CA CRL")
-                .WithCerts("distributionPoint1 CA Cert")
+                .WithCAs("distributionPoint1 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -3450,7 +3453,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid distributionPoint Test3 EE")
                 .WithCrls("distributionPoint1 CA CRL")
-                .WithCerts("distributionPoint1 CA Cert")
+                .WithCAs("distributionPoint1 CA Cert")
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
         }
@@ -3469,7 +3472,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid distributionPoint Test4 EE")
                 .WithCrls("distributionPoint1 CA CRL")
-                .WithCerts("distributionPoint1 CA Cert")
+                .WithCAs("distributionPoint1 CA Cert")
                 .DoTest();
         }
 
@@ -3487,7 +3490,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid distributionPoint Test5 EE")
                 .WithCrls("distributionPoint2 CA CRL")
-                .WithCerts("distributionPoint2 CA Cert")
+                .WithCAs("distributionPoint2 CA Cert")
                 .DoTest();
         }
 
@@ -3507,7 +3510,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid distributionPoint Test6 EE")
                 .WithCrls("distributionPoint2 CA CRL")
-                .WithCerts("distributionPoint2 CA Cert")
+                .WithCAs("distributionPoint2 CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -3527,7 +3530,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid distributionPoint Test7 EE")
                 .WithCrls("distributionPoint2 CA CRL")
-                .WithCerts("distributionPoint2 CA Cert")
+                .WithCAs("distributionPoint2 CA Cert")
                 .DoTest();
         }
 
@@ -3546,7 +3549,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid distributionPoint Test8 EE")
                 .WithCrls("distributionPoint2 CA CRL")
-                .WithCerts("distributionPoint2 CA Cert")
+                .WithCAs("distributionPoint2 CA Cert")
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
         }
@@ -3563,7 +3566,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid distributionPoint Test9 EE")
                 .WithCrls("distributionPoint2 CA CRL")
-                .WithCerts("distributionPoint2 CA Cert")
+                .WithCAs("distributionPoint2 CA Cert")
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
         }
@@ -3580,7 +3583,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid No issuingDistributionPoint Test10 EE")
                 .WithCrls("No issuingDistributionPoint CA CRL")
-                .WithCerts("No issuingDistributionPoint CA Cert")
+                .WithCAs("No issuingDistributionPoint CA Cert")
                 .DoTest();
         }
 
@@ -3596,7 +3599,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid onlyContainsUserCerts Test11 EE")
                 .WithCrls("onlyContainsUserCerts CA CRL")
-                .WithCerts("onlyContainsUserCerts CA Cert")
+                .WithCAs("onlyContainsUserCerts CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "CA Cert CRL only contains user certificates.");
         }
@@ -3612,7 +3615,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid onlyContainsCACerts Test12 EE")
                 .WithCrls("onlyContainsCACerts CA CRL")
-                .WithCerts("onlyContainsCACerts CA Cert")
+                .WithCAs("onlyContainsCACerts CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "End CRL only contains CA certificates.");
         }
@@ -3629,7 +3632,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid onlyContainsCACerts Test13 EE")
                 .WithCrls("onlyContainsCACerts CA CRL")
-                .WithCerts("onlyContainsCACerts CA Cert")
+                .WithCAs("onlyContainsCACerts CA Cert")
                 .DoTest();
         }
 
@@ -3644,7 +3647,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid onlyContainsAttributeCerts Test14 EE")
                 .WithCrls("onlyContainsAttributeCerts CA CRL")
-                .WithCerts("onlyContainsAttributeCerts CA Cert")
+                .WithCAs("onlyContainsAttributeCerts CA Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "onlyContainsAttributeCerts boolean is asserted.");
         }
@@ -3662,7 +3665,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid onlySomeReasons Test15 EE")
                 .WithCrls("onlySomeReasons CA1 other reasons CRL", "onlySomeReasons CA1 compromise CRL")
-                .WithCerts("onlySomeReasons CA1 Cert")
+                .WithCAs("onlySomeReasons CA1 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -3680,7 +3683,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid onlySomeReasons Test16 EE")
                 .WithCrls("onlySomeReasons CA1 other reasons CRL", "onlySomeReasons CA1 compromise CRL")
-                .WithCerts("onlySomeReasons CA1 Cert")
+                .WithCAs("onlySomeReasons CA1 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: certificateHold");
         }
@@ -3696,8 +3699,8 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             new PkitsTest()
                 .WithEndEntity("Invalid onlySomeReasons Test17 EE")
-                .WithCrls("onlySomeReasonsCA2 CRL2", "onlySomeReasons CA2 CRL1")
-                .WithCerts("onlySomeReasons CA2 Cert")
+                .WithCrls("onlySomeReasons CA2 CRL2", "onlySomeReasons CA2 CRL1")
+                .WithCAs("onlySomeReasons CA2 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
                     "Certificate status could not be determined.");
         }
@@ -3716,7 +3719,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid onlySomeReasons Test18 EE")
                 .WithCrls("onlySomeReasons CA3 other reasons CRL", "onlySomeReasons CA3 compromise CRL")
-                .WithCerts("onlySomeReasons CA3 Cert")
+                .WithCAs("onlySomeReasons CA3 Cert")
                 .DoTest();
         }
 
@@ -3734,7 +3737,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid onlySomeReasons Test19 EE")
                 .WithCrls("onlySomeReasons CA4 other reasons CRL", "onlySomeReasons CA4 compromise CRL")
-                .WithCerts("onlySomeReasons CA4 Cert")
+                .WithCAs("onlySomeReasons CA4 Cert")
                 .DoTest();
         }
 
@@ -3753,7 +3756,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid onlySomeReasons Test20 EE")
                 .WithCrls("onlySomeReasons CA4 other reasons CRL", "onlySomeReasons CA4 compromise CRL")
-                .WithCerts("onlySomeReasons CA4 Cert")
+                .WithCAs("onlySomeReasons CA4 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -3773,7 +3776,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid onlySomeReasons Test21 EE")
                 .WithCrls("onlySomeReasons CA4 other reasons CRL", "onlySomeReasons CA4 compromise CRL")
-                .WithCerts("onlySomeReasons CA4 Cert")
+                .WithCAs("onlySomeReasons CA4 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: affiliationChanged");
         }
@@ -3790,7 +3793,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid IDP with indirectCRL Test22 EE")
                 .WithCrls("indirectCRL CA1 CRL")
-                .WithCerts("indirectCRL CA1 Cert")
+                .WithCAs("indirectCRL CA1 Cert")
                 .DoTest();
         }
 
@@ -3807,7 +3810,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid IDP with indirectCRL Test23 EE")
                 .WithCrls("indirectCRL CA1 CRL")
-                .WithCerts("indirectCRL CA1 Cert")
+                .WithCAs("indirectCRL CA1 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -3818,14 +3821,14 @@ namespace Org.BouncyCastle.Tests.Nist
         /// cRLIssuer field indicating that the CRL is issued by an entity other than the certificate issuer.
         /// The public key needed to validate the indirect CRL is in a certificate issued by the Trust Anchor.
         /// </remarks>
-        [Test, Ignore("CHECK")]
+        [Test]
         public void Test4_14_24()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Valid IDP with indirectCRL Test24 EE")
                 .WithCrls("indirectCRL CA1 CRL")
-                .WithCerts("indirectCRL CA1 Cert", "indirectCRL CA2 Cert")
+                .WithCAs("indirectCRL CA2 Cert")
+                .WithCerts("indirectCRL CA1 Cert")
                 .DoTest();
         }
 
@@ -3837,14 +3840,14 @@ namespace Org.BouncyCastle.Tests.Nist
         /// The end entity's serial number is listed on the CRL, but there is no certificateIssuer CRL entry
         /// extension, indicating that the revoked certificate was one issued by the CRL issuer.
         /// </remarks>
-        [Test, Ignore("CHECK")]
+        [Test]
         public void Test4_14_25()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Valid IDP with indirectCRL Test25 EE")
                 .WithCrls("indirectCRL CA1 CRL")
-                .WithCerts("indirectCRL CA1 Cert", "indirectCRL CA2 Cert")
+                .WithCAs("indirectCRL CA2 Cert")
+                .WithCerts("indirectCRL CA1 Cert")
                 .DoTest();
         }
 
@@ -3854,15 +3857,17 @@ namespace Org.BouncyCastle.Tests.Nist
         /// cRLIssuer field indicating that the CRL is issued by an entity other than the certificate issuer.
         /// The entity specified in the cRLIssuer field does not exist.
         /// </remarks>
-        [Test, Ignore("CHECK not forming path, \"Trust anchor for certification path not found.\"")]
+        [Test]
         public void Test4_14_26()
         {
-            // TODO[pkix] Resolve Ignore. Expected it to be failing because the end entity has been revoked.
             new PkitsTest()
                 .WithEndEntity("Invalid IDP with indirectCRL Test26 EE")
                 .WithCrls("indirectCRL CA1 CRL")
-                .WithCerts("indirectCRL CA1 Cert", "indirectCRL CA2 Cert")
-                .DoExceptionTest(-1, PkixCertPathValidatorReason.UndeterminedRevocationStatus, "--");
+                .WithCAs("indirectCRL CA2 Cert")
+                .WithCerts("indirectCRL CA1 Cert")
+                // TODO[pkix] Stable X509Name strings
+                .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
+                    "No CRLs found for issuer ");
         }
 
         /// <summary>4.14.27 Invalid cRLIssuer Test27</summary>
@@ -3872,15 +3877,17 @@ namespace Org.BouncyCastle.Tests.Nist
         /// The CRL issued by the entity specified in the cRLIssuer field does not include an
         /// issuingDistributionPoint extension.
         /// </remarks>
-        [Test, Ignore("CHECK not forming path, \"Trust anchor for certification path not found.\"")]
+        [Test]
         public void Test4_14_27()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Invalid cRLIssuer Test27 EE")
                 .WithCrls("Good CA CRL")
-                .WithCerts("Good CA Cert", "indirectCRL CA2 Cert")
-                .DoExceptionTest(-1, PkixCertPathValidatorReason.UndeterminedRevocationStatus, "--");
+                .WithCAs("indirectCRL CA2 Cert")
+                .WithCerts("Good CA Cert")
+                // TODO[pkix] Stable X509Name strings
+                .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
+                    "No CRLs found for issuer ");
         }
 
         /// <summary>4.14.28 Valid cRLIssuer Test28</summary>
@@ -3891,14 +3898,14 @@ namespace Org.BouncyCastle.Tests.Nist
         /// certificate issued to the CRL issuer is covered by a CRL issued by the issuer of the end entity
         /// certificate.
         /// </remarks>
-        [Test, Ignore("CHECK")]
+        [Test]
         public void Test4_14_28()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Valid cRLIssuer Test28 EE")
                 .WithCrls("indirectCRL CA3 cRLIssuer CRL", "indirectCRL CA3 CRL")
-                .WithCerts("indirectCRL CA3 cRLIssuer Cert", "indirectCRL CA3 Cert")
+                .WithCAs("indirectCRL CA3 Cert")
+                .WithCerts("indirectCRL CA3 cRLIssuer Cert")
                 .DoTest();
         }
 
@@ -3911,14 +3918,14 @@ namespace Org.BouncyCastle.Tests.Nist
         /// certificate issued to the CRL issuer is covered by a CRL issued by the issuer of the end entity
         /// certificate.
         /// </remarks>
-        [Test, Ignore("CHECK")]
+        [Test]
         public void Test4_14_29()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Valid cRLIssuer Test29 EE")
                 .WithCrls("indirectCRL CA3 cRLIssuer CRL", "indirectCRL CA3 CRL")
-                .WithCerts("indirectCRL CA3 cRLIssuer Cert", "indirectCRL CA3 Cert")
+                .WithCAs("indirectCRL CA3 Cert")
+                .WithCerts("indirectCRL CA3 cRLIssuer Cert")
                 .DoTest();
         }
 
@@ -3930,14 +3937,14 @@ namespace Org.BouncyCastle.Tests.Nist
         /// Both the end entity certificate and the certificate issued to the CRL issuer are covered by the
         /// indirect CRL issued by the CRL issuer.
         /// </remarks>
-        [Test, Ignore("CHECK")]
+        [Test]
         public void Test4_14_30()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Valid cRLIssuer Test30 EE")
                 .WithCrls("indirectCRL CA4 cRLIssuer CRL")
-                .WithCerts("indirectCRL CA4 cRLIssuer Cert", "indirectCRL CA4 Cert")
+                .WithCAs("indirectCRL CA4 Cert")
+                .WithCerts("indirectCRL CA4 cRLIssuer Cert")
                 .DoTest();
         }
 
@@ -3948,15 +3955,18 @@ namespace Org.BouncyCastle.Tests.Nist
         /// The indirect CRL contains a CRL entry listing the end entity certificate's serial number that
         /// includes a certificateIssuer extension specifying the end entity certificate's issuer.
         /// </remarks>
-        [Test, Ignore("CHECK not forming path, \"Trust anchor for certification path not found.\"")]
+        [Test, Ignore("CHECK getting UndeterminedRevocationStatus, \"CRL entry has unsupported critical extensions.\"")]
         public void Test4_14_31()
         {
-            // TODO[pkix] Resolve Ignore. Expected it to be failing because the end entity has been revoked.
+            // TODO[pkix] Resolve Ignore. The CRL entry's own (critical) certificateIssuer extension is rejected.
+            var expectedDate = FormatRevocationDate(2001, 4, 19, 14, 57, 20);
             new PkitsTest()
                 .WithEndEntity("Invalid cRLIssuer Test31 EE")
-                .WithCerts("indirectCRL CA6 Cert", "indirectCRL CA5 Cert")
+                .WithCAs("indirectCRL CA6 Cert")
+                .WithCerts("indirectCRL CA5 Cert")
                 .WithCrls("indirectCRL CA5 CRL")
-                .DoExceptionTest(-1, PkixCertPathValidatorReason.Revoked, "--");
+                .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
+                    $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
 
         /// <summary>4.14.32 Invalid cRLIssuer Test32</summary>
@@ -3967,16 +3977,16 @@ namespace Org.BouncyCastle.Tests.Nist
         /// preceding CRL entry includes a certificateIssuer extension specifying the end entity certificate's
         /// issuer.
         /// </remarks>
-        [Test, Ignore("CHECK not forming path, \"Trust anchor for certification path not found.\"")]
+        [Test]
         public void Test4_14_32()
         {
-            // TODO[pkix] Resolve Ignore. Expected it to be failing because the end entity has been revoked.
             var expectedDate = FormatRevocationDate(2001, 4, 19, 14, 57, 20);
             new PkitsTest()
                 .WithEndEntity("Invalid cRLIssuer Test32 EE")
-                .WithCerts("indirectCRL CA6 Cert", "indirectCRL CA5 Cert")
+                .WithCAs("indirectCRL CA6 Cert")
+                .WithCerts("indirectCRL CA5 Cert")
                 .WithCrls("indirectCRL CA5 CRL")
-                .DoExceptionTest(-1, PkixCertPathValidatorReason.Revoked,
+                .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
 
@@ -3988,13 +3998,13 @@ namespace Org.BouncyCastle.Tests.Nist
         /// most recent CRL entry to include a certificateIssuer extension specified a different certificate
         /// issuer.
         /// </remarks>
-        [Test, Ignore("CHECK")]
+        [Test]
         public void Test4_14_33()
         {
-            // TODO[pkix] Resolve Ignore
             new PkitsTest()
                 .WithEndEntity("Valid cRLIssuer Test33 EE")
-                .WithCerts("indirectCRL CA6 Cert", "indirectCRL CA5 Cert")
+                .WithCAs("indirectCRL CA6 Cert")
+                .WithCerts("indirectCRL CA5 Cert")
                 .WithCrls("indirectCRL CA5 CRL")
                 .DoTest();
         }
@@ -4013,7 +4023,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid cRLIssuer Test34 EE")
                 .WithCrls("indirectCRL CA5 CRL")
-                .WithCerts("indirectCRL CA5 Cert")
+                .WithCAs("indirectCRL CA5 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -4032,7 +4042,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid cRLIssuer Test35 EE")
                 .WithCrls("indirectCRL CA5 CRL")
-                .WithCerts("indirectCRL CA5 Cert")
+                .WithCAs("indirectCRL CA5 Cert")
                 // TODO[pkix] Stable X509Name strings
                 //.DoExceptionTest(0, "No CRLs found for issuer \"ou=indirectCRL CA5,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -4050,7 +4060,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid deltaCRLIndicator No Base Test1 EE")
                 .WithCrls("deltaCRLIndicator No Base CA CRL")
-                .WithCerts("deltaCRLIndicator No Base CA Cert")
+                .WithCAs("deltaCRLIndicator No Base CA Cert")
                 // TODO[pkix] Stable X509Name strings
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=deltaCRLIndicator No Base CA,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
@@ -4068,7 +4078,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid deltaCRL Test2 EE")
                 .WithCrls("deltaCRL CA1 deltaCRL", "deltaCRL CA1 CRL")
-                .WithCerts("deltaCRL CA1 Cert")
+                .WithCAs("deltaCRL CA1 Cert")
                 .DoTest();
         }
 
@@ -4085,7 +4095,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid deltaCRL Test3 EE")
                 .WithCrls("deltaCRL CA1 deltaCRL", "deltaCRL CA1 CRL")
-                .WithCerts("deltaCRL CA1 Cert")
+                .WithCAs("deltaCRL CA1 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -4104,7 +4114,7 @@ namespace Org.BouncyCastle.Tests.Nist
                 .EnableDeltaCrls(true)
                 .WithEndEntity("Invalid deltaCRL Test4 EE")
                 .WithCrls("deltaCRL CA1 deltaCRL", "deltaCRL CA1 CRL")
-                .WithCerts("deltaCRL CA1 Cert")
+                .WithCAs("deltaCRL CA1 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -4122,7 +4132,7 @@ namespace Org.BouncyCastle.Tests.Nist
                 .EnableDeltaCrls(true)
                 .WithEndEntity("Valid deltaCRL Test5 EE")
                 .WithCrls("deltaCRL CA1 deltaCRL", "deltaCRL CA1 CRL")
-                .WithCerts("deltaCRL CA1 Cert")
+                .WithCAs("deltaCRL CA1 Cert")
                 .DoTest();
         }
 
@@ -4140,7 +4150,7 @@ namespace Org.BouncyCastle.Tests.Nist
                 .EnableDeltaCrls(true)
                 .WithEndEntity("Invalid deltaCRL Test6 EE")
                 .WithCrls("deltaCRL CA1 deltaCRL", "deltaCRL CA1 CRL")
-                .WithCerts("deltaCRL CA1 Cert")
+                .WithCAs("deltaCRL CA1 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -4157,7 +4167,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid deltaCRL Test7 EE")
                 .WithCrls("deltaCRL CA1 deltaCRL", "deltaCRL CA1 CRL")
-                .WithCerts("deltaCRL CA1 Cert")
+                .WithCAs("deltaCRL CA1 Cert")
                 .DoTest();
         }
 
@@ -4173,7 +4183,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Valid deltaCRL Test8 EE")
                 .WithCrls("deltaCRL CA2 deltaCRL", "deltaCRL CA2 CRL")
-                .WithCerts("deltaCRL CA2 Cert")
+                .WithCAs("deltaCRL CA2 Cert")
                 .DoTest();
         }
 
@@ -4190,7 +4200,7 @@ namespace Org.BouncyCastle.Tests.Nist
             new PkitsTest()
                 .WithEndEntity("Invalid deltaCRL Test9 EE")
                 .WithCrls("deltaCRL CA2 deltaCRL", "deltaCRL CA2 CRL")
-                .WithCerts("deltaCRL CA2 Cert")
+                .WithCAs("deltaCRL CA2 Cert")
                 .DoExceptionTest(0, PkixCertPathValidatorReason.Revoked,
                     $"Certificate revocation after {expectedDate}, reason: keyCompromise");
         }
@@ -4210,7 +4220,7 @@ namespace Org.BouncyCastle.Tests.Nist
                 .EnableDeltaCrls(true)
                 .WithEndEntity("Invalid deltaCRL Test10 EE")
                 .WithCrls("deltaCRL CA3 deltaCRL", "deltaCRL CA3 CRL")
-                .WithCerts("deltaCRL CA3 Cert")
+                .WithCAs("deltaCRL CA3 Cert")
                 // TODO[pkix] Stable X509Name strings
                 //.DoExceptionTest(0, "No CRLs found for issuer \"cn=deltaCRL CA3,o=Test Certificates,c=US\"");
                 .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,

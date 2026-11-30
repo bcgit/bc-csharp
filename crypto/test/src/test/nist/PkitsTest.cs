@@ -36,6 +36,7 @@ namespace Org.BouncyCastle.Tests.Nist
             PoliciesByName.Add("NIST-test-policy-10", csorTestPolicies.Branch("10"));
         }
 
+        private readonly List<X509Certificate> m_cas = new List<X509Certificate>();
         private readonly List<X509Certificate> m_certs = new List<X509Certificate>();
         private readonly List<X509Crl> m_crls = new List<X509Crl>();
         private readonly HashSet<string> m_policies = new HashSet<string>();
@@ -63,6 +64,19 @@ namespace Org.BouncyCastle.Tests.Nist
             return this;
         }
 
+        /// <summary>Adds the CA certificates of the certification path being validated, starting with the end
+        /// entity's issuer.</summary>
+        internal PkitsTest WithCAs(params string[] certNames)
+        {
+            foreach (var certName in certNames)
+            {
+                m_cas.Add(PkitsTestData.GetCertificate(FixName(certName)));
+            }
+            return this;
+        }
+
+        /// <summary>Adds certificates that are available for lookup (e.g. of a CRL issuer) but are not part of the
+        /// certification path being validated.</summary>
         internal PkitsTest WithCerts(params string[] certNames)
         {
             foreach (var certName in certNames)
@@ -124,12 +138,15 @@ namespace Org.BouncyCastle.Tests.Nist
         {
             var x509Certs = new List<X509Certificate>();
             x509Certs.Add(m_endCert);
-            x509Certs.AddRange(m_certs);
+            x509Certs.AddRange(m_cas);
 
             m_certPath = new PkixCertPath(x509Certs);
 
-            // TODO[pkix] Just m_certs?
-            m_certStore = CollectionUtilities.CreateStore(x509Certs);
+            // The end entity is not needed here, but the path's CAs are: a CRL signer's path may run through them.
+            var storeCerts = new List<X509Certificate>(m_cas);
+            storeCerts.AddRange(m_certs);
+
+            m_certStore = CollectionUtilities.CreateStore(storeCerts);
             m_crlStore = CollectionUtilities.CreateStore(m_crls);
 
             PkixCertPathValidator validator = new PkixCertPathValidator();
