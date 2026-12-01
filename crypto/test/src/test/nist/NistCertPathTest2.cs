@@ -3450,12 +3450,17 @@ namespace Org.BouncyCastle.Tests.Nist
         [Test]
         public void Test4_14_3()
         {
+            var caDirName = "4: C=US,O=Test Certificates,OU=distributionPoint1 CA";
             new PkitsTest()
                 .WithEndEntity("Invalid distributionPoint Test3 EE")
                 .WithCrls("distributionPoint1 CA CRL")
                 .WithCAs("distributionPoint1 CA Cert")
-                .DoExceptionPrefixTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
-                    "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
+                // The names reported are those of the certificate's own distribution point, not those of the
+                // issuer-named one that is tried afterwards (github #800).
+                .DoExceptionTest(0, PkixCertPathValidatorReason.UndeterminedRevocationStatus,
+                    "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution " +
+                    $"point. cert DP names: [{caDirName},CN=CRLx of distributionPoint1 CA]; " +
+                    $"CRL IDP names: [{caDirName},CN=CRL1 of distributionPoint1 CA]");
         }
 
         /// <summary>4.14.4 Valid distributionPoint Test4</summary>

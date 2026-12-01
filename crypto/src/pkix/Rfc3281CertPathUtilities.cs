@@ -167,7 +167,12 @@ namespace Org.BouncyCastle.Pkix
                 }
                 catch (Exception e) when (!(e is PkixCertPathValidatorException))
                 {
-                    lastException = new Exception("No valid CRL for distribution point found.", e);
+                    // This distribution point is synthesized from the issuer, so if the certificate's own
+                    // distribution points have already failed, theirs is the failure to report.
+                    if (lastException == null)
+                    {
+                        lastException = new Exception("No valid CRL for distribution point found.", e);
+                    }
                 }
             }
 
