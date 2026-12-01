@@ -88,6 +88,8 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.Throws<InvalidOperationException>(() => engine.ReturnByte(0));
         }
 
+        // NOTE: .NET Core 3.1 has Span<T>, but is tested against our .NET Standard 2.0 assembly.
+//#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         [Test]
         public void LastCounterBlockIsUsableSpan()
@@ -134,6 +136,8 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.Throws<InvalidOperationException>(() => ProcessBytes(engine, 1));
         }
 
+        // NOTE: .NET Core 3.1 has Span<T>, but is tested against our .NET Standard 2.0 assembly.
+//#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         [Test]
         public void BlockPastTheLastIsRefusedBeforeAnyOutputSpan()
@@ -175,6 +179,8 @@ namespace Org.BouncyCastle.Crypto.Tests
         {
             var engine = CreateEngine(0xFFFFFFFEU);
             byte[] output = new byte[128];
+            // NOTE: .NET Core 3.1 has Span<T>, but is tested against our .NET Standard 2.0 assembly.
+//#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             int processed = engine.ProcessBlocks(new byte[128], output);
 #else
@@ -192,6 +198,8 @@ namespace Org.BouncyCastle.Crypto.Tests
         {
             var engine = CreateEngine(0xFFFFFFFFU);
             byte[] output = new byte[128];
+            // NOTE: .NET Core 3.1 has Span<T>, but is tested against our .NET Standard 2.0 assembly.
+//#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlocks(new byte[128], output));
 #else
@@ -204,6 +212,8 @@ namespace Org.BouncyCastle.Crypto.Tests
         {
             var engine = CreateEngine(0xFFFFFFFFU);
             byte[] output = new byte[64];
+            // NOTE: .NET Core 3.1 has Span<T>, but is tested against our .NET Standard 2.0 assembly.
+//#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             engine.ProcessBlock(new byte[64], output);
 #else
@@ -212,6 +222,8 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.AreEqual(KeystreamFFFFFFFF, Hex.ToHexString(output));
 
             byte[] next = CreateSentinelBuffer(64);
+            // NOTE: .NET Core 3.1 has Span<T>, but is tested against our .NET Standard 2.0 assembly.
+//#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Assert.Throws<MaxBytesExceededException>(() => engine.ProcessBlock(new byte[64], next));
 #else
