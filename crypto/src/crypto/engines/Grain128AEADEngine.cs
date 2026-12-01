@@ -791,7 +791,7 @@ namespace Org.BouncyCastle.Crypto.Engines
          * @param val   The value to shift in.
          * @return The shifted array with val added to index.Length - 1.
          */
-        private void ShiftBit(uint[] array, uint val)
+        private static void ShiftBit(uint[] array, uint val)
         {
             array[0] = (array[0] >> 1) | (array[1] << 31);
             array[1] = (array[1] >> 1) | (array[2] << 31);

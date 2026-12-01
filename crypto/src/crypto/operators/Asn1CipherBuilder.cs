@@ -48,6 +48,8 @@ namespace Org.BouncyCastle.Crypto.Operators
         public object AlgorithmDetails => m_cipherAlgID;
 
         /// <inheritdoc/>
+        // TODO[api] Remove ASAP
+        [Obsolete("Apparently added by accident; throws NotImplementedException")]
         public int GetMaxOutputSize(int inputLen) => throw new NotImplementedException();
 
         /// <inheritdoc/>

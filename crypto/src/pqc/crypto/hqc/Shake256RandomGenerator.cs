@@ -3,13 +3,15 @@ using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 {
-    /**
-     * The XOF of HQC specification version 5.1 (Section 3.1): XOF.Init() starts SHAKE256, XOF.Absorb absorbs a seed
-     * and XOF.GetBytes squeezes; each constructor and <see cref="Init"/> performs Init followed by Absorb. Earlier
-     * specifications appended a fixed domain byte (0x01) to every seed; the current one does not, and the only domain
-     * separation left on the XOF is the parameter set's k/8 appended to seedKEM when the KEM key is expanded, see
-     * <see cref="HqcEngine.ExpandSecretKey(byte[])"/>.
-     */
+    /// <summary>
+    /// The XOF of HQC specification version 5.1 (Section 3.1): XOF.Init(seed) absorbs the seed into SHAKE256 and
+    /// XOF.GetBytes squeezes.
+    /// </summary>
+    /// <remarks>
+    /// Earlier specifications appended a fixed domain byte(0x01) to every seed; the current one does not, and the only
+    /// domain separation left on the XOF is the parameter set's k/8 appended to seedKEM when the KEM key is expanded,
+    /// see <see cref="HqcEngine.ExpandSecretKey(byte[])"/>.
+    /// </remarks>
     internal sealed class Shake256RandomGenerator
     {
         private readonly ShakeDigest m_digest = new ShakeDigest(256);

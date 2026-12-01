@@ -91,7 +91,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
         internal void ReedSolomonDecode(byte[] message, byte[] codeword)
         {
             var measure = new HqcArena();
-            new ReedSolomon.Workspace(measure, m_n1, m_fft, m_delta, m_k);
+            _ = new ReedSolomon.Workspace(measure, m_n1, m_fft, m_delta, m_k);
 
             var arena = new HqcArena(measure.Sizes);
             var ws = new ReedSolomon.Workspace(arena, m_n1, m_fft, m_delta, m_k);
@@ -385,7 +385,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             internal static ArenaSizes Measure(HqcEngine engine, WorkspaceUse use)
             {
                 var arena = new HqcArena();
-                new KemWorkspace(engine, use, arena);
+                _ = new KemWorkspace(engine, use, arena);
                 return arena.Sizes;
             }
 
@@ -577,7 +577,8 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * over every (i, j) pair, so neither timing nor cache-access patterns leak the secret support.
          * The support positions are kept in the workspace's IndexTab and BitTab, which its wipe clears.
          */
-        private void WriteSupportToVector(ArenaSlice<ulong> v, ArenaSlice<uint> support, int weight, KemWorkspace ws)
+        private static void WriteSupportToVector(ArenaSlice<ulong> v, ArenaSlice<uint> support, int weight,
+            KemWorkspace ws)
         {
             ArenaSlice<int> indexTab = ws.IndexTab;
             ArenaSlice<ulong> bitTab = ws.BitTab;
@@ -625,7 +626,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
          * branchless mask-OR, so timing and cache-access do not leak the secret support indices.
          * Like it, this keeps the support positions in the workspace's IndexTab and BitTab.
          */
-        private void AddSupportTo(ArenaSlice<ulong> v, ArenaSlice<uint> support, int weight, KemWorkspace ws)
+        private static void AddSupportTo(ArenaSlice<ulong> v, ArenaSlice<uint> support, int weight, KemWorkspace ws)
         {
             ArenaSlice<int> indexTab = ws.IndexTab;
             ArenaSlice<ulong> bitTab = ws.BitTab;

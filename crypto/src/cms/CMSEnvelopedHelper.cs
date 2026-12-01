@@ -142,7 +142,8 @@ namespace Org.BouncyCastle.Cms
             {
                 if (CmsObjectIdentifiers.id_ori_kem.Equals(otherRecipientInfo.OriType))
                 {
-                    var kemRecipientInfo = KemRecipientInfo.GetInstance(otherRecipientInfo.OriValue);
+                    //var kemRecipientInfo =
+                    KemRecipientInfo.GetInstance(otherRecipientInfo.OriValue);
 
                     // TODO[cms] Add support
                     //infos.Add(new KemRecipientInformation(kemRecipientInfo, secureReadable));
@@ -181,7 +182,7 @@ namespace Org.BouncyCastle.Cms
         internal class CmsAuthenticatedSecureReadable
             : CmsDefaultSecureReadable
         {
-            private AlgorithmIdentifier m_algorithm;
+            private readonly AlgorithmIdentifier m_algorithm;
             private IMac m_mac;
 
             internal CmsAuthenticatedSecureReadable(AlgorithmIdentifier algorithm, DerObjectIdentifier contentType,
@@ -271,8 +272,8 @@ namespace Org.BouncyCastle.Cms
         internal class CmsDigestAuthenticatedSecureReadable
             : CmsDefaultSecureReadable
         {
-            private AlgorithmIdentifier m_digestAlgorithm;
-            private IDigest m_digest;
+            private readonly AlgorithmIdentifier m_digestAlgorithm;
+            private readonly IDigest m_digest;
 
             internal CmsDigestAuthenticatedSecureReadable(AlgorithmIdentifier digestAlgorithm,
                 DerObjectIdentifier contentType, CmsReadable readable)

@@ -18,6 +18,8 @@ namespace Org.BouncyCastle.Crypto
         /// </summary>
         /// <param name="inputLen">the length of the expected input.</param>
         /// <returns>The maximum possible output size that can produced for the expected input length.</returns>
+        // TODO[api] Remove ASAP
+        [Obsolete("Apparently added by accident; library implementations throw NotImplementedException")]
         int GetMaxOutputSize(int inputLen);
 
         /// <summary>

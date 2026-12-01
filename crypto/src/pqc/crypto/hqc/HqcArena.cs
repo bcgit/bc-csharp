@@ -1,5 +1,8 @@
 using System;
 using System.Diagnostics;
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+using System.Runtime.CompilerServices;
+#endif
 
 using Org.BouncyCastle.Utilities;
 
@@ -46,6 +49,7 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /** The slice as a Span, for hot loops: indexing a Span needs no offset and lets the JIT drop bounds checks. */
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal Span<T> AsSpan() => new Span<T>(Array, Offset, Length);
 #endif
 
