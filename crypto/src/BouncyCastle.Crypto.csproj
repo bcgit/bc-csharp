@@ -109,6 +109,21 @@
       <!-- Here we can override/use any MSBuild properties set by Nerdbank.GitVersioning -->
     </PropertyGroup>
   </Target>
+
+  <!--
+    If the remote named by GitRepositoryRemoteName is missing, SourceLink falls back to 'origin' (or the first remote)
+    with only a warning, and that remote's URL then ends up in the assembly metadata, the nuspec and the Source Link
+    URLs. Insist on the exact public URL. The error omits the actual URL, which could contain credentials.
+  -->
+  <Target Name="CheckPublicRepositoryUrl" AfterTargets="InitializeSourceControlInformationFromSourceControlManager"
+          Condition="'$(Configuration)'=='Publish'">
+    <PropertyGroup>
+      <_PublicRepositoryUrl>https://github.com/bcgit/bc-csharp</_PublicRepositoryUrl>
+    </PropertyGroup>
+    <Error Condition="'$(ScmRepositoryUrl)' != '$(_PublicRepositoryUrl)'"
+           Text="Publish requires git remote '$(GitRepositoryRemoteName)' to be exactly $(_PublicRepositoryUrl)." />
+  </Target>
+
   <Target Name="SignAssemblies" AfterTargets="PostBuildEvent" Condition="'$(Configuration)'=='Publish'">
     <Exec Command="call &quot;$(ProjectDir)..\..\signfile.bat&quot; &quot;$(TargetPath)&quot;" IgnoreStandardErrorWarningFormat="true" />
   </Target>
