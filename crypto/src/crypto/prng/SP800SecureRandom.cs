@@ -2,6 +2,7 @@
 
 using Org.BouncyCastle.Crypto.Prng.Drbg;
 using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Prng
 {
@@ -68,12 +69,16 @@ namespace Org.BouncyCastle.Crypto.Prng
         /// <inheritdoc/>
         public override void NextBytes(byte[] bytes)
         {
+            Arrays.ValidateBuffer(bytes);
+
             NextBytes(bytes, 0, bytes.Length);
         }
 
         /// <inheritdoc/>
         public override void NextBytes(byte[] buf, int off, int len)
         {
+            Arrays.ValidateSegment(buf, off, len);
+
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             NextBytes(buf.AsSpan(off, len));
 #else

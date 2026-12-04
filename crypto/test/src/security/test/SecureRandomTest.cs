@@ -8,6 +8,7 @@ using Org.BouncyCastle.Crypto.Macs;
 using Org.BouncyCastle.Crypto.Prng;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Utilities;
+using Org.BouncyCastle.Utilities.Encoders;
 
 namespace Org.BouncyCastle.Security.Tests
 {
@@ -41,6 +42,109 @@ namespace Org.BouncyCastle.Security.Tests
             double max = new SecureRandom(new FixedRandomGenerator(0xFF)).NextDouble();
             Assert.GreaterOrEqual(max, 0.0);
             Assert.Less(max, 1.0);
+        }
+
+        [Test]
+        public void TestNext()
+        {
+            byte[] data = Hex.Decode("FFFFFFFF" + "7FFFFFFF" + "80000005");
+            SecureRandom random = new SecureRandom(new SequenceRandomGenerator(data));
+
+            // Both int.MaxValue candidates are rejected; the next is masked to non-negative.
+            Assert.AreEqual(5, random.Next());
+        }
+
+        [Test]
+        public void TestNextRange()
+        {
+            byte[] data = Hex.Decode(
+                "AFFFFFFF" +    // Next(16): power of 2, top 4 of the low 31 bits
+                "60000000" +    // Next(0x30000000): rejected near overflow
+                "50000001" +    // Next(0x30000000): accepted
+                "00000007" +    // Next(-10, 10)
+                "7FFFFFFF" +    // Next(int.MinValue, int.MaxValue): rejected (== maxValue)
+                "80000000");    // Next(int.MinValue, int.MaxValue): accepted
+            SecureRandom random = new SecureRandom(new SequenceRandomGenerator(data));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.Next(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.Next(5, 4));
+
+            Assert.AreEqual(0, random.Next(0));
+            Assert.AreEqual(0, random.Next(1));
+            Assert.AreEqual(5, random.Next(5, 5));
+
+            Assert.AreEqual(5, random.Next(16));
+            Assert.AreEqual(0x20000001, random.Next(0x30000000));
+            Assert.AreEqual(-3, random.Next(-10, 10));
+            Assert.AreEqual(int.MinValue, random.Next(int.MinValue, int.MaxValue));
+        }
+
+#if NET6_0_OR_GREATER
+        [Test]
+        public void TestNextInt64()
+        {
+            byte[] data = Hex.Decode("FFFFFFFFFFFFFFFF" + "7FFFFFFFFFFFFFFF" + "8000000000000005");
+            SecureRandom random = new SecureRandom(new SequenceRandomGenerator(data));
+
+            // Both long.MaxValue candidates are rejected; the next is masked to non-negative.
+            Assert.AreEqual(5L, random.NextInt64());
+        }
+
+        [Test]
+        public void TestNextInt64Range()
+        {
+            byte[] data = Hex.Decode(
+                "FFFFFFFFFFFFFFF5" +    // NextInt64(16): power of 2, masked
+                "6000000000000000" +    // NextInt64(0x3000000000000000): rejected near overflow
+                "5000000000000001" +    // NextInt64(0x3000000000000000): accepted
+                "0000000000000007" +    // NextInt64(-10, 10)
+                "7FFFFFFFFFFFFFFF" +    // NextInt64(long.MinValue, long.MaxValue): rejected (== maxValue)
+                "8000000000000000");    // NextInt64(long.MinValue, long.MaxValue): accepted
+            SecureRandom random = new SecureRandom(new SequenceRandomGenerator(data));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.NextInt64(-1L));
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.NextInt64(5L, 4L));
+
+            Assert.AreEqual(0L, random.NextInt64(0L));
+            Assert.AreEqual(0L, random.NextInt64(1L));
+            Assert.AreEqual(5L, random.NextInt64(5L, 5L));
+
+            Assert.AreEqual(5L, random.NextInt64(16L));
+            Assert.AreEqual(0x2000000000000001L, random.NextInt64(0x3000000000000000L));
+            Assert.AreEqual(-3L, random.NextInt64(-10L, 10L));
+            Assert.AreEqual(long.MinValue, random.NextInt64(long.MinValue, long.MaxValue));
+        }
+#endif
+
+        [Test]
+        public void TestNextBytesValidation()
+        {
+            CheckNextBytesValidation(new SecureRandom(new FixedRandomGenerator(0x00)));
+            CheckNextBytesValidation(new SP800SecureRandomBuilder().BuildHash(new Sha256Digest(), new byte[32], false));
+            CheckNextBytesValidation(
+                new X931SecureRandomBuilder().Build(AesUtilities.CreateEngine(), new KeyParameter(new byte[16]), false));
+        }
+
+#if NET6_0_OR_GREATER
+        [Test]
+        public void TestNextSingle()
+        {
+            float min = new SecureRandom(new FixedRandomGenerator(0x00)).NextSingle();
+            Assert.AreEqual(0.0f, min);
+
+            float max = new SecureRandom(new FixedRandomGenerator(0xFF)).NextSingle();
+            Assert.AreEqual(1.0f - 1.0f / (1 << 24), max);
+        }
+#endif
+
+        [Test]
+        public void TestSample()
+        {
+            double min = new SampleSecureRandom(new FixedRandomGenerator(0x00)).CallSample();
+            Assert.AreEqual(0.0, min);
+
+            double max = new SampleSecureRandom(new FixedRandomGenerator(0xFF)).CallSample();
+            Assert.AreEqual(1.0 - 1.0 / (1L << 53), max);
         }
 
         [Test]
@@ -115,6 +219,21 @@ namespace Org.BouncyCastle.Security.Tests
             CheckSecureRandom(random);
         }
 
+
+        private static void CheckNextBytesValidation(SecureRandom random)
+        {
+            byte[] buf = new byte[4];
+
+            Assert.Throws<ArgumentNullException>(() => random.NextBytes((byte[])null));
+            Assert.Throws<ArgumentNullException>(() => random.NextBytes(null, 0, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.NextBytes(buf, -1, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.NextBytes(buf, 5, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.NextBytes(buf, 0, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => random.NextBytes(buf, 3, 2));
+
+            random.NextBytes(buf, 4, 0);
+            random.NextBytes(buf, 1, 3);
+        }
 
         private static void CheckSecureRandom(SecureRandom random)
         {
@@ -318,6 +437,45 @@ namespace Org.BouncyCastle.Security.Tests
 //#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             public abstract void NextBytes(Span<byte> bytes);
+#endif
+        }
+
+        private sealed class SampleSecureRandom
+            : SecureRandom
+        {
+            internal SampleSecureRandom(IRandomGenerator generator)
+                : base(generator)
+            {
+            }
+
+            internal double CallSample() => Sample();
+        }
+
+        private sealed class SequenceRandomGenerator
+            : TestRandomGenerator
+        {
+            private readonly byte[] data;
+            private int pos = 0;
+
+            internal SequenceRandomGenerator(byte[] data)
+            {
+                this.data = data;
+            }
+
+            public override void NextBytes(byte[] bytes, int start, int len)
+            {
+                Array.Copy(data, pos, bytes, start, len);
+                pos += len;
+            }
+
+            // NOTE: .NET Core 3.1 has Span<T>, but is tested against our .NET Standard 2.0 assembly.
+//#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+#if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            public override void NextBytes(Span<byte> bytes)
+            {
+                data.AsSpan(pos, bytes.Length).CopyTo(bytes);
+                pos += bytes.Length;
+            }
 #endif
         }
 

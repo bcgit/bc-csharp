@@ -7,11 +7,14 @@ using System.Threading;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Prng;
 using Org.BouncyCastle.Crypto.Utilities;
+using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Security
 {
-    /// <summary>A cryptographically strong random number generator, built on an <see cref="IRandomGenerator"/>.
+    /// <summary>
+    /// A cryptographically strong random number generator, built on an <see cref="IRandomGenerator"/>.
     /// </summary>
+    // TODO[api] Stop subclassing Random and move non-core methods onto an extension class
     public class SecureRandom
         : Random
     {
@@ -81,7 +84,7 @@ namespace Org.BouncyCastle.Security
                     return new SecureRandom(prng);
             }
 
-            throw new ArgumentException("Unrecognised PRNG algorithm: " + algorithm, "algorithm");
+            throw new ArgumentException("Unrecognised PRNG algorithm: " + algorithm, nameof(algorithm));
         }
 
         /// <summary>The underlying random byte generator.</summary>
@@ -151,12 +154,20 @@ namespace Org.BouncyCastle.Security
         /// <param name="seed">The seed material.</param>
         public virtual void SetSeed(long seed) => generator.AddSeedMaterial(seed);
 
-        /// <summary>Return a non-negative random integer.</summary>
-        public override int Next() => NextInt() & int.MaxValue;
+        /// <inheritdoc/>
+        public override int Next()
+        {
+            int result;
+            do
+            {
+                result = NextInt() & int.MaxValue;
+            }
+            while (result == int.MaxValue);
 
-        /// <summary>Return a non-negative random integer less than <paramref name="maxValue"/>.</summary>
-        /// <param name="maxValue">The exclusive upper bound.</param>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxValue"/> is negative.</exception>
+            return result;
+        }
+
+        /// <inheritdoc/>
         public override int Next(int maxValue)
         {
             if (maxValue < 2)
@@ -172,6 +183,8 @@ namespace Org.BouncyCastle.Security
             // Test whether maxValue is a power of 2
             if ((maxValue & (maxValue - 1)) == 0)
             {
+                // TODO[api] Consider 'return NextInt() & (maxValue - 1)' (as in NextInt64), which changes the output
+                // for seeded PRNGs; review what we commit to about seeded output sequences first.
                 bits = NextInt() & int.MaxValue;
                 return (int)(((long)bits * maxValue) >> 31);
             }
@@ -187,12 +200,7 @@ namespace Org.BouncyCastle.Security
             return result;
         }
 
-        /// <summary>Return a random integer in the range from <paramref name="minValue"/> up to, but excluding,
-        /// <paramref name="maxValue"/>.</summary>
-        /// <param name="minValue">The inclusive lower bound.</param>
-        /// <param name="maxValue">The exclusive upper bound.</param>
-        /// <exception cref="ArgumentException"><paramref name="maxValue"/> is less than <paramref name="minValue"/>.
-        /// </exception>
+        /// <inheritdoc/>
         public override int Next(int minValue, int maxValue)
         {
             if (maxValue <= minValue)
@@ -200,7 +208,7 @@ namespace Org.BouncyCastle.Security
                 if (maxValue == minValue)
                     return minValue;
 
-                throw new ArgumentException("maxValue cannot be less than minValue");
+                throw new ArgumentOutOfRangeException(nameof(minValue), "cannot be greater than maxValue");
             }
 
             int diff = maxValue - minValue;
@@ -216,15 +224,93 @@ namespace Org.BouncyCastle.Security
             }
         }
 
+#if NET6_0_OR_GREATER
+        /// <inheritdoc/>
+        public override long NextInt64()
+        {
+            long result;
+            do
+            {
+                result = NextLong() & long.MaxValue;
+            }
+            while (result == long.MaxValue);
+
+            return result;
+        }
+
+        /// <inheritdoc/>
+        public override long NextInt64(long maxValue)
+        {
+            if (maxValue < 2)
+            {
+                if (maxValue < 0)
+                    throw new ArgumentOutOfRangeException(nameof(maxValue), "cannot be negative");
+
+                return 0L;
+            }
+
+            // Test whether maxValue is a power of 2
+            if ((maxValue & (maxValue - 1L)) == 0L)
+                return NextLong() & (maxValue - 1L);
+
+            long bits, result;
+            do
+            {
+                bits = NextLong() & long.MaxValue;
+                result = bits % maxValue;
+            }
+            while (bits - result + (maxValue - 1L) < 0L); // Ignore results near overflow
+
+            return result;
+        }
+
+        /// <inheritdoc/>
+        public override long NextInt64(long minValue, long maxValue)
+        {
+            if (maxValue <= minValue)
+            {
+                if (maxValue == minValue)
+                    return minValue;
+
+                throw new ArgumentOutOfRangeException(nameof(minValue), "cannot be greater than maxValue");
+            }
+
+            long diff = maxValue - minValue;
+            if (diff > 0L)
+                return minValue + NextInt64(diff);
+
+            for (;;)
+            {
+                long i = NextLong();
+
+                if (i >= minValue && i < maxValue)
+                    return i;
+            }
+        }
+#endif
+
         /// <summary>Fill the array with random bytes.</summary>
         /// <param name="buf">The array to fill.</param>
-        public override void NextBytes(byte[] buf) => generator.NextBytes(buf);
+        /// <exception cref="ArgumentNullException"><paramref name="buf"/> is null.</exception>
+        public override void NextBytes(byte[] buf)
+        {
+            Arrays.ValidateBuffer(buf);
+
+            generator.NextBytes(buf);
+        }
 
         /// <summary>Fill part of the array with random bytes.</summary>
         /// <param name="buf">The array to fill.</param>
         /// <param name="off">The index of the first byte to fill.</param>
         /// <param name="len">The number of bytes to fill.</param>
-        public virtual void NextBytes(byte[] buf, int off, int len) => generator.NextBytes(buf, off, len);
+        /// <exception cref="ArgumentNullException"><paramref name="buf"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The range is not within <paramref name="buf"/>.</exception>
+        public virtual void NextBytes(byte[] buf, int off, int len)
+        {
+            Arrays.ValidateSegment(buf, off, len);
+
+            generator.NextBytes(buf, off, len);
+        }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Fill the buffer with random bytes.</summary>
@@ -246,7 +332,9 @@ namespace Org.BouncyCastle.Security
 
         private static readonly double DoubleScale = 1.0 / Convert.ToDouble(1L << 53);
 
-        /// <summary>Return a random floating point number in the range from 0.0 up to, but excluding, 1.0.</summary>
+        /// <summary>
+        /// Return a random <see cref="Double"/> in the range from <c>0.0</c> up to, but excluding, <c>1.0</c>.
+        /// </summary>
         public override double NextDouble()
         {
             ulong x = (ulong)NextLong() >> 11;
@@ -277,6 +365,23 @@ namespace Org.BouncyCastle.Security
             NextBytes(bytes);
             return (long)Pack.BE_To_UInt64(bytes);
         }
+
+#if NET6_0_OR_GREATER
+        private static readonly float SingleScale = 1.0f / Convert.ToSingle(1 << 24);
+
+        /// <summary>
+        /// Return a random <see cref="Single"/> in the range from <c>0.0f</c> up to, but excluding, <c>1.0f</c>.
+        /// </summary>
+        public override float NextSingle()
+        {
+            uint x = (uint)NextInt() >> 8;
+
+            return Convert.ToSingle(x) * SingleScale;
+        }
+#endif
+
+        /// <summary>Return a random floating point number in the range from 0.0 up to, but excluding, 1.0.</summary>
+        protected override double Sample() => NextDouble();
 
         private static void AutoSeed(IRandomGenerator generator, int seedLength)
         {
