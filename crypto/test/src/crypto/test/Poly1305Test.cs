@@ -142,6 +142,9 @@ namespace Org.BouncyCastle.Crypto.Tests
 			}
 			testUpdatePatterns();
 			testMessageAfterFinal();
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+			testSpanInit();
+#endif
 			testSequential();
 			testReset();
             rfc7539Test();
@@ -258,6 +261,50 @@ namespace Org.BouncyCastle.Crypto.Tests
                 Fail("Small message after finalized large message");
             }
         }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private void testSpanInit()
+        {
+            // The allocation-free Init(ReadOnlySpan<byte>) must agree with Init(KeyParameter).
+            foreach (TestCase tc in CASES)
+            {
+                if (tc.nonce != null)
+                {
+                    continue;
+                }
+
+                byte[] expected = new byte[16];
+                Poly1305 viaKeyParameter = new Poly1305();
+                viaKeyParameter.Init(new KeyParameter(tc.key));
+                viaKeyParameter.BlockUpdate(tc.message, 0, tc.message.Length);
+                viaKeyParameter.DoFinal(expected, 0);
+
+                byte[] output = new byte[16];
+                Poly1305 viaSpan = new Poly1305();
+                viaSpan.Init(tc.key.AsSpan());
+                viaSpan.BlockUpdate(tc.message, 0, tc.message.Length);
+                viaSpan.DoFinal(output, 0);
+
+                if (!Arrays.AreEqual(expected, output))
+                {
+                    Fail("Span Init mismatch");
+                }
+            }
+
+            // Init(ReadOnlySpan<byte>) is only valid for the raw MAC; a cipher-backed instance
+            // needs an IV and must be rejected.
+            try
+            {
+                Poly1305 withCipher = new Poly1305(new Org.BouncyCastle.Crypto.Engines.AesEngine());
+                withCipher.Init(new byte[32].AsSpan());
+                Fail("Expected rejection of span Init on a cipher-backed Poly1305");
+            }
+            catch (InvalidOperationException)
+            {
+                // expected
+            }
+        }
+#endif
 
 		private void testSequential()
 		{

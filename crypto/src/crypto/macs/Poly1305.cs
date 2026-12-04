@@ -131,19 +131,38 @@ namespace Org.BouncyCastle.Crypto.Macs
             if (!(parameters is KeyParameter keyParameter))
                 throw new ArgumentException("Poly1305 requires a key.");
 
-            SetKey(keyParameter, nonce);
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            SetKey(keyParameter.InternalKey, nonce);
+#else
+            SetKey(keyParameter.GetKey(), nonce);
+#endif
 
             Reset();
         }
 
-        private void SetKey(KeyParameter keyParameter, byte[] nonce)
-        {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            var key = keyParameter.InternalKey;
-#else
-            byte[] key = keyParameter.GetKey();
+        /// <summary>
+        /// Initialises the raw Poly1305 MAC (no underlying cipher) with a 256 bit key, without
+        /// allocating a <see cref="KeyParameter"/>.
+        /// </summary>
+        /// <param name="key">a 256 bit key complying to the Poly1305 key format.</param>
+        public void Init(ReadOnlySpan<byte> key)
+        {
+            if (cipher != null)
+                throw new InvalidOperationException("Poly1305 with a cipher requires an IV; use Init(ICipherParameters).");
+
+            SetKey(key, nonce: null);
+
+            Reset();
+        }
 #endif
 
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private void SetKey(ReadOnlySpan<byte> key, byte[] nonce)
+#else
+        private void SetKey(byte[] key, byte[] nonce)
+#endif
+        {
             if (key.Length != 32)
                 throw new ArgumentException("Poly1305 key must be 256 bits.");
 
