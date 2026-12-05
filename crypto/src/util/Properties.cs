@@ -251,6 +251,18 @@ namespace Org.BouncyCastle.Utilities
         /// <summary>The maximum size, in bits, of RSA moduli that will be accepted.</summary>
         public static readonly string RsaMaxSize = "Org.BouncyCastle.Rsa.MaxSize";
 
+        /// <summary>
+        /// Whether a time-stamp token whose signing-time signed attribute disagrees with the genTime of its TSTInfo
+        /// passes validation. Default <c>false</c>.
+        /// </summary>
+        /// <remarks>
+        /// Both values are the TSA's own statement of when the token was produced, so a genuine RFC 3161 token carries
+        /// either no signing-time attribute or one within the token's accuracy of genTime. Such a token still
+        /// constructs, so it can be examined, but TimeStampToken validation rejects it when the two differ by more than
+        /// the accuracy plus a one minute allowance; set to "true" to have validation pass regardless.
+        /// </remarks>
+        public static readonly string TspAllowInconsistentSigningTime = "Org.BouncyCastle.Tsp.AllowInconsistentSigningTime";
+
         /// <summary>Allow X.509 certificates whose TBSCertificate is not DER encoded when set to true.</summary>
         public static readonly string X509AllowNonDerTbsCertificate = "Org.BouncyCastle.X509.Allow_Non-DER_TBSCert";
 

@@ -4,6 +4,7 @@ using System.IO;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cmp;
+using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Asn1.Ess;
 using Org.BouncyCastle.Asn1.Oiw;
 using Org.BouncyCastle.Asn1.Pkcs;
@@ -15,6 +16,9 @@ using Org.BouncyCastle.Crypto.Operators;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Utilities.Collections;
 using Org.BouncyCastle.X509;
+
+using AttributeTable = Org.BouncyCastle.Asn1.Cms.AttributeTable;
+using Time = Org.BouncyCastle.Asn1.Cms.Time;
 
 namespace Org.BouncyCastle.Tsp
 {
@@ -37,7 +41,7 @@ namespace Org.BouncyCastle.Tsp
         private IStore<X509V2AttributeCertificate> x509AttrCerts;
         private Dictionary<DerObjectIdentifier, IStore<Asn1Encodable>> otherRevoc =
             new Dictionary<DerObjectIdentifier, IStore<Asn1Encodable>>();
-        private SignerInfoGenerator signerInfoGenerator;
+        private SignerInfoGenerator m_signerInfoGenerator;
 
         private Resolution resolution = Resolution.R_SECONDS;
 
@@ -67,6 +71,21 @@ namespace Org.BouncyCastle.Tsp
         /// <param name="signerInfoGen">The generator for the TSA's signature; it must have a certificate.</param>
         /// <param name="digestCalculator">The digest used to identify the TSA's certificate.</param>
         /// <param name="tsaPolicy">The default TSA policy, or null for none.</param>
+        /// <exception cref="ArgumentException">
+        /// The signer info generator has no associated certificate, or the certificate is not a version 3 certificate.
+        /// </exception>
+        /// <exception cref="TspValidationException">The certificate is not suitable for time stamping.</exception>
+        /// <exception cref="TspException">The certificate could not be processed.</exception>
+        public TimeStampTokenGenerator(SignerInfoGenerator signerInfoGen, IDigestFactory digestCalculator,
+            DerObjectIdentifier tsaPolicy)
+            : this(signerInfoGen, digestCalculator, tsaPolicy, isIssuerSerialIncluded: false)
+        {
+        }
+
+        /// <summary>Create from a signer info generator.</summary>
+        /// <param name="signerInfoGen">The generator for the TSA's signature; it must have a certificate.</param>
+        /// <param name="digestCalculator">The digest used to identify the TSA's certificate.</param>
+        /// <param name="tsaPolicy">The default TSA policy, or null for none.</param>
         /// <param name="isIssuerSerialIncluded">Whether to include the certificate's issuer and serial number.</param>
         /// <exception cref="ArgumentException">
         /// The signer info generator has no associated certificate, or the certificate is not a version 3
@@ -77,7 +96,7 @@ namespace Org.BouncyCastle.Tsp
         public TimeStampTokenGenerator(SignerInfoGenerator signerInfoGen, IDigestFactory digestCalculator,
             DerObjectIdentifier tsaPolicy, bool isIssuerSerialIncluded)
         {
-            this.signerInfoGenerator = signerInfoGen;
+            m_signerInfoGenerator = signerInfoGen;
             m_policy = tsaPolicy;
 
             X509Certificate assocCert = signerInfoGen.Certificate ??
@@ -108,7 +127,7 @@ namespace Org.BouncyCastle.Tsp
                     signedGen = new TableGen2(signerInfoGen, new EssCertIDv2(digestAlgID, certHash, issuerSerial));
                 }
 
-                this.signerInfoGenerator = signerInfoGen.NewBuilder()
+                m_signerInfoGenerator = signerInfoGen.NewBuilder()
                     .WithSignedAttributeGenerator(signedGen)
                     .Build(signerInfoGen.SignatureFactory, signerInfoGen.Certificate);
             }
@@ -129,7 +148,7 @@ namespace Org.BouncyCastle.Tsp
         /// <exception cref="TspValidationException">The certificate is not suitable for time stamping.</exception>
         /// <exception cref="TspException">The certificate could not be processed.</exception>
         public TimeStampTokenGenerator(AsymmetricKeyParameter key, X509Certificate cert, string digestOID,
-            string tsaPolicyOID, Asn1.Cms.AttributeTable signedAttr, Asn1.Cms.AttributeTable unsignedAttr)
+            string tsaPolicyOID, AttributeTable signedAttr, AttributeTable unsignedAttr)
             : this(
                 MakeInfoGenerator(key, cert, new DerObjectIdentifier(digestOID), signedAttr, unsignedAttr),
                 Asn1DigestFactory.Get(OiwObjectIdentifiers.IdSha1),
@@ -139,7 +158,7 @@ namespace Org.BouncyCastle.Tsp
         }
 
         internal static SignerInfoGenerator MakeInfoGenerator(AsymmetricKeyParameter key, X509Certificate cert,
-            DerObjectIdentifier digestOid, Asn1.Cms.AttributeTable signedAttr, Asn1.Cms.AttributeTable unsignedAttr)
+            DerObjectIdentifier digestOid, AttributeTable signedAttr, AttributeTable unsignedAttr)
         {
             TspUtil.ValidateCertificate(cert);
 
@@ -161,7 +180,7 @@ namespace Org.BouncyCastle.Tsp
             string signatureName = digestName + "with" + CmsSignedHelper.GetEncryptionAlgName(encOid);
             var contentSigner = new Asn1SignatureFactory(signatureName, key);
 
-            var signedGen = new DefaultSignedAttributeTableGenerator(new Asn1.Cms.AttributeTable(signedAttrs));
+            var signedGen = new DefaultSignedAttributeTableGenerator(new AttributeTable(signedAttrs));
             var unsignedGen = new SimpleAttributeTableGenerator(unsignedAttr);
 
             return new SignerInfoGeneratorBuilder()
@@ -196,22 +215,19 @@ namespace Org.BouncyCastle.Tsp
         }
 
         /// <summary>Set the seconds component of the accuracy; a value of zero or less leaves it out.</summary>
-        public void SetAccuracySeconds(
-            int accuracySeconds)
+        public void SetAccuracySeconds(int accuracySeconds)
         {
             this.accuracySeconds = accuracySeconds;
         }
 
         /// <summary>Set the milliseconds component of the accuracy; a value of zero or less leaves it out.</summary>
-        public void SetAccuracyMillis(
-            int accuracyMillis)
+        public void SetAccuracyMillis(int accuracyMillis)
         {
             this.accuracyMillis = accuracyMillis;
         }
 
         /// <summary>Set the microseconds component of the accuracy; a value of zero or less leaves it out.</summary>
-        public void SetAccuracyMicros(
-            int accuracyMicros)
+        public void SetAccuracyMicros(int accuracyMicros)
         {
             this.accuracyMicros = accuracyMicros;
         }
@@ -297,7 +313,7 @@ namespace Org.BouncyCastle.Tsp
 
                 if (respExtensions != null)
                 {
-                    foreach(var oid in respExtensions.ExtensionOids)
+                    foreach (var oid in respExtensions.ExtensionOids)
                     {
                         extGen.AddExtension(oid, respExtensions.GetExtension(oid));
                     }
@@ -318,15 +334,12 @@ namespace Org.BouncyCastle.Tsp
              */
             var timeStampTime = new DerGeneralizedTime(TspUtil.WithResolution(genTime, resolution));
 
-            TstInfo tstInfo = new TstInfo(policy, messageImprint,
-                new DerInteger(serialNumber), timeStampTime, accuracy,
+            TstInfo tstInfo = new TstInfo(policy, messageImprint, new DerInteger(serialNumber), timeStampTime, accuracy,
                 derOrdering, nonce, tsa, respExtensions);
 
             try
             {
                 CmsSignedDataGenerator signedDataGenerator = new CmsSignedDataGenerator();
-
-                byte[] derEncodedTstInfo = tstInfo.GetDerEncoded();
 
                 if (request.CertReq)
                 {
@@ -343,11 +356,13 @@ namespace Org.BouncyCastle.Tsp
                         otherRevInfoStore: entry.Value);
                 }
 
-                signedDataGenerator.AddSignerInfoGenerator(signerInfoGenerator);
+                signedDataGenerator.AddSignerInfoGenerator(WithSigningTime(m_signerInfoGenerator, genTime));
 
-                CmsSignedData signedData = signedDataGenerator.Generate(
-                    new CmsProcessableByteArray(PkcsObjectIdentifiers.IdCTTstInfo, derEncodedTstInfo),
-                    encapsulate: true);
+                byte[] derEncodedTstInfo = tstInfo.GetEncoded(Asn1Encodable.Der);
+
+                var content = new CmsProcessableByteArray(PkcsObjectIdentifiers.IdCTTstInfo, derEncodedTstInfo);
+
+                var signedData = signedDataGenerator.Generate(content, encapsulate: true);
 
                 return new TimeStampToken(signedData);
             }
@@ -358,6 +373,42 @@ namespace Org.BouncyCastle.Tsp
             catch (IOException e)
             {
                 throw new TspException("Exception encoding info", e);
+            }
+        }
+
+        /// <summary>
+        /// A signing-time signed attribute on a time-stamp token must agree with its genTime (TimeStampToken rejects one
+        /// that does not), so a signing-time the signed attribute generator produced from the clock is replaced by genTime.
+        /// </summary>
+        private SignerInfoGenerator WithSigningTime(SignerInfoGenerator signerInfoGen, DateTime genTime)
+        {
+            return signerInfoGen.NewBuilder()
+                .WithSignedAttributeGenerator(new SigningTimeGen(signerInfoGen, genTime))
+                .Build(signerInfoGen.SignatureFactory, signerInfoGen.Certificate);
+        }
+
+        private class SigningTimeGen
+            : CmsAttributeTableGenerator
+        {
+            private readonly SignerInfoGenerator m_signerInfoGen;
+            private readonly DateTime m_genTime;
+
+            internal SigningTimeGen(SignerInfoGenerator signerInfoGen, DateTime genTime)
+            {
+                m_signerInfoGen = signerInfoGen;
+                m_genTime = genTime;
+            }
+
+            public AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
+            {
+                AttributeTable table = m_signerInfoGen.SignedAttributeTableGenerator.GetAttributes(parameters);
+
+                if (table[CmsAttributes.SigningTime] == null)
+                    return table;
+
+                Time signingTime = new Time(m_genTime);
+
+                return table.Remove(CmsAttributes.SigningTime).Add(CmsAttributes.SigningTime, signingTime);
             }
         }
 
@@ -373,9 +424,9 @@ namespace Org.BouncyCastle.Tsp
                 this.essCertID = essCertID;
             }
 
-            public Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
+            public AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
             {
-                Asn1.Cms.AttributeTable tab = infoGen.SignedAttributeTableGenerator.GetAttributes(parameters);
+                AttributeTable tab = infoGen.SignedAttributeTableGenerator.GetAttributes(parameters);
                 if (tab.HasAny(PkcsObjectIdentifiers.IdAASigningCertificate))
                     return tab;
 
@@ -395,9 +446,9 @@ namespace Org.BouncyCastle.Tsp
                 this.essCertIDv2 = essCertIDv2;
             }
 
-            public Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
+            public AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
             {
-                Asn1.Cms.AttributeTable tab = infoGen.SignedAttributeTableGenerator.GetAttributes(parameters);
+                AttributeTable tab = infoGen.SignedAttributeTableGenerator.GetAttributes(parameters);
                 if (tab.HasAny(PkcsObjectIdentifiers.IdAASigningCertificateV2))
                     return tab;
 

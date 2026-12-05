@@ -1,6 +1,7 @@
 using System;
 
 using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Asn1.Ess;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.Tsp;
@@ -12,15 +13,26 @@ using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Collections;
 using Org.BouncyCastle.X509;
 
+using Time = Org.BouncyCastle.Asn1.Cms.Time;
+
 namespace Org.BouncyCastle.Tsp
 {
     /// <summary>An RFC 3161 time-stamp token: CMS SignedData whose content is a TSTInfo, signed by the TSA.</summary>
     /// <remarks>
     /// Use <see cref="TimeStampInfo"/> to read the time-stamp details and <see cref="Validate"/> to check the token
     /// against the TSA's certificate.
+    /// <para>
+    /// Construction checks the token's structure: the content type is id-ct-TSTInfo, there is exactly one signer, and a
+    /// signing-certificate signed attribute is present. Whether the token can be trusted is decided by
+    /// <see cref="Validate(X509Certificate)"/>, which also checks that a signing-time signed attribute, if present,
+    /// agrees with the TSTInfo genTime to within the token's accuracy (plus a one minute allowance); that check can be
+    /// disabled with <see cref="Properties.TspAllowInconsistentSigningTime"/>.
+    /// </para>
     /// </remarks>
     public class TimeStampToken
     {
+        private static readonly TimeSpan SigningTimeAllowance = TimeSpan.FromMinutes(1);
+
         private readonly CmsSignedData m_tsToken;
         private readonly SignerInformation m_tsaSignerInfo;
         private readonly TimeStampTokenInfo m_tstInfo;
@@ -67,9 +79,8 @@ namespace Org.BouncyCastle.Tsp
                 var tstInfo = TstInfo.GetInstance(CmsUtilities.GetByteArray(m_tsToken.SignedContent));
                 m_tstInfo = new TimeStampTokenInfo(tstInfo);
 
-                var signedAttr = m_tsaSignerInfo.SignedAttributes;
-                if (signedAttr == null)
-                    throw new TspValidationException("no signing certificate attribute found, time stamp invalid.");
+                var signedAttr = m_tsaSignerInfo.SignedAttributes
+                    ?? throw new TspValidationException("no signing certificate attribute found, time stamp invalid.");
 
                 if (signedAttr.TryGetFirst(PkcsObjectIdentifiers.IdAASigningCertificateV2, out var attrV2))
                 {
@@ -142,6 +153,10 @@ namespace Org.BouncyCastle.Tsp
         /// certificate must also have the ExtendedKeyUsage extension with only KeyPurposeID.IdKPTimeStamping and have
         /// been valid at the time the timestamp was created.
         /// <para>
+        /// A signing-time signed attribute, if present, must agree with the TSTInfo genTime to within the token's
+        /// accuracy plus one minute, unless <see cref="Properties.TspAllowInconsistentSigningTime"/> is set.
+        /// </para>
+        /// <para>
         /// A successful call to validate means all the above are true.
         /// </para>
         /// </remarks>
@@ -151,6 +166,8 @@ namespace Org.BouncyCastle.Tsp
         /// <exception cref="ArgumentException">The certificate is not a version 3 certificate.</exception>
         public void Validate(X509Certificate cert)
         {
+            CheckSigningTime();
+
             try
             {
                 // TODO Compare digest calculation to bc-java
@@ -196,6 +213,40 @@ namespace Org.BouncyCastle.Tsp
             }
         }
 
+        /// <summary>
+        /// Return true if the signature on time stamp token is valid.
+        /// </summary>
+        /// <remarks>
+        /// Note: this is a much weaker proof of correctness than calling <see cref="Validate(X509Certificate)"/>; in
+        /// particular it does not check the certificate binding, or that a signing-time attribute agrees with the
+        /// TSTInfo genTime.
+        /// </remarks>
+        /// <param name="cert">The certificate of the TSA.</param>
+        /// <returns>
+        /// <c>true</c> if the signature matches, <c>false</c> otherwise.
+        /// </returns>
+        /// <exception cref="TspException">
+        /// If the signature cannot be processed or the provider cannot match the algorithm.
+        /// </exception>
+        public bool IsSignatureValid(X509Certificate cert)
+        {
+            try
+            {
+                return m_tsaSignerInfo.Verify(cert);
+            }
+            catch (CmsException e)
+            {
+                if (e.InnerException != null)
+                {
+                    throw new TspException(e.Message, e.InnerException);
+                }
+                else
+                {
+                    throw new TspException("CMS exception: " + e.Message, e);
+                }
+            }
+        }
+
         /// <summary>Return the underlying CmsSignedData object.</summary>
         public CmsSignedData ToCmsSignedData() => m_tsToken;
 
@@ -205,6 +256,38 @@ namespace Org.BouncyCastle.Tsp
         /// <summary>Return the ASN.1 encoded representation of this object using the specified encoding.</summary>
         /// <param name="encoding">The ASN.1 encoding format to use ("BER" or "DER").</param>
         public byte[] GetEncoded(string encoding) => m_tsToken.GetEncoded(encoding);
+
+        /// <summary>
+        /// A signing-time signed attribute (RFC 5652 sec. 11.3) on a time-stamp token is, like genTime, the TSA's
+        /// statement of when it produced the token; a token in which the two disagree was not produced as RFC 3161
+        /// describes and fails validation unless <see cref="Properties.TspAllowInconsistentSigningTime"/> is set.
+        /// </summary>
+        /// <exception cref="TspValidationException"/>
+        private void CheckSigningTime()
+        {
+            if (m_tsaSignerInfo.SignedAttributes.TryGetFirst(CmsAttributes.SigningTime, out var attr) &&
+                !Properties.GetBoolean(Properties.TspAllowInconsistentSigningTime, false))
+            {
+                var attrValues = attr.AttrValues;
+                if (attrValues.Count != 1)
+                    throw new TspValidationException("signing-time attribute MUST contain exactly one value.");
+
+                TimeSpan allowance = SigningTimeAllowance;
+                GenTimeAccuracy accuracy = m_tstInfo.GenTimeAccuracy;
+                if (accuracy != null)
+                {
+                    long microSeconds = accuracy.Seconds * 1_000_000 + accuracy.Millis * 1_000 + accuracy.Micros;
+                    allowance = allowance.Add(TimeSpan.FromTicks(microSeconds * TimeSpan.TicksPerMillisecond / 1000L));
+                }
+
+                DateTime signingTime = Time.GetInstance(attrValues[0]).ToDateTime();
+                DateTime genTime = m_tstInfo.GenTime;
+                TimeSpan difference = signingTime.Subtract(genTime).Duration();
+
+                if (difference > allowance)
+                    throw new TspValidationException("signing-time attribute does not agree with genTime.");
+            }
+        }
 
         private static bool ValidateIssuer(GeneralNames issuerNames, X509Name issuer)
         {

@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 
 using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cmp;
+using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Asn1.Ess;
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Asn1.Oiw;
@@ -17,12 +17,14 @@ using Org.BouncyCastle.Crypto.Operators;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Collections;
+using Org.BouncyCastle.Utilities.Date;
 using Org.BouncyCastle.Utilities.Encoders;
 using Org.BouncyCastle.Utilities.Test;
 using Org.BouncyCastle.X509;
 
 using Attribute = Org.BouncyCastle.Asn1.Cms.Attribute;
 using AttributeTable = Org.BouncyCastle.Asn1.Cms.AttributeTable;
+using Time = Org.BouncyCastle.Asn1.Cms.Time;
 
 namespace Org.BouncyCastle.Tsp.Tests
 {
@@ -31,7 +33,7 @@ namespace Org.BouncyCastle.Tsp.Tests
         private static readonly DateTime UnixEpoch = SimpleTest.MakeUtcDateTime(1970, 1, 1, 0, 0, 0);
 
         [Test]
-        public void TestGeneral()
+        public void General()
         {
             string signDN = "O=Bouncy Castle, C=AU";
             AsymmetricCipherKeyPair signKP = TspTestUtil.MakeKeyPair();
@@ -74,7 +76,7 @@ namespace Org.BouncyCastle.Tsp.Tests
         }
 
         [Test]
-        public void TestCertOrdering()
+        public void CertOrdering()
         {
             string _origDN = "O=Bouncy Castle, C=AU";
             AsymmetricCipherKeyPair _origKP = TspTestUtil.MakeKeyPair();
@@ -623,8 +625,6 @@ namespace Org.BouncyCastle.Tsp.Tests
         private static void OverrideAttrsTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
             IStore<X509Certificate> certs)
         {
-            SignerInfoGeneratorBuilder signerInfoGenBuilder = new SignerInfoGeneratorBuilder();
-
             var c = cert.CertificateStructure;
 
             IssuerSerial issuerSerial = new IssuerSerial(c.Issuer, c.SerialNumber);
@@ -640,11 +640,11 @@ namespace Org.BouncyCastle.Tsp.Tests
             EssCertID essCertID = new EssCertID(certHash, issuerSerial);
             EssCertIDv2 essCertIDv2 = new EssCertIDv2(certHash256, issuerSerial);
 
-            signerInfoGenBuilder.WithSignedAttributeGenerator(new TestAttrGen(essCertID, essCertIDv2));
-
-
             Asn1SignatureFactory sigfact = new Asn1SignatureFactory("SHA1WithRSA", privateKey);
-            SignerInfoGenerator signerInfoGenerator = signerInfoGenBuilder.Build(sigfact, cert);
+
+            SignerInfoGenerator signerInfoGenerator = new SignerInfoGeneratorBuilder()
+                .WithSignedAttributeGenerator(new TestAttrGen(essCertID, essCertIDv2))
+                .Build(sigfact, cert);
 
             TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(signerInfoGenerator,
                 Asn1DigestFactory.Get(OiwObjectIdentifiers.IdSha1), new DerObjectIdentifier("1.2"), true);
@@ -819,6 +819,130 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate],
                 "no signingCertificate attribute found");
+        }
+
+        /// <summary>
+        /// A signing-time signed attribute is the TSA's own statement of when it signed, as genTime is: a generated
+        /// token carries the genTime it was given as its signing-time rather than the clock, and a token in which the
+        /// two disagree fails validation, though it can still be constructed and examined (github bc-java #2590).
+        /// </summary>
+        [Test]
+        public void SigningTimeAgreesWithGenTime()
+        {
+            string signDN = "O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair signKP = TspTestUtil.MakeKeyPair();
+            X509Certificate signCert = TspTestUtil.MakeCACertificate(signKP, signDN, signKP, signDN);
+
+            string origDN = "CN=Eric H. Echidna, E=eric@bouncycastle.org, O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair origKP = TspTestUtil.MakeKeyPair();
+            X509Certificate origCert = TspTestUtil.MakeCertificate(origKP, origDN, signKP, signDN);
+
+            var certList = new List<X509Certificate>() { origCert, signCert };
+            var certs = CollectionUtilities.CreateStore(certList);
+
+            var signerInfoGenerator = MakeInfoGenerator(origKP.Private, origCert, TspAlgorithms.Sha256, null, null);
+            var tsTokenGen = new TimeStampTokenGenerator(signerInfoGenerator,
+                Asn1DigestFactory.Get(NistObjectIdentifiers.IdSha256), new DerObjectIdentifier("1.2"));
+
+            tsTokenGen.SetCertificates(certs);
+            tsTokenGen.SetAccuracySeconds(1);
+
+            TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
+            TimeStampRequest request = reqGen.Generate(TspAlgorithms.Sha256, new byte[32], BigInteger.ValueOf(100));
+
+            TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
+
+            // a genTime well away from the clock (but inside the certificate's validity): the generator's signing-time
+            // must follow it, not the clock.
+            DateTime genTime = DateTimeUtilities.WithPrecisionSecond(DateTime.UtcNow).AddHours(1);
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), genTime);
+
+            TimeStampToken token = tsResp.TimeStampToken;
+
+            Attribute signingTimeAttr = token.SignedAttributes[CmsAttributes.SigningTime];
+            Assert.NotNull(signingTimeAttr, "no signing-time attribute on generated token");
+            Assert.AreEqual(genTime, Time.GetInstance(signingTimeAttr.AttrValues[0]).ToDateTime());
+            Assert.AreEqual(genTime, token.TimeStampInfo.GenTime);
+
+            token.Validate(origCert);
+
+            // within the accuracy plus allowance is still a consistent token; beyond it is not.
+            WithSigningTime(token, genTime.AddSeconds(61), origKP.Private, origCert).Validate(origCert);
+            WithSigningTime(token, genTime.AddSeconds(-61), origKP.Private, origCert).Validate(origCert);
+
+            DateTime[] inconsistent = new DateTime[] {
+                genTime.AddSeconds(62),
+                genTime.AddSeconds(-62),
+                DateTime.UtcNow,
+            };
+
+            for (int i = 0; i != inconsistent.Length; i++)
+            {
+                // an inconsistent token is still constructed, so a caller can report it rather than lose it
+                TimeStampToken inconsistentToken = WithSigningTime(token, inconsistent[i], origKP.Private, origCert);
+
+                Time signingTime = Time.GetInstance(
+                    inconsistentToken.SignedAttributes[CmsAttributes.SigningTime].AttrValues[0]);
+
+                Assert.AreEqual(
+                    DateTimeUtilities.WithPrecisionSecond(inconsistent[i]),
+                    DateTimeUtilities.WithPrecisionSecond(signingTime.ToDateTime()));
+
+                Assert.True(inconsistentToken.IsSignatureValid(origCert));
+
+                try
+                {
+                    inconsistentToken.Validate(origCert);
+                    Assert.Fail("no exception on inconsistent signing-time " + inconsistent[i]);
+                }
+                catch (TspValidationException e)
+                {
+                    Assert.AreEqual("signing-time attribute does not agree with genTime.", e.Message);
+                }
+
+                // TODO[tsp] Allowed message imprints overload
+                //try
+                //{
+                //    inconsistentToken.Validate(origCert, TspAlgorithms.Allowed);
+                //    Assert.Fail("no exception on inconsistent signing-time " + inconsistent[i]);
+                //}
+                //catch (TspValidationException e)
+                //{
+                //    Assert.AreEqual("signing-time attribute does not agree with genTime.", e.Message);
+                //}
+
+                Properties.WithThreadProperty(Properties.TspAllowInconsistentSigningTime, bool.TrueString, () =>
+                {
+                    inconsistentToken.Validate(origCert);
+                });
+            }
+        }
+
+        /// <summary>
+        /// Re-sign the token's TSTInfo with the given signing-time, keeping its other signed attributes, so the result
+        /// carries a valid TSA signature over the disagreeing time.
+        /// </summary>
+        private TimeStampToken WithSigningTime(TimeStampToken token, DateTime signingTime,
+            AsymmetricKeyParameter privateKey, X509Certificate cert)
+        {
+            AttributeTable signedAttrs = token.SignedAttributes
+                .Remove(CmsAttributes.ContentType)
+                .Remove(CmsAttributes.MessageDigest)
+                .Remove(CmsAttributes.CmsAlgorithmProtect)
+                .Remove(CmsAttributes.SigningTime)
+                .Add(CmsAttributes.SigningTime, new Time(signingTime));
+
+            CmsSignedDataGenerator gen = new CmsSignedDataGenerator();
+            gen.AddSignerInfoGenerator(
+                new SignerInfoGeneratorBuilder()
+                    .WithSignedAttributeGenerator(new DefaultSignedAttributeTableGenerator(signedAttrs))
+                    .Build(new Asn1SignatureFactory("SHA256withRSA", privateKey), cert));
+            gen.AddCertificates(token.GetCertificates());
+
+            var content = new CmsProcessableByteArray(PkcsObjectIdentifiers.IdCTTstInfo,
+                token.TimeStampInfo.GetEncoded());
+
+            return new TimeStampToken(gen.Generate(content, encapsulate: true));
         }
 
         internal static SignerInfoGenerator MakeInfoGenerator(AsymmetricKeyParameter key, X509Certificate cert,
