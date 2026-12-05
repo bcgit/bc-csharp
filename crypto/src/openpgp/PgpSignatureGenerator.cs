@@ -366,6 +366,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="id">The ID we are certifying against the public key.</param>
         /// <param name="pubKey">The key we are certifying against the ID.</param>
         /// <returns>The certification.</returns>
+        /// <exception cref="PgpException"/>
         public PgpSignature GenerateCertification(string id, PgpPublicKey pubKey)
         {
             UpdateWithPublicKey(pubKey);
@@ -378,10 +379,35 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             return Generate();
         }
 
+        /// <summary>
+        /// Generate a certification for the passed in user-id in its raw byte form, as it is held in its user-id
+        /// packet.
+        /// </summary>
+        /// <remarks>
+        /// RFC 9580 only recommends UTF-8 for user-ids, so a user-id that is not valid UTF-8 is certified over its
+        /// bytes as they are.
+        /// </remarks>
+        /// <param name="rawID">The ID we are certifying against the public key, in raw byte form.</param>
+        /// <param name="pubKey">The key we are certifying against the ID.</param>
+        /// <returns>The certification.</returns>
+        /// <exception cref="PgpException"/>
+        public PgpSignature GenerateCertification(byte[] rawID, PgpPublicKey pubKey)
+        {
+            UpdateWithPublicKey(pubKey);
+
+            //
+            // hash in the id
+            //
+            UpdateWithIdData(0xb4, rawID);
+
+            return Generate();
+        }
+
         /// <summary>Generate a certification for the passed in userAttributes.</summary>
         /// <param name="userAttributes">The ID we are certifying against the public key.</param>
         /// <param name="pubKey">The key we are certifying against the ID.</param>
         /// <returns>The certification.</returns>
+        /// <exception cref="PgpException"/>
         public PgpSignature GenerateCertification(PgpUserAttributeSubpacketVector userAttributes, PgpPublicKey pubKey)
         {
             UpdateWithPublicKey(pubKey);
@@ -410,6 +436,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="masterKey">The key we are certifying against.</param>
         /// <param name="pubKey">The key we are certifying.</param>
         /// <returns>The certification.</returns>
+        /// <exception cref="PgpException"/>
         public PgpSignature GenerateCertification(PgpPublicKey masterKey, PgpPublicKey pubKey)
         {
             UpdateWithPublicKey(masterKey);
@@ -421,6 +448,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <summary>Generate a certification, such as a revocation, for the passed in key.</summary>
         /// <param name="pubKey">The key we are certifying.</param>
         /// <returns>The certification.</returns>
+        /// <exception cref="PgpException"/>
         public PgpSignature GenerateCertification(PgpPublicKey pubKey)
         {
             UpdateWithPublicKey(pubKey);
