@@ -92,7 +92,39 @@ namespace Org.BouncyCastle.Crypto.Tests
                 + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff"
                 + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff"
                 + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffffff" + "ffffffffffffffffffffffffffffff",
-                "c80cb43844f387946e5aa6085bdf67da")
+                "c80cb43844f387946e5aa6085bdf67da"),
+            // Raw Poly1305 cases around the 16, 32 and 64 byte buffering boundaries; the expected
+            // values were generated with the scalar implementation
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "00", "1dc82fd703b31407d0ac64a9582b06fa"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "003c4138a127f7fc9f64f835be5299", "933b73f7a28686c33544c939b4f9f91b"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "0040c913a769f8c72f86132ae6057916", "9617cf45d6b6efc7644746d48ccc6ddb"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "007c882b064e0f3bb0e2eb1f5857e05ede1e89e41e2cb64fca93702f3dbace", "07e9296d9824e49bbf308a8ac372363a"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "00819334083fcd10301de62678268e53d8dd527e640eb8b88ef81ea8f39dcaea", "553d246baa8f4fa5d6bca1fb345666cd"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "00850e268613e80947b0787fcc228b9aed1b4181eaedea618ca58fbbce38c92195", "2ad72332a8dc57f40dd739bd4140c6b2"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "00bdd20ca9183aecaf791e13c674171b75b4a6f41890fd8516d59e8283cefd5f2106ab47bad535dcf0fb313aa75253", "7d92354ff2934454cf54e3974d055013"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "00c15a27af5635d71f9bf50c9e23f745abaa2f1006bc4bcadc46eeadbe7433a533c36340e14e47cf0c5d25675c6e8750", "37f5474ad2c9c95ed46b008d74fcd29f"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "00fd1b1f0e71c22b80ff0d3920716e0d06c3db9a7a220ef7446b6e87ce27041084c75c3dc77e8678bf9ec4fc40a738ad6890215cf34008f5380778c71e6c74", "7aa4e454e2e0b1e4e63d4f43f7213a1a"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "0102353da87f8ef78c2fff983aed7cb69b31c9bda04d001677c9477e95dd0d1cc2becd5c2b697ede6f4d401c371b739a2e13021f408b6b5759aa220da2026e12", "5caa555c5e0f7055b4eb6ef4279e7f9e"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "0106a82f2653abeefb8261c18ee9797faef7da422eae52cf7594d66da8780ed7c1129466e42d4fa717f8089233a2be17988c56ce5840365272d234cb941b4725d3", "e9455ed64674a84d36028db088d784bb"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "0193f5ce67218182ddd92b3d86f99477239ce16992a098609bac97c4486e1f349c4c09bd522b464cf4de9f990176100bbd48a04fd42bfdd26d48694af443674347c40e37755a67a35f3991f04dd358a6fe86d88d3f77c1a1cc5eefcd94f0a4df7c727cf9", "1425d9e49c5b6d9ad1355bb8bd1a6ff4"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "01ff2e22a60e4cdc0cd0f2a11a9c12bb9df21227da6f0ee133a229f95bfa090c46799161ec17f8a6d0d384e077bc4b3746832343b3cb63a261ad5acabc6e1a2a8a519ebd721b3e14365c654f8a9f5a63a3afade8fff1c8a9635e645fb9b0437435636c65602176aece29722e3c542e3d291d3b573ca551fc863c8655dbad80", "5cb2bd31892f5601727669ad60895ff5"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "02046a7a50ed48d204ae4c43ca94d89877b1cdcfa86c5ae40dd04265fcbb4ec9d3e95e158530c001633c8cdb4a7b6bf86d33fe43b4c5d33e3128a27673cce0dd43ee6703fe21f0bf95be4f17f9194a17fe7a8794fb856eea764a63d4ad8fc15647f40f3586c80195fee6784de7b1a6a5cd9779ac69d7632152bd11a0b731ae91", "cef45199d770a9dd45f3b74d42893ed2"),
+            new TestCase("4e8cf010f20346baed70bd0a77380abf0e7aa3e602c310c1c5c0f3eb4db7cdef", null,
+                "0200f768dec16dcb7303d21a7e90dd514277de30268f083d0f8dd376c11e4d02d045072f4a74f1781b89c4554ec2a675dbacaa92ac0e8e3b1a50b4b045d5c9ea4d43bbe385f21dea602ac44f16bd1dae4ab66d9fda687d9b6db607ca7550ad0c3fb4a33d5bdf9a6b735a8429a46960188e99094d14356f91bf01b0c0a21c1bee7b", "d3d437e2faf97c1d6f361086f5855920")
         };
 
 		public override string Name
@@ -108,6 +140,11 @@ namespace Org.BouncyCastle.Crypto.Tests
 			{
 				testCase(i);
 			}
+			testUpdatePatterns();
+			testMessageAfterFinal();
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+			testSpanInit();
+#endif
 			testSequential();
 			testReset();
             rfc7539Test();
@@ -138,6 +175,136 @@ namespace Org.BouncyCastle.Crypto.Tests
 				Fail("Mismatched output " + i, Hex.ToHexString(tc.expectedMac), Hex.ToHexString(output));
 			}
 		}
+
+        private void testUpdatePatterns()
+        {
+            foreach (TestCase tc in CASES)
+            {
+                if (tc.nonce != null)
+                {
+                    // Only the raw cases; the update patterns are independent of the key setup.
+                    continue;
+                }
+
+                byte[] expected = new byte[16];
+                IMac mac = new Poly1305();
+                mac.Init(new KeyParameter(tc.key));
+                mac.BlockUpdate(tc.message, 0, tc.message.Length);
+                mac.DoFinal(expected, 0);
+
+                foreach (int chunk in new int[]{ 1, 7, 13, 31, 32, 33, 63, 64, 65 })
+                {
+                    byte[] output = new byte[16];
+                    mac.Init(new KeyParameter(tc.key));
+                    for (int pos = 0; pos < tc.message.Length; pos += chunk)
+                    {
+                        int len = System.Math.Min(chunk, tc.message.Length - pos);
+                        mac.BlockUpdate(tc.message, pos, len);
+                    }
+                    mac.DoFinal(output, 0);
+
+                    if (!Arrays.AreEqual(expected, output))
+                    {
+                        Fail("Chunked update mismatch, chunk " + chunk);
+                    }
+                }
+
+                byte[] perByte = new byte[16];
+                mac.Init(new KeyParameter(tc.key));
+                for (int i = 0; i < tc.message.Length; i++)
+                {
+                    mac.Update(tc.message[i]);
+                }
+                mac.DoFinal(perByte, 0);
+
+                if (!Arrays.AreEqual(expected, perByte))
+                {
+                    Fail("Per-byte update mismatch");
+                }
+            }
+        }
+
+        private void testMessageAfterFinal()
+        {
+            // A small message following a large finalized one on the same instance must not be
+            // affected by the earlier message's state.
+            TestCase large = null;
+            foreach (TestCase tc in CASES)
+            {
+                if (tc.nonce == null && (large == null || tc.message.Length > large.message.Length))
+                {
+                    large = tc;
+                }
+            }
+
+            byte[] smallMessage = new byte[5];
+            Array.Copy(large.message, 0, smallMessage, 0, smallMessage.Length);
+
+            byte[] expected = new byte[16];
+            IMac fresh = new Poly1305();
+            fresh.Init(new KeyParameter(large.key));
+            fresh.BlockUpdate(smallMessage, 0, smallMessage.Length);
+            fresh.DoFinal(expected, 0);
+
+            byte[] output = new byte[16];
+            IMac mac = new Poly1305();
+            mac.Init(new KeyParameter(large.key));
+            mac.BlockUpdate(large.message, 0, large.message.Length);
+            mac.DoFinal(output, 0);
+
+            mac.Init(new KeyParameter(large.key));
+            mac.BlockUpdate(smallMessage, 0, smallMessage.Length);
+            mac.DoFinal(output, 0);
+
+            if (!Arrays.AreEqual(expected, output))
+            {
+                Fail("Small message after finalized large message");
+            }
+        }
+
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        private void testSpanInit()
+        {
+            // The allocation-free Init(ReadOnlySpan<byte>) must agree with Init(KeyParameter).
+            foreach (TestCase tc in CASES)
+            {
+                if (tc.nonce != null)
+                {
+                    continue;
+                }
+
+                byte[] expected = new byte[16];
+                Poly1305 viaKeyParameter = new Poly1305();
+                viaKeyParameter.Init(new KeyParameter(tc.key));
+                viaKeyParameter.BlockUpdate(tc.message, 0, tc.message.Length);
+                viaKeyParameter.DoFinal(expected, 0);
+
+                byte[] output = new byte[16];
+                Poly1305 viaSpan = new Poly1305();
+                viaSpan.Init(tc.key.AsSpan());
+                viaSpan.BlockUpdate(tc.message, 0, tc.message.Length);
+                viaSpan.DoFinal(output, 0);
+
+                if (!Arrays.AreEqual(expected, output))
+                {
+                    Fail("Span Init mismatch");
+                }
+            }
+
+            // Init(ReadOnlySpan<byte>) is only valid for the raw MAC; a cipher-backed instance
+            // needs an IV and must be rejected.
+            try
+            {
+                Poly1305 withCipher = new Poly1305(new Org.BouncyCastle.Crypto.Engines.AesEngine());
+                withCipher.Init(new byte[32].AsSpan());
+                Fail("Expected rejection of span Init on a cipher-backed Poly1305");
+            }
+            catch (InvalidOperationException)
+            {
+                // expected
+            }
+        }
+#endif
 
 		private void testSequential()
 		{
