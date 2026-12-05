@@ -117,6 +117,29 @@ namespace Org.BouncyCastle.Crypto.Engines
         public override void ProcessBytes(ReadOnlySpan<byte> input, Span<byte> output)
         {
             CheckKeyStreamAvailable(input.Length);
+
+            if (input.Length >= 64)
+            {
+                if (!initialised)
+                    throw new InvalidOperationException(AlgorithmName + " not initialised");
+                Check.OutputLength(output, input.Length, "output buffer too short");
+
+                if (index != 0)
+                {
+                    int partial = 64 - index;
+                    base.ProcessBytes(input[..partial], output[..partial]);
+                    input = input[partial..];
+                    output = output[partial..];
+                }
+
+                int processed = ProcessBlocks(input, output);
+                input = input[processed..];
+                output = output[processed..];
+
+                if (input.IsEmpty)
+                    return;
+            }
+
             base.ProcessBytes(input, output);
         }
 #endif
@@ -194,6 +217,18 @@ namespace Org.BouncyCastle.Crypto.Engines
                 throw new MaxBytesExceededException("2^38 byte limit per IV would be exceeded; Change IV");
 
             Debug.Assert(index == 0);
+
+#if NETCOREAPP3_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.X86.Avx2.IsEnabled)
+            {
+                while (input.Length >= 512)
+                {
+                    ImplProcessBlocks8_X86_Avx2(rounds, engineState, input, output);
+                    input = input[512..];
+                    output = output[512..];
+                }
+            }
+#endif
 
             while (input.Length >= 128)
             {
@@ -405,6 +440,184 @@ namespace Org.BouncyCastle.Crypto.Engines
             v2 = Avx2.Add(v2, x2);
             v3 = Avx2.Add(v3, x3);
 
+            StoreBlocks2_Avx2(v0, v1, v2, v3, input, output);
+        }
+
+        // License from the AVX2 kernels by Dolbeau for ChaCha20 in libsodium at
+        // https://github.com/jedisct1/libsodium (the 8-block kernel below was derived from
+        // them, then reimplemented in C# to match the existing 2-block paths):
+        //
+        // ISC License
+        //
+        // Copyright (c) 2013-2026
+        // Frank Denis <j at pureftpd dot org>
+        //
+        // Permission to use, copy, modify, and/or distribute this software for any
+        // purpose with or without fee is hereby granted, provided that the above
+        // copyright notice and this permission notice appear in all copies.
+        //
+        // THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+        // WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+        // MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+        // ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+        // WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+        // ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+        // IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ImplProcessBlocks8_X86_Avx2(int rounds, uint[] state, ReadOnlySpan<byte> input,
+            Span<byte> output)
+        {
+            if (!Org.BouncyCastle.Runtime.Intrinsics.X86.Avx2.IsEnabled)
+                throw new PlatformNotSupportedException();
+
+            Debug.Assert(rounds % 2 == 0);
+            Debug.Assert(state.Length >= 16);
+            Debug.Assert(input.Length >= 512);
+            Debug.Assert(output.Length >= 512);
+
+            var t0 = Load128_UInt32(state.AsSpan());
+            var t1 = Load128_UInt32(state.AsSpan(4));
+            var t2 = Load128_UInt32(state.AsSpan(8));
+            var t3 = Load128_UInt32(state.AsSpan(12));
+            state[12] += 8;
+
+            var one = Vector128.Create(1U, 0U, 0U, 0U);
+            var t3b = Sse2.Add(t3, one);
+            var t3c = Sse2.Add(t3b, one);
+            var t3d = Sse2.Add(t3c, one);
+            var t3e = Sse2.Add(t3d, one);
+            var t3f = Sse2.Add(t3e, one);
+            var t3g = Sse2.Add(t3f, one);
+            var t3h = Sse2.Add(t3g, one);
+
+            var x0 = Vector256.Create(t0, t0);
+            var x1 = Vector256.Create(t1, t1);
+            var x2 = Vector256.Create(t2, t2);
+            var x3a = Vector256.Create(t3, t3b);
+            var x3b = Vector256.Create(t3c, t3d);
+            var x3c = Vector256.Create(t3e, t3f);
+            var x3d = Vector256.Create(t3g, t3h);
+
+            var a0 = x0;
+            var a1 = x1;
+            var a2 = x2;
+            var a3 = x3a;
+            var b0 = x0;
+            var b1 = x1;
+            var b2 = x2;
+            var b3 = x3b;
+            var c0 = x0;
+            var c1 = x1;
+            var c2 = x2;
+            var c3 = x3c;
+            var d0 = x0;
+            var d1 = x1;
+            var d2 = x2;
+            var d3 = x3d;
+
+            for (int i = rounds; i > 0; i -= 2)
+            {
+                DoubleRound2_Avx2(ref a0, ref a1, ref a2, ref a3, ref b0, ref b1, ref b2, ref b3);
+                DoubleRound2_Avx2(ref c0, ref c1, ref c2, ref c3, ref d0, ref d1, ref d2, ref d3);
+            }
+
+            a0 = Avx2.Add(a0, x0);
+            b0 = Avx2.Add(b0, x0);
+            c0 = Avx2.Add(c0, x0);
+            d0 = Avx2.Add(d0, x0);
+            a1 = Avx2.Add(a1, x1);
+            b1 = Avx2.Add(b1, x1);
+            c1 = Avx2.Add(c1, x1);
+            d1 = Avx2.Add(d1, x1);
+            a2 = Avx2.Add(a2, x2);
+            b2 = Avx2.Add(b2, x2);
+            c2 = Avx2.Add(c2, x2);
+            d2 = Avx2.Add(d2, x2);
+            a3 = Avx2.Add(a3, x3a);
+            b3 = Avx2.Add(b3, x3b);
+            c3 = Avx2.Add(c3, x3c);
+            d3 = Avx2.Add(d3, x3d);
+
+            StoreBlocks2_Avx2(a0, a1, a2, a3, input, output);
+            StoreBlocks2_Avx2(b0, b1, b2, b3, input[0x80..], output[0x80..]);
+            StoreBlocks2_Avx2(c0, c1, c2, c3, input[0x100..], output[0x100..]);
+            StoreBlocks2_Avx2(d0, d1, d2, d3, input[0x180..], output[0x180..]);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void DoubleRound2_Avx2(ref Vector256<uint> a0, ref Vector256<uint> a1,
+            ref Vector256<uint> a2, ref Vector256<uint> a3, ref Vector256<uint> b0, ref Vector256<uint> b1,
+            ref Vector256<uint> b2, ref Vector256<uint> b3)
+        {
+            a0 = Avx2.Add(a0, a1);
+            b0 = Avx2.Add(b0, b1);
+            a3 = Avx2.Xor(a3, a0);
+            b3 = Avx2.Xor(b3, b0);
+            a3 = Avx2_Rot16(a3);
+            b3 = Avx2_Rot16(b3);
+            a2 = Avx2.Add(a2, a3);
+            b2 = Avx2.Add(b2, b3);
+            a1 = Avx2.Xor(a1, a2);
+            b1 = Avx2.Xor(b1, b2);
+            a1 = Avx2.Xor(Avx2.ShiftLeftLogical(a1, 12), Avx2.ShiftRightLogical(a1, 20));
+            b1 = Avx2.Xor(Avx2.ShiftLeftLogical(b1, 12), Avx2.ShiftRightLogical(b1, 20));
+            a0 = Avx2.Add(a0, a1);
+            b0 = Avx2.Add(b0, b1);
+            a3 = Avx2.Xor(a3, a0);
+            b3 = Avx2.Xor(b3, b0);
+            a3 = Avx2_Rot8(a3);
+            b3 = Avx2_Rot8(b3);
+            a2 = Avx2.Add(a2, a3);
+            b2 = Avx2.Add(b2, b3);
+            a1 = Avx2.Xor(a1, a2);
+            b1 = Avx2.Xor(b1, b2);
+            a1 = Avx2.Xor(Avx2.ShiftLeftLogical(a1, 7), Avx2.ShiftRightLogical(a1, 25));
+            b1 = Avx2.Xor(Avx2.ShiftLeftLogical(b1, 7), Avx2.ShiftRightLogical(b1, 25));
+
+            a1 = Avx2.Shuffle(a1, 0x39);
+            b1 = Avx2.Shuffle(b1, 0x39);
+            a2 = Avx2.Shuffle(a2, 0x4E);
+            b2 = Avx2.Shuffle(b2, 0x4E);
+            a3 = Avx2.Shuffle(a3, 0x93);
+            b3 = Avx2.Shuffle(b3, 0x93);
+
+            a0 = Avx2.Add(a0, a1);
+            b0 = Avx2.Add(b0, b1);
+            a3 = Avx2.Xor(a3, a0);
+            b3 = Avx2.Xor(b3, b0);
+            a3 = Avx2_Rot16(a3);
+            b3 = Avx2_Rot16(b3);
+            a2 = Avx2.Add(a2, a3);
+            b2 = Avx2.Add(b2, b3);
+            a1 = Avx2.Xor(a1, a2);
+            b1 = Avx2.Xor(b1, b2);
+            a1 = Avx2.Xor(Avx2.ShiftLeftLogical(a1, 12), Avx2.ShiftRightLogical(a1, 20));
+            b1 = Avx2.Xor(Avx2.ShiftLeftLogical(b1, 12), Avx2.ShiftRightLogical(b1, 20));
+            a0 = Avx2.Add(a0, a1);
+            b0 = Avx2.Add(b0, b1);
+            a3 = Avx2.Xor(a3, a0);
+            b3 = Avx2.Xor(b3, b0);
+            a3 = Avx2_Rot8(a3);
+            b3 = Avx2_Rot8(b3);
+            a2 = Avx2.Add(a2, a3);
+            b2 = Avx2.Add(b2, b3);
+            a1 = Avx2.Xor(a1, a2);
+            b1 = Avx2.Xor(b1, b2);
+            a1 = Avx2.Xor(Avx2.ShiftLeftLogical(a1, 7), Avx2.ShiftRightLogical(a1, 25));
+            b1 = Avx2.Xor(Avx2.ShiftLeftLogical(b1, 7), Avx2.ShiftRightLogical(b1, 25));
+
+            a1 = Avx2.Shuffle(a1, 0x93);
+            b1 = Avx2.Shuffle(b1, 0x93);
+            a2 = Avx2.Shuffle(a2, 0x4E);
+            b2 = Avx2.Shuffle(b2, 0x4E);
+            a3 = Avx2.Shuffle(a3, 0x39);
+            b3 = Avx2.Shuffle(b3, 0x39);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void StoreBlocks2_Avx2(Vector256<uint> v0, Vector256<uint> v1, Vector256<uint> v2,
+            Vector256<uint> v3, ReadOnlySpan<byte> input, Span<byte> output)
+        {
             var n0 = Avx2.Permute2x128(v0, v1, 0x20).AsByte();
             var n1 = Avx2.Permute2x128(v2, v3, 0x20).AsByte();
             var n2 = Avx2.Permute2x128(v0, v1, 0x31).AsByte();
