@@ -56,14 +56,14 @@ namespace Org.BouncyCastle.Asn1.Ess
         /// <param name="cert">The cert.</param>
         public SigningCertificateV2(EssCertIDv2 cert)
         {
-            m_certs = new DerSequence(cert);
+            m_certs = DerSequence.FromElement(cert);
         }
 
         /// <summary>Create a new <see cref="SigningCertificateV2"/>.</summary>
         /// <param name="certs">The certs.</param>
         public SigningCertificateV2(EssCertIDv2[] certs)
+            : this(certs, policies: null)
         {
-            m_certs = DerSequence.FromElements(certs);
         }
 
         /// <summary>Create a new <see cref="SigningCertificateV2"/>.</summary>
@@ -71,7 +71,7 @@ namespace Org.BouncyCastle.Asn1.Ess
         /// <param name="policies">The policies.</param>
         public SigningCertificateV2(EssCertIDv2[] certs, PolicyInformation[] policies)
         {
-            m_certs = new DerSequence(certs);
+            m_certs = DerSequence.FromElements(certs);
             m_policies = DerSequence.FromElementsOptional(policies);
         }
 
@@ -81,18 +81,14 @@ namespace Org.BouncyCastle.Asn1.Ess
         /// <summary>Return the policies.</summary>
         public PolicyInformation[] GetPolicies() => m_policies?.MapElements(PolicyInformation.GetInstance);
 
-        /**
-         * The definition of SigningCertificateV2 is
-         * <pre>
-         * SigningCertificateV2 ::=  SEQUENCE {
-         *      certs        SEQUENCE OF EssCertIDv2,
-         *      policies     SEQUENCE OF PolicyInformation OPTIONAL
-         * }
-         * </pre>
-         * id-aa-signingCertificateV2 OBJECT IDENTIFIER ::= { iso(1)
-         *    member-body(2) us(840) rsadsi(113549) pkcs(1) pkcs9(9)
-         *    smime(16) id-aa(2) 47 }
-         */
+        /// <remarks>
+        /// <code>
+        /// SigningCertificateV2 ::= SEQUENCE {
+        ///     certs        SEQUENCE OF EssCertIDv2,
+        ///     policies     SEQUENCE OF PolicyInformation OPTIONAL
+        /// }
+        /// </code>
+        /// </remarks>
         public override Asn1Object ToAsn1Object()
         {
             return m_policies == null

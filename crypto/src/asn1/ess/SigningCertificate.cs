@@ -69,10 +69,27 @@ namespace Org.BouncyCastle.Asn1.Ess
         }
 
         /// <summary>Create a new <see cref="SigningCertificate"/>.</summary>
-        /// <param name="essCertID">The ess cert ID.</param>
+        /// <param name="essCertID">The cert.</param>
+        // TODO[api] Rename parameter to 'cert'
         public SigningCertificate(EssCertID essCertID)
         {
-            m_certs = new DerSequence(essCertID);
+            m_certs = DerSequence.FromElement(essCertID);
+        }
+
+        /// <summary>Create a new <see cref="SigningCertificate"/>.</summary>
+        /// <param name="certs">The certs.</param>
+        public SigningCertificate(EssCertID[] certs)
+            : this(certs, policies: null)
+        {
+        }
+
+        /// <summary>Create a new <see cref="SigningCertificate"/>.</summary>
+        /// <param name="certs">The certs.</param>
+        /// <param name="policies">The policies.</param>
+        public SigningCertificate(EssCertID[] certs, PolicyInformation[] policies)
+        {
+            m_certs = DerSequence.FromElements(certs);
+            m_policies = DerSequence.FromElementsOptional(policies);
         }
 
         /// <summary>Return the certs.</summary>
@@ -81,18 +98,14 @@ namespace Org.BouncyCastle.Asn1.Ess
         /// <summary>Return the policies.</summary>
         public PolicyInformation[] GetPolicies() => m_policies?.MapElements(PolicyInformation.GetInstance);
 
-        /**
-         * The definition of SigningCertificate is
-         * <pre>
-         * SigningCertificate ::=  SEQUENCE {
-         *      certs        SEQUENCE OF EssCertID,
-         *      policies     SEQUENCE OF PolicyInformation OPTIONAL
-         * }
-         * </pre>
-         * id-aa-signingCertificate OBJECT IDENTIFIER ::= { iso(1)
-         *  member-body(2) us(840) rsadsi(113549) pkcs(1) pkcs9(9)
-         *  smime(16) id-aa(2) 12 }
-         */
+        /// <remarks>
+        /// <code>
+        /// SigningCertificate ::= SEQUENCE {
+        ///     certs        SEQUENCE OF EssCertID,
+        ///     policies     SEQUENCE OF PolicyInformation OPTIONAL
+        /// }
+        /// </code>
+        /// </remarks>
         public override Asn1Object ToAsn1Object()
         {
             return m_policies == null
