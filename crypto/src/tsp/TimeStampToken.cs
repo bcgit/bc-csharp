@@ -122,7 +122,7 @@ namespace Org.BouncyCastle.Tsp
             {
                 throw new TspException(e.Message, e.InnerException);
             }
-            catch (Exception e)
+            catch (Exception e) when (!(e is TspException))
             {
                 throw new TspException("malformed timestamp token", e);
             }

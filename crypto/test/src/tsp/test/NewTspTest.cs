@@ -24,6 +24,9 @@ using Org.BouncyCastle.X509;
 
 using Attribute = Org.BouncyCastle.Asn1.Cms.Attribute;
 using AttributeTable = Org.BouncyCastle.Asn1.Cms.AttributeTable;
+using ContentInfo = Org.BouncyCastle.Asn1.Cms.ContentInfo;
+using SignedData = Org.BouncyCastle.Asn1.Cms.SignedData;
+using SignerInfo = Org.BouncyCastle.Asn1.Cms.SignerInfo;
 using Time = Org.BouncyCastle.Asn1.Cms.Time;
 
 namespace Org.BouncyCastle.Tsp.Tests
@@ -1079,6 +1082,170 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             Assert.False(TspAlgorithms.Allowed.Contains(TspAlgorithms.MD5));
             Assert.False(TspAlgorithms.AllowedSet.Contains(PkcsObjectIdentifiers.MD5));
+        }
+
+        [Test]
+        public void NoSignedAttributes()
+        {
+            string signDN = "O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair signKP = TspTestUtil.MakeKeyPair();
+            X509Certificate signCert = TspTestUtil.MakeCACertificate(signKP, signDN, signKP, signDN);
+
+            string origDN = "CN=Eric H. Echidna, E=eric@bouncycastle.org, O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair origKP = TspTestUtil.MakeKeyPair();
+            X509Certificate origCert = TspTestUtil.MakeCertificate(origKP, origDN, signKP, signDN);
+
+            var certList = new List<X509Certificate>() { origCert, signCert };
+            var certs = CollectionUtilities.CreateStore(certList);
+
+            var signerInfoGenerator = MakeInfoGenerator(origKP.Private, origCert, TspAlgorithms.Sha1, null, null);
+            var tsTokenGen = new TimeStampTokenGenerator(signerInfoGenerator,
+                Asn1DigestFactory.Get(OiwObjectIdentifiers.IdSha1), new DerObjectIdentifier("1.2"));
+
+            tsTokenGen.SetCertificates(certs);
+
+            TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
+            TimeStampRequest request = reqGen.Generate(TspAlgorithms.Sha1, new byte[20], BigInteger.ValueOf(100));
+
+            TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), DateTime.UtcNow);
+
+            TimeStampToken validToken = tsResp.TimeStampToken;
+
+            // Surgically rewrite the single SignerInfo so it carries NO signed (authenticated) attributes at
+            // all -> SignerInformation.SignedAttributes returns null. The token must be rejected with a typed
+            // TspValidationException, NOT a raw NullReferenceException from dereferencing the null table.
+            SignedData signedData = SignedData.GetInstance(validToken.ToCmsSignedData().ContentInfo.Content);
+
+            Asn1Set signerInfos = signedData.SignerInfos;
+            Assert.AreEqual(1, signerInfos.Count);
+
+            SignerInfo signerInfo = SignerInfo.GetInstance(signerInfos[0]);
+
+            SignerInfo corruptedSignerInfo = new SignerInfo(
+                signerInfo.SignerID,
+                signerInfo.DigestAlgorithm,
+                (Attributes)null,
+                signerInfo.SignatureAlgorithm,
+                signerInfo.Signature,
+                signerInfo.UnsignedAttrs == null ? null : Attributes.GetInstance(signerInfo.UnsignedAttrs));
+
+            SignedData corruptedSignedData = new SignedData(
+                signedData.DigestAlgorithms,
+                signedData.EncapContentInfo,
+                signedData.Certificates,
+                signedData.CRLs,
+                new DerSet(corruptedSignerInfo));
+
+            ContentInfo corruptedContentInfo = new ContentInfo(CmsObjectIdentifiers.SignedData, corruptedSignedData);
+
+            try
+            {
+                new TimeStampToken(corruptedContentInfo);
+                Assert.Fail("no exception on time-stamp token without signed attributes");
+            }
+            catch (TspException e)
+            {
+                Assert.AreEqual("no signing certificate attribute found, time stamp invalid.", e.Message);
+            }
+        }
+
+        [Test]
+        public void EmptyEssCertsSequence()
+        {
+            string signDN = "O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair signKP = TspTestUtil.MakeKeyPair();
+            X509Certificate signCert = TspTestUtil.MakeCACertificate(signKP, signDN, signKP, signDN);
+
+            string origDN = "CN=Eric H. Echidna, E=eric@bouncycastle.org, O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair origKP = TspTestUtil.MakeKeyPair();
+            X509Certificate origCert = TspTestUtil.MakeCertificate(origKP, origDN, signKP, signDN);
+
+            var certList = new List<X509Certificate>() { origCert, signCert };
+            var certs = CollectionUtilities.CreateStore(certList);
+
+            var signerInfoGenerator = MakeInfoGenerator(origKP.Private, origCert, TspAlgorithms.Sha1, null, null);
+            var tsTokenGen = new TimeStampTokenGenerator(signerInfoGenerator,
+                Asn1DigestFactory.Get(OiwObjectIdentifiers.IdSha1), new DerObjectIdentifier("1.2"));
+
+            tsTokenGen.SetCertificates(certs);
+
+            TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
+            TimeStampRequest request = reqGen.Generate(TspAlgorithms.Sha1, new byte[20], BigInteger.ValueOf(100));
+
+            TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), DateTime.UtcNow);
+
+            // the well-formed token parses fine: its signing-certificate attribute carries exactly one ESSCertID.
+            TimeStampToken validToken = tsResp.TimeStampToken;
+            Assert.NotNull(validToken.SignedAttributes[PkcsObjectIdentifiers.IdAASigningCertificate],
+                "no signingCertificate attribute found");
+
+            // Surgically rewrite the single SignerInfo so the id-aa-signingCertificate attribute carries a
+            // SigningCertificate whose inner `certs SEQUENCE OF ESSCertID` is EMPTY (the value SET itself is non-empty,
+            // so the outer attribute-value guard is satisfied and only the inner ESSCertID guard can trip).
+            SignedData signedData = SignedData.GetInstance(validToken.ToCmsSignedData().ContentInfo.Content);
+
+            Asn1Set signerInfos = signedData.SignerInfos;
+            Assert.AreEqual(1, signerInfos.Count);
+
+            SignerInfo signerInfo = SignerInfo.GetInstance(signerInfos[0]);
+
+            Asn1Set authAttrSet = signerInfo.SignedAttrs;
+            Attributes authAttrs = Attributes.GetInstance(authAttrSet);
+
+            // SigningCertificate ::= SEQUENCE { certs SEQUENCE OF ESSCertID, policies ... OPTIONAL }
+            // build one with an empty certs SEQUENCE: the outer SEQUENCE size is still 1, which the
+            // util-layer SigningCertificate constructor accepts.
+            SigningCertificate emptyCertsSigningCertificate = SigningCertificate.GetInstance(
+                new DerSequence(new DerSequence()));
+
+            Asn1EncodableVector rebuilt = new Asn1EncodableVector();
+            bool replaced = false;
+            Attribute[] attrArr = authAttrs.GetAttributes();
+            for (int i = 0; i != attrArr.Length; i++)
+            {
+                Attribute attr = attrArr[i];
+                if (PkcsObjectIdentifiers.IdAASigningCertificate.Equals(attr.AttrType))
+                {
+                    rebuilt.Add(new Attribute(PkcsObjectIdentifiers.IdAASigningCertificate,
+                        new DerSet(emptyCertsSigningCertificate)));
+                    replaced = true;
+                }
+                else
+                {
+                    rebuilt.Add(attr);
+                }
+            }
+
+            Assert.True(replaced, "test fixture failed to locate the signing-certificate attribute");
+
+            SignerInfo corruptedSignerInfo = new SignerInfo(
+                signerInfo.SignerID,
+                signerInfo.DigestAlgorithm,
+                new Attributes(rebuilt),
+                signerInfo.SignatureAlgorithm,
+                signerInfo.Signature,
+                signerInfo.UnsignedAttrs == null ? null : Attributes.GetInstance(signerInfo.UnsignedAttrs));
+
+            SignedData corruptedSignedData = new SignedData(
+                signedData.DigestAlgorithms,
+                signedData.EncapContentInfo,
+                signedData.Certificates,
+                signedData.CRLs,
+                new DerSet(corruptedSignerInfo));
+
+            ContentInfo corruptedContentInfo = new ContentInfo(CmsObjectIdentifiers.SignedData, corruptedSignedData);
+
+            try
+            {
+                new TimeStampToken(corruptedContentInfo);
+                Assert.Fail("no exception on empty ESS certs SEQUENCE");
+            }
+            catch (TspException e)
+            {
+                Assert.AreEqual("signing certificate attribute MUST contain at least one ESSCertID", e.Message);
+            }
         }
 
         internal static SignerInfoGenerator MakeInfoGenerator(AsymmetricKeyParameter key, X509Certificate cert,
