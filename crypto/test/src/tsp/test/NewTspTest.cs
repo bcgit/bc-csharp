@@ -21,11 +21,14 @@ using Org.BouncyCastle.Utilities.Encoders;
 using Org.BouncyCastle.Utilities.Test;
 using Org.BouncyCastle.X509;
 
+using Attribute = Org.BouncyCastle.Asn1.Cms.Attribute;
+using AttributeTable = Org.BouncyCastle.Asn1.Cms.AttributeTable;
+
 namespace Org.BouncyCastle.Tsp.Tests
 {
     public class NewTspTest
     {
-        private static DateTime UnixEpoch = SimpleTest.MakeUtcDateTime(1970, 1, 1, 0, 0, 0);
+        private static readonly DateTime UnixEpoch = SimpleTest.MakeUtcDateTime(1970, 1, 1, 0, 0, 0);
 
         [Test]
         public void TestGeneral()
@@ -36,14 +39,10 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             string origDN = "CN=Eric H. Echidna, E=eric@bouncycastle.org, O=Bouncy Castle, C=AU";
             AsymmetricCipherKeyPair origKP = TspTestUtil.MakeKeyPair();
-            AsymmetricKeyParameter privateKey = origKP.Private;
 
             X509Certificate cert = TspTestUtil.MakeCertificate(origKP, origDN, signKP, signDN);
 
-            var certList = new List<X509Certificate>();
-            certList.Add(cert);
-            certList.Add(signCert);
-
+            var certList = new List<X509Certificate>() { cert, signCert };
             var certs = CollectionUtilities.CreateStore(certList);
 
             BasicTest(origKP.Private, cert, certs);
@@ -69,7 +68,7 @@ namespace Org.BouncyCastle.Tsp.Tests
             CertReqTest(origKP.Private, cert, certs);
             TestAccuracyZeroCerts(origKP.Private, cert, certs);
             TestAccuracyWithCertsAndOrdering(origKP.Private, cert, certs);
-            TestNoNonse(origKP.Private, cert, certs);
+            TestNoNonce(origKP.Private, cert, certs);
             ExtensionTest(origKP.Private, cert, certs);
             AdditionalExtensionTest(origKP.Private, cert, certs);
         }
@@ -81,34 +80,27 @@ namespace Org.BouncyCastle.Tsp.Tests
             AsymmetricCipherKeyPair _origKP = TspTestUtil.MakeKeyPair();
             X509Certificate _origCert = TspTestUtil.MakeCertificate(_origKP, _origDN, _origKP, _origDN);
 
-            String _signDN = "CN=Bob, OU=Sales, O=Bouncy Castle, C=AU";
+            string _signDN = "CN=Bob, OU=Sales, O=Bouncy Castle, C=AU";
             AsymmetricCipherKeyPair _signKP = TspTestUtil.MakeKeyPair();
             X509Certificate _signCert = TspTestUtil.MakeCertificate(_signKP, _signDN, _origKP, _origDN);
 
             AsymmetricCipherKeyPair _signDsaKP = TspTestUtil.MakeDsaKeyPair();
             X509Certificate _signDsaCert = TspTestUtil.MakeCertificate(_signDsaKP, _signDN, _origKP, _origDN);
 
-            var certList = new List<X509Certificate>();
-            certList.Add(_origCert);
-            certList.Add(_signDsaCert);
-            certList.Add(_signCert);
-
+            var certList = new List<X509Certificate>() { _origCert, _signDsaCert, _signCert };
             var certs = CollectionUtilities.CreateStore(certList);
 
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(_signKP.Private, _signCert,
-                TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(_signKP.Private, _signCert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
-
             reqGen.SetCertReq(true);
 
             TimeStampRequest request = reqGen.Generate(TspAlgorithms.Sha1, new byte[20], BigInteger.ValueOf(100));
 
             TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
 
-            TimeStampResponse initResp = tsRespGen.GenerateGrantedResponse(request, new BigInteger("23"),
+            TimeStampResponse initResp = tsRespGen.GenerateGrantedResponse(request, BigInteger.ValueOf(23),
                 DateTime.UtcNow, null, null);
 
             // original CMS SignedData object
@@ -148,12 +140,10 @@ namespace Org.BouncyCastle.Tsp.Tests
             Assert.AreEqual(matches[2], _signDsaCert);
         }
 
-        private void AdditionalExtensionTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+        private static void AdditionalExtensionTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
             IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                 privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
             tsTokenGen.SetTsa(new GeneralName(new X509Name("CN=Test")));
 
@@ -165,8 +155,8 @@ namespace Org.BouncyCastle.Tsp.Tests
             X509ExtensionsGenerator extensionsGenerator = new X509ExtensionsGenerator();
             extensionsGenerator.AddExtension(X509Extensions.AuditIdentity, false, new DerUtf8String("Test"));
 
-
-            TimeStampResponse tsResp = tsRespGen.GenerateGrantedResponse(request, new BigInteger("23"), DateTime.UtcNow, "Okay", extensionsGenerator.Generate());
+            TimeStampResponse tsResp = tsRespGen.GenerateGrantedResponse(request, BigInteger.ValueOf(23),
+                DateTime.UtcNow, "Okay", extensionsGenerator.Generate());
 
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
@@ -174,23 +164,23 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             tsToken.Validate(cert);
 
-            Asn1.Cms.AttributeTable table = tsToken.SignedAttributes;
+            AttributeTable table = tsToken.SignedAttributes;
 
-            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate], "no signingCertificate attribute found");
+            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate],
+                "no signingCertificate attribute found");
 
             X509Extensions ext = tsToken.TimeStampInfo.TstInfo.Extensions;
 
-            Assert.True(1 == ext.GetExtensionOids().Length);
+            Assert.AreEqual(1, ext.GetExtensionOids().Length);
 
-            X509Extension left = new X509Extension(DerBoolean.False, new DerOctetString(new DerUtf8String("Test").GetEncoded()));
+            X509Extension left = new X509Extension(false, new DerOctetString(new DerUtf8String("Test").GetEncoded()));
             Assert.True(left.Equals(ext.GetExtension(X509Extensions.AuditIdentity)));
         }
 
-        private void ExtensionTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void ExtensionTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                 privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
@@ -212,8 +202,7 @@ namespace Org.BouncyCastle.Tsp.Tests
                 Assert.True("request contains unknown algorithm" == ex.Message);
             }
 
-            var algorithms = new List<string>();
-            algorithms.Add(TspAlgorithms.Sha1);
+            var algorithms = new List<string>() { TspAlgorithms.Sha1 };
 
             try
             {
@@ -222,13 +211,11 @@ namespace Org.BouncyCastle.Tsp.Tests
             }
             catch (Exception e)
             {
-                Assert.IsTrue(e.Message == "request contains unknown policy");
+                Assert.AreEqual("request contains unknown policy", e.Message);
             }
 
-            var policies = new List<string>();
-
-            // Testing only do not use in real world.
-            policies.Add("2.5.29.56");
+            // Testing only do not use in real world
+            var policies = new List<string>() { "2.5.29.56" };
 
             try
             {
@@ -237,14 +224,11 @@ namespace Org.BouncyCastle.Tsp.Tests
             }
             catch (Exception e)
             {
-                Assert.IsTrue(e.Message == "request contains unknown extension");
+                Assert.AreEqual("request contains unknown extension", e.Message);
             }
 
-            var extensions = new List<string>();
-
-            // Testing only do not use in real world/
-            extensions.Add("1.3.6.1.5.5.7.1.2");
-
+            // Testing only do not use in real world
+            var extensions = new List<string>() { "1.3.6.1.5.5.7.1.2" };
 
             // should validate with full set
             request.Validate(algorithms, policies, extensions);
@@ -254,7 +238,7 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
 
-            TimeStampResponse tsResp = tsRespGen.Generate(request, new BigInteger("23"), DateTime.UtcNow);
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), DateTime.UtcNow);
 
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
@@ -262,23 +246,22 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             tsToken.Validate(cert);
 
-            Asn1.Cms.AttributeTable table = tsToken.SignedAttributes;
+            AttributeTable table = tsToken.SignedAttributes;
 
-            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate], "no signingCertificate attribute found");
+            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate],
+                "no signingCertificate attribute found");
         }
 
-        private void TestNoNonse(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void TestNoNonce(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                privateKey, cert, TspAlgorithms.MD5, "1.2.3");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.MD5, "1.2.3");
             tsTokenGen.SetCertificates(certs);
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
             TimeStampRequest request = reqGen.Generate(TspAlgorithms.Sha1, new byte[20]);
 
-            var algorithms = new List<string>();
-            algorithms.Add(TspAlgorithms.Sha1);
+            var algorithms = new List<string>() { TspAlgorithms.Sha1 };
 
             request.Validate(algorithms, new List<string>(), new List<string>());
 
@@ -286,7 +269,7 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
 
-            TimeStampResponse tsResp = tsRespGen.Generate(request, new BigInteger("24"), DateTime.UtcNow);
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(24), DateTime.UtcNow);
 
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
@@ -298,18 +281,11 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampTokenInfo tstInfo = tsToken.TimeStampInfo;
 
-            GenTimeAccuracy accuracy = tstInfo.GenTimeAccuracy;
-
-            Assert.IsNull(accuracy);
-
-            Assert.IsTrue(new BigInteger("24").Equals(tstInfo.SerialNumber));
-
-
-            Assert.IsTrue("1.2.3" == tstInfo.Policy);
-
+            Assert.Null(tstInfo.GenTimeAccuracy);
+            Assert.AreEqual(BigInteger.ValueOf(24), tstInfo.SerialNumber);
+            Assert.AreEqual("1.2.3", tstInfo.Policy);
             Assert.False(tstInfo.IsOrdered);
-
-            Assert.IsNull(tstInfo.Nonce);
+            Assert.Null(tstInfo.Nonce);
 
             //
             // test certReq
@@ -318,13 +294,13 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             var certificates = new List<X509Certificate>(store.EnumerateMatches(null));
 
-            Assert.IsTrue(0 == certificates.Count);
+            Assert.AreEqual(0, certificates.Count);
         }
 
-        private void TestAccuracyWithCertsAndOrdering(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void TestAccuracyWithCertsAndOrdering(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                privateKey, cert, TspAlgorithms.MD5, "1.2.3");
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.MD5, "1.2.3");
 
             tsTokenGen.SetCertificates(certs);
 
@@ -353,33 +329,31 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampToken tsToken = tsResp.TimeStampToken;
 
-
             tsResp.Validate(request);
 
             TimeStampTokenInfo tstInfo = tsToken.TimeStampInfo;
 
             GenTimeAccuracy accuracy = tstInfo.GenTimeAccuracy;
 
-            Assert.IsTrue(1 == accuracy.Seconds);
-            Assert.IsTrue(2 == accuracy.Millis);
-            Assert.IsTrue(3 == accuracy.Micros);
+            Assert.AreEqual(1, accuracy.Seconds);
+            Assert.AreEqual(2, accuracy.Millis);
+            Assert.AreEqual(3, accuracy.Micros);
 
-            Assert.IsTrue(new BigInteger("23").Equals(tstInfo.SerialNumber));
+            Assert.AreEqual(BigInteger.ValueOf(23), tstInfo.SerialNumber);
 
-            Assert.IsTrue("1.2.3" == tstInfo.Policy);
+            Assert.AreEqual("1.2.3", tstInfo.Policy);
 
             IStore<X509Certificate> store = tsToken.GetCertificates();
 
             var certificates = new List<X509Certificate>(store.EnumerateMatches(null));
 
-            Assert.IsTrue(2 == certificates.Count);
-
+            Assert.AreEqual(2, certificates.Count);
         }
 
-        private void TestAccuracyZeroCerts(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void TestAccuracyZeroCerts(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-              privateKey, cert, TspAlgorithms.MD5, "1.2");
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.MD5, "1.2");
 
             tsTokenGen.SetCertificates(certs);
 
@@ -405,28 +379,26 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             GenTimeAccuracy accuracy = tstInfo.GenTimeAccuracy;
 
-            Assert.IsTrue(1 == accuracy.Seconds);
-            Assert.IsTrue(2 == accuracy.Millis);
-            Assert.IsTrue(3 == accuracy.Micros);
+            Assert.AreEqual(1, accuracy.Seconds);
+            Assert.AreEqual(2, accuracy.Millis);
+            Assert.AreEqual(3, accuracy.Micros);
 
-            Assert.IsTrue(new BigInteger("23").Equals(tstInfo.SerialNumber));
+            Assert.AreEqual(BigInteger.ValueOf(23), tstInfo.SerialNumber);
 
-            Assert.IsTrue("1.2" == tstInfo.Policy);
+            Assert.AreEqual("1.2", tstInfo.Policy);
 
             IStore<X509Certificate> store = tsToken.GetCertificates();
 
             var certificates = new List<X509Certificate>(store.EnumerateMatches(null));
 
-            Assert.IsTrue(0 == certificates.Count);
+            Assert.AreEqual(0, certificates.Count);
         }
 
-        private void CertReqTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void CertReqTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-              privateKey, cert, TspAlgorithms.MD5, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.MD5, "1.2");
             tsTokenGen.SetCertificates(certs);
-
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
             reqGen.SetCertReq(false);
@@ -441,9 +413,9 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampToken tsToken = tsResp.TimeStampToken;
 
-            Assert.IsNull(tsToken.TimeStampInfo.GenTimeAccuracy);  // check for abscence of accuracy
+            Assert.Null(tsToken.TimeStampInfo.GenTimeAccuracy);
 
-            Assert.True("1.2".Equals(tsToken.TimeStampInfo.Policy));
+            Assert.AreEqual("1.2", tsToken.TimeStampInfo.Policy);
 
             try
             {
@@ -458,19 +430,14 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             var certsColl = new List<X509Certificate>(store.EnumerateMatches(null));
 
-            if (certsColl.Count > 0)
-            {
-                Assert.Fail("certReq(false) found certificates in response.");
-            }
+            Assert.AreEqual(0, certsColl.Count, "certReq(false) found certificates in response.");
         }
 
-        private void TokenEncodingTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void TokenEncodingTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                 privateKey, cert, TspAlgorithms.Sha1, "1.2.3.4.5.6");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2.3.4.5.6");
             tsTokenGen.SetCertificates(certs);
-
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
             TimeStampRequest request = reqGen.Generate(TspAlgorithms.Sha1, new byte[20], BigInteger.ValueOf(100));
@@ -483,21 +450,18 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampResponse tsResponse = new TimeStampResponse(tsResp.GetEncoded());
 
-            if (!Arrays.AreEqual(tsResponse.GetEncoded(), tsResp.GetEncoded())
-                || !Arrays.AreEqual(tsResponse.TimeStampToken.GetEncoded(),
-                tsResp.TimeStampToken.GetEncoded()))
+            if (!Arrays.AreEqual(tsResponse.GetEncoded(), tsResp.GetEncoded()) ||
+                !Arrays.AreEqual(tsResponse.TimeStampToken.GetEncoded(), tsResp.TimeStampToken.GetEncoded()))
             {
                 Assert.Fail();
             }
         }
 
-        private void BadPolicyTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void BadPolicyTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                  privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
-
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
             reqGen.SetReqPolicy(new DerObjectIdentifier("1.1"));
@@ -511,32 +475,19 @@ namespace Org.BouncyCastle.Tsp.Tests
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
             TimeStampToken tsToken = tsResp.TimeStampToken;
-
-            if (tsToken != null)
-            {
-                Assert.Fail("badPolicy - token not null.");
-            }
+            Assert.Null(tsToken, "badPolicy - token not null.");
 
             PkiFailureInfo failInfo = tsResp.GetFailInfo();
 
-            if (failInfo == null)
-            {
-                Assert.Fail("badPolicy - failInfo set to null.");
-            }
-
-            if (failInfo.IntValue != PkiFailureInfo.UnacceptedPolicy)
-            {
-                Assert.Fail("badPolicy - wrong failure info returned.");
-            }
-
-
+            Assert.NotNull(failInfo, "badPolicy - failInfo set to null.");
+            Assert.AreEqual(PkiFailureInfo.UnacceptedPolicy, failInfo.IntValue,
+                "badPolicy - wrong failure info returned.");
         }
 
-        private void TimeNotAvailableTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void TimeNotAvailableTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                   privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
@@ -544,44 +495,29 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
 
-            TimeStampResponse tsResp = null;
-
-
             //
             // This is different to the java api.
             // the java version has two calls, generateGrantedResponse and generateRejectedResponse
             // See line 726 of NewTspTest
             //
 
-            tsResp = tsRespGen.Generate(request, new BigInteger("23"), null);
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), null);
 
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
             TimeStampToken tsToken = tsResp.TimeStampToken;
-
-            if (tsToken != null)
-            {
-                Assert.Fail("timeNotAvailable - token not null.");
-            }
+            Assert.Null(tsToken, "timeNotAvailable - token not null.");
 
             PkiFailureInfo failInfo = tsResp.GetFailInfo();
-
-            if (failInfo == null)
-            {
-                Assert.Fail("timeNotAvailable - failInfo set to null.");
-            }
-
-            if (failInfo.IntValue != PkiFailureInfo.TimeNotAvailable)
-            {
-                Assert.Fail("timeNotAvailable - wrong failure info returned.");
-            }
+            Assert.NotNull(failInfo, "timeNotAvailable - failInfo set to null.");
+            Assert.AreEqual(PkiFailureInfo.TimeNotAvailable, failInfo.IntValue,
+                "timeNotAvailable - wrong failure info returned.");
         }
 
-        private void BadAlgorithmTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void BadAlgorithmTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                   privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
@@ -594,30 +530,17 @@ namespace Org.BouncyCastle.Tsp.Tests
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
             TimeStampToken tsToken = tsResp.TimeStampToken;
-
-            if (tsToken != null)
-            {
-                Assert.Fail("badAlgorithm - token not null.");
-            }
+            Assert.Null(tsToken, "badAlgorithm - token not null.");
 
             PkiFailureInfo failInfo = tsResp.GetFailInfo();
-
-            if (failInfo == null)
-            {
-                Assert.Fail("badAlgorithm - failInfo set to null.");
-            }
-
-            if (failInfo.IntValue != PkiFailureInfo.BadAlg)
-            {
-                Assert.Fail("badAlgorithm - wrong failure info returned.");
-            }
+            Assert.NotNull(failInfo, "badAlgorithm - failInfo set to null.");
+            Assert.AreEqual(PkiFailureInfo.BadAlg, failInfo.IntValue, "badAlgorithm - wrong failure info returned.");
         }
 
-        private void IncorrectHashTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void IncorrectHashTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                  privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
@@ -630,29 +553,19 @@ namespace Org.BouncyCastle.Tsp.Tests
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
             TimeStampToken tsToken = tsResp.TimeStampToken;
-
-            Assert.IsNull(tsToken, "incorrect hash -- token not null");
+            Assert.Null(tsToken, "incorrect hash -- token not null");
 
             PkiFailureInfo failInfo = tsResp.GetFailInfo();
-            if (failInfo == null)
-            {
-                Assert.Fail("incorrectHash - failInfo set to null.");
-            }
-
-            if (failInfo.IntValue != PkiFailureInfo.BadDataFormat)
-            {
-                Assert.Fail("incorrectHash - wrong failure info returned.");
-            }
-
+            Assert.NotNull(failInfo, "incorrectHash - failInfo set to null.");
+            Assert.AreEqual(PkiFailureInfo.BadDataFormat, failInfo.IntValue,
+                "incorrectHash - wrong failure info returned.");
         }
 
-        private void ResponseValidationTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void ResponseValidationTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                 privateKey, cert, TspAlgorithms.MD5, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.MD5, "1.2");
             tsTokenGen.SetCertificates(certs);
-
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
             TimeStampRequest request = reqGen.Generate(TspAlgorithms.Sha1, new byte[20], BigInteger.ValueOf(100));
@@ -666,7 +579,6 @@ namespace Org.BouncyCastle.Tsp.Tests
             TimeStampToken tsToken = tsResp.TimeStampToken;
 
             tsToken.Validate(cert);
-
 
             try
             {
@@ -706,10 +618,10 @@ namespace Org.BouncyCastle.Tsp.Tests
             {
                 // ignore
             }
-
         }
 
-        private void OverrideAttrsTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void OverrideAttrsTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
             SignerInfoGeneratorBuilder signerInfoGenBuilder = new SignerInfoGeneratorBuilder();
 
@@ -717,34 +629,13 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             IssuerSerial issuerSerial = new IssuerSerial(c.Issuer, c.SerialNumber);
 
-            byte[] certHash256;
-            byte[] certHash;
+            var sha1 = Asn1DigestFactory.Get(OiwObjectIdentifiers.IdSha1);
+            var sha256 = Asn1DigestFactory.Get(NistObjectIdentifiers.IdSha256);
 
-            {
-                Asn1DigestFactory digCalc = Asn1DigestFactory.Get(OiwObjectIdentifiers.IdSha1);
-                var calc = digCalc.CreateCalculator();
-                using (Stream s = calc.Stream)
-                {
-                    byte[] crt = cert.GetEncoded();
-                    s.Write(crt, 0, crt.Length);
-                }
+            byte[] certEncoding = cert.GetEncoded();
 
-                certHash = calc.GetResult().Collect();
-            }
-
-
-            {
-                Asn1DigestFactory digCalc = Asn1DigestFactory.Get(NistObjectIdentifiers.IdSha256);
-                var calc = digCalc.CreateCalculator();
-                using (Stream s = calc.Stream)
-                {
-                    byte[] crt = cert.GetEncoded();
-                    s.Write(crt, 0, crt.Length);
-                }
-
-                certHash256 = calc.GetResult().Collect();
-            }
-
+            var certHash = DerOctetString.WithContents(X509.X509Utilities.CalculateDigest(sha1, certEncoding));
+            var certHash256 = DerOctetString.WithContents(X509.X509Utilities.CalculateDigest(sha256, certEncoding));
 
             EssCertID essCertID = new EssCertID(certHash, issuerSerial);
             EssCertIDv2 essCertIDv2 = new EssCertIDv2(certHash256, issuerSerial);
@@ -774,33 +665,36 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             tsToken.Validate(cert);
 
-            Asn1.Cms.AttributeTable table = tsToken.SignedAttributes;
+            AttributeTable table = tsToken.SignedAttributes;
 
-            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate], "no signingCertificate attribute found");
-            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificateV2], "no signingCertificateV2 attribute found");
+            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate],
+                "no signingCertificate attribute found");
+            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificateV2],
+                "no signingCertificateV2 attribute found");
 
-            SigningCertificate sigCert = SigningCertificate.GetInstance(table[PkcsObjectIdentifiers.IdAASigningCertificate].AttrValues[0]);
+            SigningCertificate sigCert = SigningCertificate.GetInstance(
+                table[PkcsObjectIdentifiers.IdAASigningCertificate].AttrValues[0]);
 
-            Assert.IsTrue(cert.CertificateStructure.Issuer.Equals(sigCert.GetCerts()[0].IssuerSerial.Issuer.GetNames()[0].Name));
-            Assert.IsTrue(cert.CertificateStructure.SerialNumber.Value.Equals(sigCert.GetCerts()[0].IssuerSerial.Serial.Value));
-            Assert.IsTrue(Arrays.AreEqual(certHash, sigCert.GetCerts()[0].GetCertHash()));
+            Assert.AreEqual(cert.CertificateStructure.Issuer,
+                sigCert.GetCerts()[0].IssuerSerial.Issuer.GetNames()[0].Name);
+            Assert.AreEqual(cert.CertificateStructure.SerialNumber.Value,
+                sigCert.GetCerts()[0].IssuerSerial.Serial.Value);
+            Assert.That(Arrays.AreEqual(certHash.GetOctets(), sigCert.GetCerts()[0].CertHash.GetOctets()));
 
-            SigningCertificate sigCertV2 = SigningCertificate.GetInstance(table[PkcsObjectIdentifiers.IdAASigningCertificateV2].AttrValues[0]);
+            SigningCertificate sigCertV2 = SigningCertificate.GetInstance(
+                table[PkcsObjectIdentifiers.IdAASigningCertificateV2].AttrValues[0]);
 
-            Assert.IsTrue(cert.CertificateStructure.Issuer.Equals(sigCertV2.GetCerts()[0].IssuerSerial.Issuer.GetNames()[0].Name));
-            Assert.IsTrue(cert.CertificateStructure.SerialNumber.Value.Equals(sigCertV2.GetCerts()[0].IssuerSerial.Serial.Value));
-            Assert.IsTrue(Arrays.AreEqual(certHash256, sigCertV2.GetCerts()[0].GetCertHash()));
-
+            Assert.AreEqual(cert.CertificateStructure.Issuer,
+                sigCertV2.GetCerts()[0].IssuerSerial.Issuer.GetNames()[0].Name);
+            Assert.AreEqual(cert.CertificateStructure.SerialNumber.Value,
+                sigCertV2.GetCerts()[0].IssuerSerial.Serial.Value);
+            Assert.That(Arrays.AreEqual(certHash256.GetOctets(), sigCertV2.GetCerts()[0].CertHash.GetOctets()));
         }
 
-
-
-
-        private void BasicTestWithTsa(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void BasicTestWithTsa(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                 privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
             tsTokenGen.SetTsa(new GeneralName(new X509Name("CN=Test")));
 
@@ -817,17 +711,17 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             tsToken.Validate(cert);
 
-            Asn1.Cms.AttributeTable table = tsToken.SignedAttributes;
+            AttributeTable table = tsToken.SignedAttributes;
 
-            Assert.IsNotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate], "no signingCertificate attribute found");
-
+            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate],
+                "no signingCertificate attribute found");
         }
 
-        private void BasicSha256Test(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void BasicSha256Test(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            SignerInfoGenerator sInfoGenerator = makeInfoGenerator(privateKey, cert, TspAlgorithms.Sha256, null, null);
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                sInfoGenerator,
+            SignerInfoGenerator sInfoGenerator = MakeInfoGenerator(privateKey, cert, TspAlgorithms.Sha256, null, null);
+            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(sInfoGenerator,
                 Asn1DigestFactory.Get(NistObjectIdentifiers.IdSha256), new DerObjectIdentifier("1.2"), true);
 
             tsTokenGen.SetCertificates(certs);
@@ -837,7 +731,7 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
 
-            TimeStampResponse tsResp = tsRespGen.Generate(request, new BigInteger("23"), DateTime.UtcNow);
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), DateTime.UtcNow);
 
             Assert.AreEqual((int)PkiStatus.Granted, tsResp.Status);
 
@@ -847,31 +741,24 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             tsToken.Validate(cert);
 
-            Asn1.Cms.AttributeTable table = tsToken.SignedAttributes;
+            AttributeTable table = tsToken.SignedAttributes;
 
             Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificateV2]);
 
             Asn1DigestFactory digCalc = Asn1DigestFactory.Get(NistObjectIdentifiers.IdSha256);
-            var calc = digCalc.CreateCalculator();
-            using (Stream s = calc.Stream)
-            {
-                byte[] crt = cert.GetEncoded();
-                s.Write(crt, 0, crt.Length);
-            }
 
-            byte[] certHash = calc.GetResult().Collect();
+            byte[] certHash = X509.X509Utilities.CalculateDigest(digCalc, cert.GetEncoded());
 
-            SigningCertificateV2 sigCertV2 = SigningCertificateV2.GetInstance(table[PkcsObjectIdentifiers.IdAASigningCertificateV2].AttrValues[0]);
+            SigningCertificateV2 sigCertV2 = SigningCertificateV2.GetInstance(
+                table[PkcsObjectIdentifiers.IdAASigningCertificateV2].AttrValues[0]);
 
-            Assert.IsTrue(Arrays.AreEqual(certHash, sigCertV2.GetCerts()[0].GetCertHash()));
+            Assert.That(Arrays.AreEqual(certHash, sigCertV2.GetCerts()[0].CertHash.GetOctets()));
         }
 
-        private void ResolutionTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+        private static void ResolutionTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
             IStore<X509Certificate> certs, Resolution resolution, string timeString)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.Resolution = resolution;
             tsTokenGen.SetCertificates(certs);
 
@@ -880,7 +767,8 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             TimeStampResponseGenerator tsRespGen = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed);
 
-            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), UnixEpoch.AddMilliseconds(9999));
+            TimeStampResponse tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23),
+                UnixEpoch.AddMilliseconds(9999));
 
             tsResp = new TimeStampResponse(tsResp.GetEncoded());
 
@@ -889,30 +777,29 @@ namespace Org.BouncyCastle.Tsp.Tests
             // This done instead of relying on string comparison.
             Assert.AreEqual(timeString, tsToken.TimeStampInfo.TstInfo.GenTime.TimeString);
 
-            tsResp = tsRespGen.Generate(request, new BigInteger("23"), UnixEpoch.AddMilliseconds(9000));
+            tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), UnixEpoch.AddMilliseconds(9000));
             tsToken = tsResp.TimeStampToken;
             Assert.AreEqual("19700101000009Z", tsToken.TimeStampInfo.TstInfo.GenTime.TimeString);
 
             if ((int)resolution > (int)Resolution.R_HUNDREDTHS_OF_SECONDS)
             {
-                tsResp = tsRespGen.Generate(request, new BigInteger("23"), UnixEpoch.AddMilliseconds(9990));
+                tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), UnixEpoch.AddMilliseconds(9990));
                 tsToken = tsResp.TimeStampToken;
                 Assert.AreEqual("19700101000009.99Z", tsToken.TimeStampInfo.TstInfo.GenTime.TimeString);
             }
 
             if ((int)resolution > (int)Resolution.R_TENTHS_OF_SECONDS)
             {
-                tsResp = tsRespGen.Generate(request, new BigInteger("23"), UnixEpoch.AddMilliseconds(9900));
+                tsResp = tsRespGen.Generate(request, BigInteger.ValueOf(23), UnixEpoch.AddMilliseconds(9900));
                 tsToken = tsResp.TimeStampToken;
                 Assert.AreEqual("19700101000009.9Z", tsToken.TimeStampInfo.TstInfo.GenTime.TimeString);
             }
         }
 
-        private void BasicTest(AsymmetricKeyParameter privateKey, X509Certificate cert, IStore<X509Certificate> certs)
+        private static void BasicTest(AsymmetricKeyParameter privateKey, X509Certificate cert,
+            IStore<X509Certificate> certs)
         {
-            TimeStampTokenGenerator tsTokenGen = new TimeStampTokenGenerator(
-                 privateKey, cert, TspAlgorithms.Sha1, "1.2");
-
+            var tsTokenGen = new TimeStampTokenGenerator(privateKey, cert, TspAlgorithms.Sha1, "1.2");
             tsTokenGen.SetCertificates(certs);
 
             TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
@@ -928,20 +815,14 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             tsToken.Validate(cert);
 
-            Asn1.Cms.AttributeTable table = tsToken.SignedAttributes;
+            AttributeTable table = tsToken.SignedAttributes;
 
-            Assert.IsNotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate], "no signingCertificate attribute found");
-
-
+            Assert.NotNull(table[PkcsObjectIdentifiers.IdAASigningCertificate],
+                "no signingCertificate attribute found");
         }
 
-        internal static SignerInfoGenerator makeInfoGenerator(
-         AsymmetricKeyParameter key,
-         X509Certificate cert,
-         string digestOID,
-
-         Asn1.Cms.AttributeTable signedAttr,
-         Asn1.Cms.AttributeTable unsignedAttr)
+        internal static SignerInfoGenerator MakeInfoGenerator(AsymmetricKeyParameter key, X509Certificate cert,
+            string digestOid, AttributeTable signedAttr, AttributeTable unsignedAttr)
         {
             TspUtil.ValidateCertificate(cert);
 
@@ -958,53 +839,42 @@ namespace Org.BouncyCastle.Tsp.Tests
                 signedAttrs = new Dictionary<DerObjectIdentifier, object>();
             }
 
-            string digestName = TspTestUtil.GetDigestAlgName(digestOID);
-            string signatureName = digestName + "with" + TspTestUtil.GetEncryptionAlgName(
-                TspTestUtil.GetEncOid(key, digestOID));
+            string signatureName = TspTestUtil.GetSignatureName(key, digestOid);
 
             Asn1SignatureFactory sigfact = new Asn1SignatureFactory(signatureName, key);
             return new SignerInfoGeneratorBuilder()
-             .WithSignedAttributeGenerator(
-                new DefaultSignedAttributeTableGenerator(
-                    new Asn1.Cms.AttributeTable(signedAttrs)))
-              .WithUnsignedAttributeGenerator(
-                new SimpleAttributeTableGenerator(unsignedAttr))
+                .WithSignedAttributeGenerator(new DefaultSignedAttributeTableGenerator(new AttributeTable(signedAttrs)))
+                .WithUnsignedAttributeGenerator(new SimpleAttributeTableGenerator(unsignedAttr))
                 .Build(sigfact, cert);
         }
 
         private class TestAttrGen
             : CmsAttributeTableGenerator
         {
-            private readonly EssCertID mEssCertID;
-            private readonly EssCertIDv2 mEssCertIDv2;
+            private readonly EssCertID m_essCertID;
+            private readonly EssCertIDv2 m_essCertIDv2;
 
             public TestAttrGen(EssCertID essCertID, EssCertIDv2 essCertIDv2)
             {
-                this.mEssCertID = essCertID;
-                this.mEssCertIDv2 = essCertIDv2;
+                m_essCertID = essCertID ?? throw new ArgumentNullException(nameof(essCertID));
+                m_essCertIDv2 = essCertIDv2 ?? throw new ArgumentNullException(nameof(essCertIDv2));
             }
 
-            public EssCertID EssCertID
-            {
-                get { return mEssCertID; }
-            }
+            public EssCertID EssCertID => m_essCertID;
 
-            public EssCertIDv2 EssCertIDv2
-            {
-                get { return mEssCertIDv2; }
-            }
+            public EssCertIDv2 EssCertIDv2 => m_essCertIDv2;
 
-            public Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
+            public AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
             {
                 CmsAttributeTableGenerator attrGen = new DefaultSignedAttributeTableGenerator();
 
-                Asn1.Cms.AttributeTable table = attrGen.GetAttributes(parameters);
+                AttributeTable table = attrGen.GetAttributes(parameters);
 
                 return table.Add(
-                    new Asn1.Cms.Attribute(PkcsObjectIdentifiers.IdAASigningCertificate,
+                    new Attribute(PkcsObjectIdentifiers.IdAASigningCertificate,
                         new DerSet(new SigningCertificate(EssCertID))),
-                    new Asn1.Cms.Attribute(PkcsObjectIdentifiers.IdAASigningCertificateV2,
-                        new DerSet(new SigningCertificateV2(new EssCertIDv2[] { EssCertIDv2 }))));
+                    new Attribute(PkcsObjectIdentifiers.IdAASigningCertificateV2,
+                        new DerSet(new SigningCertificateV2(EssCertIDv2))));
             }
         }
     }

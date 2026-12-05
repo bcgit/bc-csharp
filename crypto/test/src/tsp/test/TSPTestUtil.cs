@@ -282,6 +282,12 @@ namespace Org.BouncyCastle.Tsp.Tests
             return encOID;
         }
 
+        public static string GetSignatureName(AsymmetricKeyParameter key, string digestOid)
+        {
+            string digestName = GetDigestAlgName(digestOid);
+            return digestName + "with" + GetEncryptionAlgName(GetEncOid(key, digestOid));
+        }
+
         public static AsymmetricCipherKeyPair MakeKeyPair() => kpg.GenerateKeyPair();
 
         public static AsymmetricCipherKeyPair MakeDsaKeyPair() => dsaKpg.GenerateKeyPair();

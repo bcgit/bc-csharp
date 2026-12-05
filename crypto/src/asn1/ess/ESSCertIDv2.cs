@@ -115,6 +115,14 @@ namespace Org.BouncyCastle.Asn1.Ess
         }
 
         /// <summary>Create a new <see cref="EssCertIDv2"/>.</summary>
+        /// <param name="certHash">The cert hash.</param>
+        /// <param name="issuerSerial">The issuer serial.</param>
+        public EssCertIDv2(Asn1OctetString certHash, IssuerSerial issuerSerial)
+            : this(null, certHash, issuerSerial)
+        {
+        }
+
+        /// <summary>Create a new <see cref="EssCertIDv2"/>.</summary>
         /// <param name="hashAlgorithm">The hash algorithm.</param>
         /// <param name="certHash">The cert hash.</param>
         /// <param name="issuerSerial">The issuer serial.</param>
