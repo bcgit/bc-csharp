@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Generic;
 
 using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.Cmp;
 using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Asn1.Ess;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.Tsp;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Cms;
+using Org.BouncyCastle.Operators.Utilities;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Security.Certificates;
 using Org.BouncyCastle.Utilities;
@@ -19,14 +22,14 @@ namespace Org.BouncyCastle.Tsp
 {
     /// <summary>An RFC 3161 time-stamp token: CMS SignedData whose content is a TSTInfo, signed by the TSA.</summary>
     /// <remarks>
-    /// Use <see cref="TimeStampInfo"/> to read the time-stamp details and <see cref="Validate"/> to check the token
-    /// against the TSA's certificate.
+    /// Use <see cref="TimeStampInfo"/> to read the time-stamp details and <see cref="Validate(X509Certificate)"/> to
+    /// check the token against the TSA's certificate.
     /// <para>
     /// Construction checks the token's structure: the content type is id-ct-TSTInfo, there is exactly one signer, and a
     /// signing-certificate signed attribute is present. Whether the token can be trusted is decided by
-    /// <see cref="Validate(X509Certificate)"/>, which also checks that a signing-time signed attribute, if present,
-    /// agrees with the TSTInfo genTime to within the token's accuracy (plus a one minute allowance); that check can be
-    /// disabled with <see cref="Properties.TspAllowInconsistentSigningTime"/>.
+    /// <see cref="Validate(X509Certificate, ISet{string})"/>, which also checks that a signing-time signed attribute,
+    /// if present, agrees with the TSTInfo genTime to within the token's accuracy (plus a one minute allowance); that
+    /// check can be disabled with <see cref="Properties.TspAllowInconsistentSigningTime"/>.
     /// </para>
     /// </remarks>
     public class TimeStampToken
@@ -157,15 +160,42 @@ namespace Org.BouncyCastle.Tsp
         /// accuracy plus one minute, unless <see cref="Properties.TspAllowInconsistentSigningTime"/> is set.
         /// </para>
         /// <para>
+        /// The message imprint must also use a hash algorithm in <see cref="TspAlgorithms.AllowedSet"/>, or in the list
+        /// given by <see cref="Properties.TspAllowedImprintAlgorithms"/> if it is set.
+        /// </para>
+        /// <para>
         /// A successful call to validate means all the above are true.
         /// </para>
         /// </remarks>
         /// <param name="cert">The certificate of the TSA.</param>
         /// <exception cref="TspValidationException">The token fails one of the checks above.</exception>
-        /// <exception cref="TspException">The certificate or token cannot be processed.</exception>
+        /// <exception cref="TspException">
+        /// If an exception occurs in processing the token, or the imprint algorithm property names an unknown digest.
+        /// </exception>
         /// <exception cref="ArgumentException">The certificate is not a version 3 certificate.</exception>
-        public void Validate(X509Certificate cert)
+        public void Validate(X509Certificate cert) => Validate(cert, GetDefaultImprintAlgorithms());
+
+        /// <summary>
+        /// Validate the time stamp token, as for <see cref="Validate(X509Certificate)"/>, but accepting a message
+        /// imprint calculated with any of the passed in hash algorithms.
+        /// </summary>
+        /// <param name="cert">The certificate of the TSA.</param>
+        /// <param name="allowedImprintAlgorithms">
+        /// The OIDs of the hash algorithms acceptable for the message imprint.
+        /// </param>
+        /// <exception cref="TspValidationException">
+        /// If the imprint algorithm is not allowed (failure code badAlg), or the certificate or signature fail to be
+        /// valid.
+        /// </exception>
+        /// <exception cref="TspException">
+        /// If an exception occurs in processing the token, or the imprint algorithm property names an unknown digest.
+        /// </exception>
+        /// <exception cref="ArgumentException">The certificate is not a version 3 certificate.</exception>
+        public void Validate(X509Certificate cert, ISet<DerObjectIdentifier> allowedImprintAlgorithms)
         {
+            if (!allowedImprintAlgorithms.Contains(m_tstInfo.HashAlgorithm.Algorithm))
+                throw new TspValidationException("message imprint algorithm not allowed.", PkiFailureInfo.BadAlg);
+
             CheckSigningTime();
 
             try
@@ -287,6 +317,41 @@ namespace Org.BouncyCastle.Tsp
                 if (difference > allowance)
                     throw new TspValidationException("signing-time attribute does not agree with genTime.");
             }
+        }
+
+        private static ISet<DerObjectIdentifier> GetDefaultImprintAlgorithms()
+        {
+            var propertyName = Properties.TspAllowedImprintAlgorithms;
+            var propertyValue = Properties.GetProperty(propertyName);
+
+            if (propertyValue != null)
+            {
+                string[] names = Strings.Split(propertyValue, ',');
+                if (!Arrays.IsNullOrEmpty(names))
+                {
+                    var result = new HashSet<DerObjectIdentifier>();
+                    foreach (var entry in names)
+                    {
+                        if (entry == null)
+                            continue;
+
+                        var name = entry.Trim();
+                        if (name.Length < 1)
+                            continue;
+
+                        var digestAlgID = DefaultDigestAlgorithmFinder.Instance.Find(name);
+                        if (digestAlgID == null)
+                            throw new TspException($"unknown digest algorithm in {propertyName}: {name}");
+
+                        result.Add(digestAlgID.Algorithm);
+                    }
+
+                    if (result.Count > 0)
+                        return CollectionUtilities.ReadOnly(result);
+                }
+            }
+
+            return TspAlgorithms.AllowedSet;
         }
 
         private static bool ValidateIssuer(GeneralNames issuerNames, X509Name issuer)

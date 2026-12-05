@@ -263,6 +263,13 @@ namespace Org.BouncyCastle.Utilities
         /// </remarks>
         public static readonly string TspAllowInconsistentSigningTime = "Org.BouncyCastle.Tsp.AllowInconsistentSigningTime";
 
+        /// <summary>
+        /// The hash algorithms TimeStampToken validation accepts for a token's message imprint, as a comma separated
+        /// list of digest names or dotted OIDs (e.g. "SHA-256,SHA-384,SHA-512"). If not set, TspAlgorithms.Allowed is
+        /// used.
+        /// </summary>
+        public static readonly string TspAllowedImprintAlgorithms = "Org.BouncyCastle.Tsp.AllowedImprintAlgorithms";
+
         /// <summary>Allow X.509 certificates whose TBSCertificate is not DER encoded when set to true.</summary>
         public static readonly string X509AllowNonDerTbsCertificate = "Org.BouncyCastle.X509.Allow_Non-DER_TBSCert";
 

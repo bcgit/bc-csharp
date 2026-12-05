@@ -900,16 +900,15 @@ namespace Org.BouncyCastle.Tsp.Tests
                     Assert.AreEqual("signing-time attribute does not agree with genTime.", e.Message);
                 }
 
-                // TODO[tsp] Allowed message imprints overload
-                //try
-                //{
-                //    inconsistentToken.Validate(origCert, TspAlgorithms.Allowed);
-                //    Assert.Fail("no exception on inconsistent signing-time " + inconsistent[i]);
-                //}
-                //catch (TspValidationException e)
-                //{
-                //    Assert.AreEqual("signing-time attribute does not agree with genTime.", e.Message);
-                //}
+                try
+                {
+                    inconsistentToken.Validate(origCert, TspAlgorithms.AllowedSet);
+                    Assert.Fail("no exception on inconsistent signing-time " + inconsistent[i]);
+                }
+                catch (TspValidationException e)
+                {
+                    Assert.AreEqual("signing-time attribute does not agree with genTime.", e.Message);
+                }
 
                 Properties.WithThreadProperty(Properties.TspAllowInconsistentSigningTime, bool.TrueString, () =>
                 {
@@ -943,6 +942,143 @@ namespace Org.BouncyCastle.Tsp.Tests
                 token.TimeStampInfo.GetEncoded());
 
             return new TimeStampToken(gen.Generate(content, encapsulate: true));
+        }
+
+        /// <summary>
+        /// A token whose message imprint uses a hash outside <see cref="TspAlgorithms.Allowed"/> is rejected by default.
+        /// </summary>
+        [Test]
+        public void LegacyImprintAlgorithm()
+        {
+            string signDN = "O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair signKP = TspTestUtil.MakeKeyPair();
+            X509Certificate signCert = TspTestUtil.MakeCACertificate(signKP, signDN, signKP, signDN);
+
+            string origDN = "CN=Eric H. Echidna, E=eric@bouncycastle.org, O=Bouncy Castle, C=AU";
+            AsymmetricCipherKeyPair origKP = TspTestUtil.MakeKeyPair();
+            X509Certificate origCert = TspTestUtil.MakeCertificate(origKP, origDN, signKP, signDN);
+
+            var certList = new List<X509Certificate>() { origCert, signCert };
+            var certs = CollectionUtilities.CreateStore(certList);
+
+            var signerInfoGenerator = MakeInfoGenerator(origKP.Private, origCert, TspAlgorithms.Sha256, null, null);
+            var tsTokenGen = new TimeStampTokenGenerator(signerInfoGenerator,
+                Asn1DigestFactory.Get(NistObjectIdentifiers.IdSha256), new DerObjectIdentifier("1.2"));
+
+            tsTokenGen.SetCertificates(certs);
+
+            TimeStampRequestGenerator reqGen = new TimeStampRequestGenerator();
+            TimeStampRequest md5Request = reqGen.Generate(TspAlgorithms.MD5, new byte[16], BigInteger.ValueOf(100));
+
+            TimeStampResponse rejected = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed)
+                .Generate(md5Request, BigInteger.ValueOf(23), DateTime.UtcNow);
+            Assert.AreEqual((int)PkiStatus.Rejection, rejected.Status);
+            Assert.Null(rejected.TimeStampToken);
+
+            TimeStampToken md5Token = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Legacy)
+                .Generate(md5Request, BigInteger.ValueOf(23), DateTime.UtcNow).TimeStampToken;
+
+            try
+            {
+                md5Token.Validate(origCert);
+                Assert.Fail("MD5 imprint accepted by default");
+            }
+            catch (TspValidationException e)
+            {
+                Assert.AreEqual("message imprint algorithm not allowed.", e.Message);
+                Assert.AreEqual(PkiFailureInfo.BadAlg, e.FailureCode);
+            }
+
+            try
+            {
+                md5Token.Validate(origCert, TspAlgorithms.AllowedSet);
+                Assert.Fail("MD5 imprint accepted under Allowed");
+            }
+            catch (TspValidationException e)
+            {
+                Assert.AreEqual(PkiFailureInfo.BadAlg, e.FailureCode);
+            }
+
+            md5Token.Validate(origCert, TspAlgorithms.LegacySet);
+
+            Properties.WithThreadProperty(Properties.TspAllowedImprintAlgorithms, "SHA-256, md5", () =>
+            {
+                md5Token.Validate(origCert);
+            });
+
+            // a caller's own set narrower than ALLOWED.
+            var sha512Only = new HashSet<DerObjectIdentifier>() { NistObjectIdentifiers.IdSha512 };
+
+            TimeStampToken sha256Token = new TimeStampResponseGenerator(tsTokenGen, TspAlgorithms.Allowed)
+                .Generate(reqGen.Generate(TspAlgorithms.Sha256, new byte[32], BigInteger.ValueOf(101)),
+                BigInteger.ValueOf(24),
+                DateTime.UtcNow)
+                .TimeStampToken;
+
+            sha256Token.Validate(origCert);
+            try
+            {
+                sha256Token.Validate(origCert, sha512Only);
+                Assert.Fail("SHA-256 imprint accepted under a SHA-512 only set");
+            }
+            catch (TspValidationException e)
+            {
+                Assert.AreEqual(PkiFailureInfo.BadAlg, e.FailureCode);
+            }
+
+            // the property narrows the default as well as widening it, and takes OIDs as well as names.
+            string[] sha512Lists = new string[] { "SHA512", TspAlgorithms.Sha512 };
+            for (int i = 0; i != sha512Lists.Length; i++)
+            {
+                Properties.WithThreadProperty(Properties.TspAllowedImprintAlgorithms, sha512Lists[i], () =>
+                {
+                    try
+                    {
+                        sha256Token.Validate(origCert);
+                        Assert.Fail("SHA-256 imprint accepted with property " + sha512Lists[i]);
+                    }
+                    catch (TspValidationException e)
+                    {
+                        Assert.AreEqual(PkiFailureInfo.BadAlg, e.FailureCode);
+                    }
+                });
+            }
+
+            // an unknown name is an error rather than being ignored.
+            Properties.WithThreadProperty(Properties.TspAllowedImprintAlgorithms, "SHA-256,SHA-257", () =>
+            {
+                try
+                {
+                    sha256Token.Validate(origCert);
+                    Assert.Fail("unknown digest name accepted");
+                }
+                catch (TspValidationException)
+                {
+                    Assert.Fail("unknown digest name reported as a validation failure");
+                }
+                catch (TspException e)
+                {
+                    Assert.AreEqual($"unknown digest algorithm in {Properties.TspAllowedImprintAlgorithms}: SHA-257",
+                        e.Message);
+                }
+            });
+
+            var shared = new ISet<DerObjectIdentifier>[]{ TspAlgorithms.AllowedSet, TspAlgorithms.LegacySet };
+            for (int i = 0; i != shared.Length; i++)
+            {
+                try
+                {
+                    shared[i].Add(PkcsObjectIdentifiers.MD5);
+                    Assert.Fail("shared algorithm set is modifiable");
+                }
+                catch (NotSupportedException)
+                {
+                    // expected
+                }
+            }
+
+            Assert.False(TspAlgorithms.Allowed.Contains(TspAlgorithms.MD5));
+            Assert.False(TspAlgorithms.AllowedSet.Contains(PkcsObjectIdentifiers.MD5));
         }
 
         internal static SignerInfoGenerator MakeInfoGenerator(AsymmetricKeyParameter key, X509Certificate cert,

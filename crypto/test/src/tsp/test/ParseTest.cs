@@ -19,7 +19,7 @@ namespace Org.BouncyCastle.Tsp.Tests
     public class ParseTest
     {
         private static readonly byte[] sha1Request = Base64.Decode("MDACAQEwITAJBgUrDgMCGgUABBT5UbEBmJssO3RxcQtOePxNvfoMpgIIC+GvYW2mtZQ=");
-        private static readonly byte[] sha1noNonse = Base64.Decode("MCYCAQEwITAJBgUrDgMCGgUABBT5UbEBmJssO3RxcQtOePxNvfoMpg==");
+        private static readonly byte[] sha1NoNonce = Base64.Decode("MCYCAQEwITAJBgUrDgMCGgUABBT5UbEBmJssO3RxcQtOePxNvfoMpg==");
         private static readonly byte[] md5Request = Base64.Decode("MDoCAQEwIDAMBggqhkiG9w0CBQUABBDIl9FBCvjyx0+6EbHbUR6eBgkrBgEEAakHBQECCDQluayIxIzn");
         private static readonly byte[] ripemd160Request = Base64.Decode("MD8CAQEwITAJBgUrJAMCAQUABBSq03a/mk50Yd9lMF+BSqOp/RHGQQYJKwYBBAGpBwUBAgkA4SZs9NfqISMBAf8=");
 
@@ -324,7 +324,7 @@ namespace Org.BouncyCastle.Tsp.Tests
         public void MD5()
         {
             ParseRequest(md5Request, PkcsObjectIdentifiers.MD5);
-            ParseResponse(md5Request, md5Response);
+            ParseResponse(md5Request, md5Response, PkcsObjectIdentifiers.MD5);
         }
 
         [Test]
@@ -337,25 +337,18 @@ namespace Org.BouncyCastle.Tsp.Tests
         public void Sha1()
         {
             ParseRequest(sha1Request, OiwObjectIdentifiers.IdSha1);
-            ParseRequest(sha1noNonse, OiwObjectIdentifiers.IdSha1);
-            ParseResponse(sha1Request, sha1Response);
-            ParseResponse(sha1noNonse, sha1noNonseResponse);
+            ParseRequest(sha1NoNonce, OiwObjectIdentifiers.IdSha1);
+            ParseResponse(sha1Request, sha1Response, OiwObjectIdentifiers.IdSha1);
+            ParseResponse(sha1NoNonce, sha1noNonseResponse, OiwObjectIdentifiers.IdSha1);
         }
 
         [Test]
-        public void Unacceptable()
+        public void UnacceptableResponse()
         {
             TimeStampResponse resp = new TimeStampResponse(unacceptablePolicy);
 
-            if (resp.Status != (int)PkiStatus.Rejection)
-            {
-                Assert.Fail("request not rejected.");
-            }
-
-            if (resp.GetFailInfo().IntValue != PkiFailureInfo.UnacceptedPolicy)
-            {
-                Assert.Fail("request not rejected.");
-            }
+            Assert.AreEqual((int)PkiStatus.Rejection, resp.Status, "request not rejected.");
+            Assert.AreEqual(PkiFailureInfo.UnacceptedPolicy, resp.GetFailInfo().IntValue, "request not rejected.");
         }
 
         [Test]
@@ -374,64 +367,60 @@ namespace Org.BouncyCastle.Tsp.Tests
             TimeStampRequest req = new TimeStampRequest(request);
 
             var reqAlgOid = req.MessageImprintAlgID.Algorithm;
-            if (!reqAlgOid.Equals(algorithm))
-            {
-                Assert.Fail("failed to get expected algorithm - got " + reqAlgOid + " not " + algorithm);
-            }
+            Assert.AreEqual(algorithm, reqAlgOid, $"failed to get expected algorithm - got {reqAlgOid} not {algorithm}");
 
-            if (request != sha1Request && request != sha1noNonse)
+            if (request != sha1Request && request != sha1NoNonce)
             {
-                if (!TspTestUtil.EuroPkiTsaTestPolicy.Equals(req.TimeStampReq.ReqPolicy))
-                {
-                    Assert.Fail("" + algorithm + " failed policy check.");
-                }
+                Assert.AreEqual(TspTestUtil.EuroPkiTsaTestPolicy, req.TimeStampReq.ReqPolicy,
+                    $"{algorithm} failed policy check.");
 
                 if (request == ripemd160Request)
                 {
-                    if (!req.CertReq)
-                    {
-                        Assert.Fail("" + algorithm + " failed certReq check.");
-                    }
+                    Assert.True(req.CertReq, $"{algorithm} failed certReq check.");
                 }
             }
 
             Assert.AreEqual(1, req.Version, "version not 1");
 
-            Assert.IsNull(req.GetCriticalExtensionOids(), "critical extensions found when none expected");
+            Assert.Null(req.GetCriticalExtensionOids(), "critical extensions found when none expected");
 
-            Assert.IsNull(req.GetNonCriticalExtensionOids(), "non-critical extensions found when none expected");
+            Assert.Null(req.GetNonCriticalExtensionOids(), "non-critical extensions found when none expected");
 
-            if (request != sha1noNonse)
+            if (request != sha1NoNonce)
             {
-                if (req.Nonce == null)
-                {
-                    Assert.Fail("" + algorithm + " nonse not found when one expected.");
-                }
+                Assert.NotNull(req.Nonce, $"{algorithm} nonce not found when one expected.");
             }
             else
             {
-                if (req.Nonce != null)
-                {
-                    Assert.Fail("" + algorithm + " nonse not found when one not expected.");
-                }
+                Assert.Null(req.Nonce, $"{algorithm} nonce found when one not expected.");
             }
 
             try
             {
-                req.Validate(TspAlgorithms.Allowed, null, null);
+                req.Validate(TspAlgorithms.Legacy, null, null);
             }
             catch (Exception)
             {
                 Assert.Fail("validation exception.");
             }
 
-            if (!Arrays.AreEqual(req.GetEncoded(), request))
+            if (PkcsObjectIdentifiers.MD5.Equals(algorithm))
             {
-                Assert.Fail("" + algorithm + " failed encode check.");
+                try
+                {
+                    req.Validate(TspAlgorithms.Allowed, null, null);
+                    Assert.Fail("MD5 request accepted by ALLOWED.");
+                }
+                catch (TspValidationException e)
+                {
+                    Assert.AreEqual(PkiFailureInfo.BadAlg, e.FailureCode);
+                }
             }
+
+            Assert.That(Arrays.AreEqual(req.GetEncoded(), request), $"{algorithm} failed encode check.");
         }
 
-        private static void ParseResponse(byte[] request, byte[] response)
+        private static void ParseResponse(byte[] request, byte[] response, DerObjectIdentifier algorithm)
         {
             TimeStampRequest req = new TimeStampRequest(request);
             TimeStampResponse resp = new TimeStampResponse(response);
@@ -440,7 +429,25 @@ namespace Org.BouncyCastle.Tsp.Tests
 
             X509Certificate cert = new X509CertificateParser().ReadCertificate(signingCert);
 
-            resp.TimeStampToken.Validate(cert);
+            resp.TimeStampToken.Validate(cert, TspAlgorithms.LegacySet);
+
+            if (PkcsObjectIdentifiers.MD5.Equals(algorithm))
+            {
+                try
+                {
+                    resp.TimeStampToken.Validate(cert);
+                    Assert.Fail("MD5 imprint accepted by default");
+                }
+                catch (TspValidationException e)
+                {
+                    Assert.AreEqual(PkiFailureInfo.BadAlg, e.FailureCode,
+                        "MD5 imprint rejected with wrong failure code");
+                }
+            }
+            else
+            {
+                resp.TimeStampToken.Validate(cert);
+            }
         }
     }
 }
