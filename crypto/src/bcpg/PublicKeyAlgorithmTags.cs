@@ -15,12 +15,13 @@ namespace Org.BouncyCastle.Bcpg
         ElGamalEncrypt = 16, // Elgamal (Encrypt-Only), see [ELGAMAL]
         /// <summary>DSA (Digital Signature Standard).</summary>
         Dsa = 17, // DSA (Digital Signature Standard)
-        /// <summary>Reserved for Elliptic Curve (actual algorithm name).</summary>
-        ECDH = 18,              // Reserved for Elliptic Curve (actual algorithm name)
-        /// <summary>Reserved for ECDSA.</summary>
-        ECDsa = 19, // Reserved for ECDSA
-        /// <remarks>Use ElGamalEncrypt instead</remarks>
-        ElGamalGeneral = 20, // Elgamal (Encrypt or Sign)
+        /// <summary>Elliptic Curve Diffie-Hellman.</summary>
+        ECDH = 18,              // Elliptic Curve Diffie-Hellman
+        /// <summary>Elliptic Curve Digital Signing Algorithm.</summary>
+        ECDsa = 19, // Elliptic Curve Digital Signing Algorithm
+        /// <remarks>Reserved for sign+encrypt ElGamal. MUST NOT be generated.
+        /// Use ElGamalEncrypt instead.</remarks>
+        ElGamalGeneral = 20, // Reserved Elgamal (Encrypt or Sign)
         /// <summary>Reserved for Diffie-Hellman (X9.42, as defined for IETF-S/MIME).</summary>
         DiffieHellman = 21, // Reserved for Diffie-Hellman (X9.42, as defined for IETF-S/MIME)
 
