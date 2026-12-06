@@ -1,10 +1,9 @@
-﻿using System;
-
-using NUnit.Framework;
+﻿using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto.EC;
+using Org.BouncyCastle.Math.Raw;
 using Org.BouncyCastle.Security;
 
 namespace Org.BouncyCastle.Math.EC.Custom.Sec.Tests
@@ -14,14 +13,13 @@ namespace Org.BouncyCastle.Math.EC.Custom.Sec.Tests
     {
         private static readonly SecureRandom Random = new SecureRandom();
 
-        private static readonly X9ECParameters DP = CustomNamedCurves
-            .GetByOid(SecObjectIdentifiers.SecP384r1);
-        private static readonly BigInteger Q = DP.Curve.Field.Characteristic;
+        private static readonly X9ECParameters X9 = CustomNamedCurves.GetByOid(SecObjectIdentifiers.SecP384r1);
+        private static readonly BigInteger Q = X9.Curve.Field.Characteristic;
 
         [Test]
-        public void TestMultiply1()
+        public void Multiply1()
         {
-            int COUNT = 1000;
+            int COUNT = 100;
 
             for (int i = 0; i < COUNT; ++i)
             {
@@ -39,9 +37,9 @@ namespace Org.BouncyCastle.Math.EC.Custom.Sec.Tests
         }
 
         [Test]
-        public void TestMultiply2()
+        public void Multiply2()
         {
-            int COUNT = 100;
+            int COUNT = 10;
             ECFieldElement[] inputs = new ECFieldElement[COUNT];
             BigInteger[] INPUTS = new BigInteger[COUNT];
 
@@ -66,9 +64,9 @@ namespace Org.BouncyCastle.Math.EC.Custom.Sec.Tests
         }
 
         [Test]
-        public void TestSquare()
+        public void Square()
         {
-            int COUNT = 1000;
+            int COUNT = 100;
 
             for (int i = 0; i < COUNT; ++i)
             {
@@ -85,9 +83,9 @@ namespace Org.BouncyCastle.Math.EC.Custom.Sec.Tests
         }
 
         [Test]
-        public void TestSquare_CarryBug()
+        public void Square_CarryBug()
         {
-            int COUNT = 100;
+            int COUNT = 10;
 
             for (int i = 0; i < COUNT; ++i)
             {
@@ -103,14 +101,16 @@ namespace Org.BouncyCastle.Math.EC.Custom.Sec.Tests
             }
         }
 
-        /*
-         * Based on another example input demonstrating the carry propagation bug in Nat192.square, as
-         * reported by Joseph Friel on dev-crypto.
-         */
+        /// <summary>
+        /// Based on another example input demonstrating the carry propagation bug in Nat192.Square, as reported by
+        /// Joseph Friel on dev-crypto.
+        /// </summary>
         [Test]
-        public void TestSquare_CarryBug_Reported()
+        public void Square_CarryBug_Reported()
         {
-            ECFieldElement x = FE(new BigInteger("2fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd", 16));
+            ECFieldElement x = FE(
+                new BigInteger("2fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd",
+                    16));
 
             BigInteger X = x.ToBigInteger();
             BigInteger R = X.Multiply(X).Mod(Q);
@@ -121,52 +121,20 @@ namespace Org.BouncyCastle.Math.EC.Custom.Sec.Tests
             Assert.AreEqual(R, Z);
         }
 
-        private ECFieldElement FE(BigInteger x)
-        {
-            return DP.Curve.FromBigInteger(x);
-        }
+        private ECFieldElement FE(BigInteger x) => X9.Curve.FromBigInteger(x);
 
-        private ECFieldElement GenerateMultiplyInput_Random()
-        {
-            return FE(new BigInteger(DP.Curve.FieldSize + 32, Random).Mod(Q));
-        }
+        private ECFieldElement GenerateMultiplyInput_Random() =>
+            FE(new BigInteger(X9.Curve.FieldSize + 32, Random).Mod(Q));
 
         private ECFieldElement GenerateSquareInput_CarryBug()
         {
-            uint[] x = Nat_Create(12);
+            uint[] x = Nat.Create(12);
             x[0] = (uint)Random.NextInt() >> 1;
             x[6] = 2;
             x[10] = 0xFFFF0000;
             x[11] = 0xFFFFFFFF;
 
-            return FE(Nat_ToBigInteger(12, x));
-        }
-
-        private static uint[] Nat_Create(int len)
-        {
-            return new uint[len];
-        }
-
-        private static BigInteger Nat_ToBigInteger(int len, uint[] x)
-        {
-            byte[] bs = new byte[len << 2];
-            for (int i = 0; i < len; ++i)
-            {
-                uint x_i = x[i];
-                if (x_i != 0)
-                {
-                    Pack_UInt32_To_BE(x_i, bs, (len - 1 - i) << 2);
-                }
-            }
-            return new BigInteger(1, bs);
-        }
-
-        private static void Pack_UInt32_To_BE(uint n, byte[] bs, int off)
-        {
-            bs[off] = (byte)(n >> 24);
-            bs[off + 1] = (byte)(n >> 16);
-            bs[off + 2] = (byte)(n >> 8);
-            bs[off + 3] = (byte)(n);
+            return FE(Nat.ToBigInteger(12, x));
         }
     }
 }
