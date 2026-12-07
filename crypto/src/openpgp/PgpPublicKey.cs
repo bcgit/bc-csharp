@@ -255,8 +255,9 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             }
             else if (pubKey is Ed448PublicKeyParameters ed448PubKey)
             {
-                byte[] pointEnc = new byte[Ed448PublicKeyParameters.KeySize];
-                ed448PubKey.Encode(pointEnc, 0);
+                byte[] pointEnc = new byte[1 + Ed448PublicKeyParameters.KeySize];
+                pointEnc[0] = 0x40;
+                ed448PubKey.Encode(pointEnc, 1);
                 bcpgKey = new EdDsaPublicBcpgKey(EdECObjectIdentifiers.id_Ed448, new BigInteger(1, pointEnc));
             }
             else if (pubKey is X25519PublicKeyParameters x25519PubKey)
@@ -272,8 +273,9 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             }
             else if (pubKey is X448PublicKeyParameters x448PubKey)
             {
-                byte[] pointEnc = new byte[X448PublicKeyParameters.KeySize];
-                x448PubKey.Encode(pointEnc, 0);
+                byte[] pointEnc = new byte[1 + X448PublicKeyParameters.KeySize];
+                pointEnc[0] = 0x40;
+                x448PubKey.Encode(pointEnc, 1);
 
                 PgpKdfParameters kdfParams = DefaultKdfParameters;
 
