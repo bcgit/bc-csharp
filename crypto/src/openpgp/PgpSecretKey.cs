@@ -2,18 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-using Org.BouncyCastle.Asn1;
-using Org.BouncyCastle.Asn1.Cryptlib;
-using Org.BouncyCastle.Asn1.EdEC;
-using Org.BouncyCastle.Asn1.Gnu;
-using Org.BouncyCastle.Asn1.Pkcs;
-using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Math;
-using Org.BouncyCastle.Math.EC.Rfc8032;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 
@@ -32,137 +25,140 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             this.pub = pub;
         }
 
+        // TODO[api] Rename 'isMasterKey' to 'isPrimaryKey'
         internal PgpSecretKey(PgpPrivateKey privKey, PgpPublicKey pubKey, SymmetricKeyAlgorithmTag encAlgorithm,
             byte[] rawPassPhrase, bool clearPassPhrase, bool useSha1, SecureRandom rand, bool isMasterKey)
         {
-            BcpgObject secKey;
+            this.pub = BuildPublicKey(isMasterKey, pubKey);
+            this.secret = BuildSecretKeyPacket(isMasterKey, privKey, pubKey, encAlgorithm, rawPassPhrase,
+                clearPassPhrase, useSha1, rand);
+        }
 
-            this.pub = pubKey;
+        private static PgpPublicKey BuildPublicKey(bool isPrimaryKey, PgpPublicKey pubKey)
+        {
+            PublicKeyPacket pubPacket = pubKey.publicPk;
 
-            switch (pubKey.Algorithm)
+            // make sure we can actually do what's wanted
+            if (isPrimaryKey && !(pubKey.IsEncryptionKey && pubPacket.Algorithm != PublicKeyAlgorithmTag.RsaGeneral))
             {
-            case PublicKeyAlgorithmTag.RsaEncrypt:
-            case PublicKeyAlgorithmTag.RsaSign:
-            case PublicKeyAlgorithmTag.RsaGeneral:
-                RsaPrivateCrtKeyParameters rsK = (RsaPrivateCrtKeyParameters) privKey.Key;
-                secKey = new RsaSecretBcpgKey(rsK.Exponent, rsK.P, rsK.Q);
-                break;
-            case PublicKeyAlgorithmTag.Dsa:
-                DsaPrivateKeyParameters dsK = (DsaPrivateKeyParameters) privKey.Key;
-                secKey = new DsaSecretBcpgKey(dsK.X);
-                break;
-            case PublicKeyAlgorithmTag.ECDH:
-            {
-                if (privKey.Key is ECPrivateKeyParameters ecdhK)
-                {
-                    secKey = new ECSecretBcpgKey(ecdhK.D);
-                }
-                else
-                {
-                    // The native format for X25519 private keys is little-endian
-                    X25519PrivateKeyParameters xK = (X25519PrivateKeyParameters)privKey.Key;
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                    secKey = new ECSecretBcpgKey(new BigInteger(1, xK.DataSpan, bigEndian: false));
-#else
-                    secKey = new ECSecretBcpgKey(new BigInteger(1, xK.GetEncoded(), bigEndian: false));
-#endif
-                }
-                break;
+                PgpPublicKey primaryKey = new PgpPublicKey(pubKey);
+                primaryKey.publicPk = new PublicKeyPacket(pubPacket.VersionByte, pubPacket.Algorithm,
+                    pubPacket.GetTime(), pubPacket.Key);
+                return primaryKey;
             }
-            case PublicKeyAlgorithmTag.ECDsa:
-                ECPrivateKeyParameters ecK = (ECPrivateKeyParameters)privKey.Key;
-                secKey = new ECSecretBcpgKey(ecK.D);
-                break;
-            case PublicKeyAlgorithmTag.EdDsa_Legacy:
+            else
             {
-                if (privKey.Key is Ed25519PrivateKeyParameters ed25519K)
-                {
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                    secKey = new EdSecretBcpgKey(new BigInteger(1, ed25519K.DataSpan));
-#else
-                    secKey = new EdSecretBcpgKey(new BigInteger(1, ed25519K.GetEncoded()));
-#endif
-                }
-                else if (privKey.Key is Ed448PrivateKeyParameters ed448K)
-                {
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                    secKey = new EdSecretBcpgKey(new BigInteger(1, ed448K.DataSpan));
-#else
-                    secKey = new EdSecretBcpgKey(new BigInteger(1, ed448K.GetEncoded()));
-#endif
-                }
-                else
-                {
-                    throw new PgpException("unknown EdDSA key class");
-                }
-                break;
+                PgpPublicKey subKey = new PgpPublicKey(pubKey);
+                subKey.publicPk = new PublicSubkeyPacket(pubPacket.VersionByte, pubPacket.Algorithm,
+                    pubPacket.GetTime(), pubPacket.Key);
+                return subKey;
             }
-            case PublicKeyAlgorithmTag.ElGamalEncrypt:
-            case PublicKeyAlgorithmTag.ElGamalGeneral:
-                ElGamalPrivateKeyParameters esK = (ElGamalPrivateKeyParameters) privKey.Key;
-                secKey = new ElGamalSecretBcpgKey(esK.X);
-                break;
-            default:
-                throw new PgpException("unknown key class");
+        }
+
+        private static SecretKeyPacket BuildSecretKeyPacket(bool isPrimaryKey, PgpPrivateKey privKey,
+            PgpPublicKey pubKey, SymmetricKeyAlgorithmTag encAlgorithm, byte[] rawPassPhrase, bool clearPassPhrase,
+            bool useSha1, SecureRandom random)
+        {
+            BcpgKeyObject secKey = privKey.PrivateKeyPacket;
+
+            if (secKey == null)
+            {
+                return GenerateSecretKeyPacket(isPrimaryKey, pubKey.publicPk, SymmetricKeyAlgorithmTag.Null,
+                    Array.Empty<byte>());
             }
 
             try
             {
-                MemoryStream bOut = new MemoryStream();
-                BcpgOutputStream pOut = new BcpgOutputStream(bOut);
+                byte[] keyData = BcpgOutputStream.GetEncoded(secKey);
 
-                secKey.Encode(pOut);
-
-                byte[] keyData = bOut.ToArray();
-                byte[] checksumData = Checksum(useSha1, keyData, keyData.Length);
-
-                keyData = Arrays.Concatenate(keyData, checksumData);
-
-                if (encAlgorithm == SymmetricKeyAlgorithmTag.Null)
+                if (encAlgorithm != SymmetricKeyAlgorithmTag.Null)
                 {
-                    if (isMasterKey)
-                    {
-                        this.secret = new SecretKeyPacket(pub.publicPk, encAlgorithm, null, null, keyData);
-                    }
-                    else
-                    {
-                        this.secret = new SecretSubkeyPacket(pub.publicPk, encAlgorithm, null, null, keyData);
-                    }
-                }
-                else
-                {
+                    byte[] checksumData = Checksum(useSha1, keyData, keyData.Length);
+                    keyData = Arrays.Concatenate(keyData, checksumData);
+
                     S2k s2k;
                     byte[] iv;
 
                     byte[] encData;
-                    if (pub.Version >= 4)
+                    if (pubKey.Version >= 4)
                     {
                         encData = EncryptKeyDataV4(keyData, encAlgorithm, HashAlgorithmTag.Sha1, rawPassPhrase,
-                            clearPassPhrase, rand, out s2k, out iv);
+                            clearPassPhrase, random, out s2k, out iv);
                     }
                     else
                     {
-                        encData = EncryptKeyDataV3(keyData, encAlgorithm, rawPassPhrase, clearPassPhrase, rand, out s2k,
-                            out iv);
+                        encData = EncryptKeyDataV3(keyData, encAlgorithm, rawPassPhrase, clearPassPhrase, random,
+                            out s2k, out iv);
                     }
+
+                    // TODO[openpgp] AEAD
+                    //if (keyEncryptor.getAeadAlgorithm() != 0)
+                    //{
+                    //    return GenerateSecretKeyPacket(isPrimaryKey, pubKey.publicPk, encAlgorithm,
+                    //        keyEncryptor.getAeadAlgorithm(), SecretKeyPacket.UsageAead, s2k, iv, encData);
+                    //}
 
                     int s2kUsage = useSha1 ? SecretKeyPacket.UsageSha1 : SecretKeyPacket.UsageChecksum;
 
-                    if (isMasterKey)
-                    {
-                        this.secret = new SecretKeyPacket(pub.publicPk, encAlgorithm, s2kUsage, s2k, iv, encData);
-                    }
-                    else
-                    {
-                        this.secret = new SecretSubkeyPacket(pub.publicPk, encAlgorithm, s2kUsage, s2k, iv, encData);
-                    }
+                    return GenerateSecretKeyPacket(isPrimaryKey, pubKey.publicPk, encAlgorithm, s2kUsage, s2k, iv,
+                        encData);
                 }
+
+                if (pubKey.Version != PublicKeyPacket.Version6)
+                {
+                    // NOTE: useSha1 forced to false for SymmetricKeyAlgorithmTag.Null
+                    byte[] checksumData = Checksum(useSha1: false, keyData, keyData.Length);
+                    keyData = Arrays.Concatenate(keyData, checksumData);
+                }
+
+                return GenerateSecretKeyPacket(isPrimaryKey, pubKey.publicPk, encAlgorithm, keyData);
             }
             catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("Exception encrypting key", e);
             }
         }
+
+        private static SecretKeyPacket GenerateSecretKeyPacket(bool isPrimaryKey, PublicKeyPacket pubKey,
+            SymmetricKeyAlgorithmTag encAlgorithm, byte[] secKeyData)
+        {
+            if (isPrimaryKey)
+            {
+                return new SecretKeyPacket(pubKey, encAlgorithm, null, null, secKeyData);
+            }
+            else
+            {
+                return new SecretSubkeyPacket(pubKey, encAlgorithm, null, null, secKeyData);
+            }
+        }
+
+        private static SecretKeyPacket GenerateSecretKeyPacket(bool isPrimaryKey, PublicKeyPacket pubKey,
+            SymmetricKeyAlgorithmTag encAlgorithm, int s2kUsage, S2k s2k, byte[] iv, byte[] secKeyData)
+        {
+            if (isPrimaryKey)
+            {
+                return new SecretKeyPacket(pubKey, encAlgorithm, s2kUsage, s2k, iv, secKeyData);
+            }
+            else
+            {
+                return new SecretSubkeyPacket(pubKey, encAlgorithm, s2kUsage, s2k, iv, secKeyData);
+            }
+        }
+
+        // TODO[openpgp] AEAD
+        //private static SecretKeyPacket GenerateSecretKeyPacket(bool isPrimaryKey, PublicKeyPacket pubKey,
+        //    SymmetricKeyAlgorithmTag encAlgorithm, AeadAlgorithmTag aeadAlgorithm, int s2kUsage, S2k s2k, byte[] iv,
+        //    byte[] secKeyData)
+        //{
+        //    if (isPrimaryKey)
+        //    {
+        //        return new SecretKeyPacket(pubKey, encAlgorithm, aeadAlgorithm, s2kUsage, s2k, iv, secKeyData);
+        //    }
+        //    else
+        //    {
+        //        return new SecretSubkeyPacket(pubKey, encAlgorithm, aeadAlgorithm, s2kUsage, s2k, iv, secKeyData);
+        //    }
+        //}
 
         /// <remarks>
         /// Conversion of the passphrase characters to bytes is performed using Convert.ToByte(), which is
@@ -551,132 +547,112 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <remarks>
         /// Conversion of the passphrase characters to bytes is performed using Convert.ToByte(), which is
         /// the historical behaviour of the library (1.7 and earlier).
+        /// <para>
+        /// Unless the key is AEAD protected (S2K usage 253), which authenticates the public key, the decrypted secret
+        /// is checked against the public key stored with it, as nothing else stops a modified public key being used
+        /// with the secret (RFC 9580 sec. 13.7).
+        /// </para>
         /// </remarks>
+        /// <exception cref="PgpException">
+        /// On failure, including a secret key that does not match its public key.
+        /// </exception>
         public PgpPrivateKey ExtractPrivateKey(char[] passPhrase) =>
-            DoExtractPrivateKey(PgpUtilities.EncodePassPhrase(passPhrase, utf8: false), clearPassPhrase: true);
+            ImplExtractPrivateKey(PgpUtilities.EncodePassPhrase(passPhrase, utf8: false), clearPassPhrase: true);
 
         /// <summary>Extract a <c>PgpPrivateKey</c> from this secret key's encrypted contents.</summary>
         /// <remarks>
         /// The passphrase is encoded to bytes using UTF8.
+        /// <para>
+        /// Unless the key is AEAD protected (S2K usage 253), which authenticates the public key, the decrypted secret
+        /// is checked against the public key stored with it, as nothing else stops a modified public key being used
+        /// with the secret (RFC 9580 sec. 13.7).
+        /// </para>
         /// </remarks>
+        /// <exception cref="PgpException">
+        /// On failure, including a secret key that does not match its public key.
+        /// </exception>
         public PgpPrivateKey ExtractPrivateKeyUtf8(char[] passPhrase) =>
-            DoExtractPrivateKey(PgpUtilities.EncodePassPhrase(passPhrase, utf8: true), clearPassPhrase: true);
+            ImplExtractPrivateKey(PgpUtilities.EncodePassPhrase(passPhrase, utf8: true), clearPassPhrase: true);
 
         /// <summary>Extract a <c>PgpPrivateKey</c> from this secret key's encrypted contents.</summary>
         /// <remarks>
         /// Allows the caller to handle the encoding of the passphrase to bytes.
+        /// <para>
+        /// Unless the key is AEAD protected (S2K usage 253), which authenticates the public key, the decrypted secret
+        /// is checked against the public key stored with it, as nothing else stops a modified public key being used
+        /// with the secret (RFC 9580 sec. 13.7).
+        /// </para>
         /// </remarks>
+        /// <exception cref="PgpException">
+        /// On failure, including a secret key that does not match its public key.
+        /// </exception>
         public PgpPrivateKey ExtractPrivateKeyRaw(byte[] rawPassPhrase) =>
-            DoExtractPrivateKey(rawPassPhrase, clearPassPhrase: false);
+            ImplExtractPrivateKey(rawPassPhrase, clearPassPhrase: false);
 
-        internal PgpPrivateKey DoExtractPrivateKey(byte[] rawPassPhrase, bool clearPassPhrase)
+        internal PgpPrivateKey ImplExtractPrivateKey(byte[] rawPassPhrase, bool clearPassPhrase)
+        {
+            PgpPrivateKey privKey = DoExtractPrivateKey(rawPassPhrase, clearPassPhrase);
+
+            if (privKey != null && secret.S2kUsage != SecretKeyPacket.UsageAead)
+            {
+                SecretKeyConsistency.Check(privKey.PublicKeyPacket, privKey.PrivateKeyPacket);
+            }
+
+            return privKey;
+        }
+
+        private PgpPrivateKey DoExtractPrivateKey(byte[] rawPassPhrase, bool clearPassPhrase)
         {
             if (IsPrivateKeyEmpty)
                 return null;
 
+            return ParsePrivateKey(ExtractKeyData(rawPassPhrase, clearPassPhrase));
+        }
+
+        private PgpPrivateKey ParsePrivateKey(byte[] data)
+        {
             PublicKeyPacket pubPk = secret.PublicKeyPacket;
 
             try
             {
-                byte[] data = ExtractKeyData(rawPassPhrase, clearPassPhrase);
                 BcpgInputStream bcpgIn = BcpgInputStream.Wrap(new MemoryStream(data, false));
-                AsymmetricKeyParameter privateKey;
+
                 switch (pubPk.Algorithm)
                 {
                 case PublicKeyAlgorithmTag.RsaEncrypt:
                 case PublicKeyAlgorithmTag.RsaGeneral:
                 case PublicKeyAlgorithmTag.RsaSign:
-                    RsaPublicBcpgKey rsaPub = (RsaPublicBcpgKey)pubPk.Key;
-                    RsaSecretBcpgKey rsaPriv = new RsaSecretBcpgKey(bcpgIn);
-                    RsaPrivateCrtKeyParameters rsaPrivSpec = new RsaPrivateCrtKeyParameters(
-                        rsaPriv.Modulus,
-                        rsaPub.PublicExponent,
-                        rsaPriv.PrivateExponent,
-                        rsaPriv.PrimeP,
-                        rsaPriv.PrimeQ,
-                        rsaPriv.PrimeExponentP,
-                        rsaPriv.PrimeExponentQ,
-                        rsaPriv.CrtCoefficient);
-                    privateKey = rsaPrivSpec;
-                    break;
+                    return new PgpPrivateKey(KeyId, pubPk, new RsaSecretBcpgKey(bcpgIn));
+
                 case PublicKeyAlgorithmTag.Dsa:
-                    DsaPublicBcpgKey dsaPub = (DsaPublicBcpgKey)pubPk.Key;
-                    DsaSecretBcpgKey dsaPriv = new DsaSecretBcpgKey(bcpgIn);
-                    DsaParameters dsaParams = new DsaParameters(dsaPub.P, dsaPub.Q, dsaPub.G);
-                    privateKey = new DsaPrivateKeyParameters(dsaPriv.X, dsaParams);
-                    break;
-                case PublicKeyAlgorithmTag.ECDH:
-                {
-                    ECDHPublicBcpgKey ecdhPub = (ECDHPublicBcpgKey)pubPk.Key;
-                    ECSecretBcpgKey ecdhPriv = new ECSecretBcpgKey(bcpgIn);
-                    var curveOid = ecdhPub.CurveOid;
+                    return new PgpPrivateKey(KeyId, pubPk, new DsaSecretBcpgKey(bcpgIn));
 
-                    if (EdECObjectIdentifiers.id_X25519.Equals(curveOid) ||
-                        CryptlibObjectIdentifiers.curvey25519.Equals(curveOid))
-                    {
-                        // 'reverse' because the native format for X25519 private keys is little-endian
-                        privateKey = PrivateKeyFactory.CreateKey(new PrivateKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-                            new DerOctetString(Arrays.ReverseInPlace(BigIntegers.AsUnsignedByteArray(ecdhPriv.X)))));
-                    }
-                    else if (EdECObjectIdentifiers.id_X448.Equals(curveOid))
-                    {
-                        // 'reverse' because the native format for X448 private keys is little-endian
-                        privateKey = PrivateKeyFactory.CreateKey(new PrivateKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-                            new DerOctetString(Arrays.ReverseInPlace(BigIntegers.AsUnsignedByteArray(ecdhPriv.X)))));
-                    }
-                    else
-                    {
-                        privateKey = new ECPrivateKeyParameters("ECDH", ecdhPriv.X, ecdhPub.CurveOid);
-                    }
-                    break;
-                }
-                case PublicKeyAlgorithmTag.ECDsa:
-                {
-                    ECPublicBcpgKey ecdsaPub = (ECPublicBcpgKey)pubPk.Key;
-                    ECSecretBcpgKey ecdsaPriv = new ECSecretBcpgKey(bcpgIn);
-
-                    privateKey = new ECPrivateKeyParameters("ECDSA", ecdsaPriv.X, ecdsaPub.CurveOid);
-                    break;
-                }
-                case PublicKeyAlgorithmTag.EdDsa_Legacy:
-                {
-                    EdDsaPublicBcpgKey eddsaPub = (EdDsaPublicBcpgKey)pubPk.Key;
-                    EdSecretBcpgKey ecdsaPriv = new EdSecretBcpgKey(bcpgIn);
-
-                    var curveOid = eddsaPub.CurveOid;
-                    if (EdECObjectIdentifiers.id_Ed25519.Equals(curveOid) ||
-                        GnuObjectIdentifiers.Ed25519.Equals(curveOid))
-                    {
-                        privateKey = PrivateKeyFactory.CreateKey(new PrivateKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-                            new DerOctetString(BigIntegers.AsUnsignedByteArray(Ed25519.SecretKeySize, ecdsaPriv.X))));
-                    }
-                    else if (EdECObjectIdentifiers.id_Ed448.Equals(curveOid))
-                    {
-                        privateKey = PrivateKeyFactory.CreateKey(new PrivateKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-                            new DerOctetString(BigIntegers.AsUnsignedByteArray(Ed448.SecretKeySize, ecdsaPriv.X))));
-                    }
-                    else
-                    {
-                        throw new InvalidOperationException();
-                    }
-                    break;
-                }
                 case PublicKeyAlgorithmTag.ElGamalEncrypt:
                 case PublicKeyAlgorithmTag.ElGamalGeneral:
-                    ElGamalPublicBcpgKey elPub = (ElGamalPublicBcpgKey)pubPk.Key;
-                    ElGamalSecretBcpgKey elPriv = new ElGamalSecretBcpgKey(bcpgIn);
-                    ElGamalParameters elParams = new ElGamalParameters(elPub.P, elPub.G);
-                    privateKey = new ElGamalPrivateKeyParameters(elPriv.X, elParams);
-                    break;
+                    return new PgpPrivateKey(KeyId, pubPk, new ElGamalSecretBcpgKey(bcpgIn));
+
+                case PublicKeyAlgorithmTag.ECDH:
+                case PublicKeyAlgorithmTag.ECDsa:
+                    return new PgpPrivateKey(KeyId, pubPk, new ECSecretBcpgKey(bcpgIn));
+
+                case PublicKeyAlgorithmTag.EdDsa_Legacy:
+                    return new PgpPrivateKey(KeyId, pubPk, new EdSecretBcpgKey(bcpgIn));
+
+                case PublicKeyAlgorithmTag.Ed25519:
+                    return new PgpPrivateKey(KeyId, pubPk, new Ed25519SecretBcpgKey(bcpgIn));
+
+                case PublicKeyAlgorithmTag.Ed448:
+                    return new PgpPrivateKey(KeyId, pubPk, new Ed448SecretBcpgKey(bcpgIn));
+
+                case PublicKeyAlgorithmTag.X25519:
+                    return new PgpPrivateKey(KeyId, pubPk, new X25519SecretBcpgKey(bcpgIn));
+
+                case PublicKeyAlgorithmTag.X448:
+                    return new PgpPrivateKey(KeyId, pubPk, new X448SecretBcpgKey(bcpgIn));
+
                 default:
                     throw new PgpException("unknown public key algorithm encountered");
                 }
-
-                return new PgpPrivateKey(KeyId, pubPk, privateKey);
             }
             catch (Exception e) when (!(e is PgpException))
             {
@@ -844,6 +820,14 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
             byte[] rawKeyData = key.ExtractKeyData(rawOldPassPhrase, clearPassPhrase);
             int s2kUsage = key.secret.S2kUsage;
+
+            // the new protection may authenticate the public key, so it must be the secret's own
+            if (s2kUsage != SecretKeyPacket.UsageAead && SecretKeyConsistency.IsChecked(key.PublicKey.Algorithm))
+            {
+                PgpPrivateKey privKey = key.ParsePrivateKey(rawKeyData);
+                SecretKeyConsistency.Check(privKey.PublicKeyPacket, privKey.PrivateKeyPacket);
+            }
+
             byte[] iv = null;
             S2k s2k = null;
             byte[] keyData;

@@ -82,12 +82,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 m_publicKey.CreationTime,
                 m_publicKey.PublicKeyPacket.Key);
 
-            PgpPrivateKey privateKey = null;
-            if (m_privateKey != null)
-            {
-                // reconstruct private key using public subkey packet
-                privateKey = new PgpPrivateKey(m_publicKey.KeyId, pubSubPkt, m_privateKey.Key);
-            }
+            // reconstruct private key (if present) using public subkey packet
+            PgpPrivateKey privateKey = m_privateKey?.WithPublicKey(m_publicKey.KeyId, pubSubPkt);
 
             return new PgpKeyPair(new PgpPublicKey(pubSubPkt), privateKey);
         }

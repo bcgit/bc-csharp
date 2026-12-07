@@ -10,6 +10,7 @@ using Org.BouncyCastle.Asn1.EdEC;
 using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.EC;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -283,6 +284,9 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
             return keySize;
         }
+
+        internal static X9ECParameters GetX9ECParameters(DerObjectIdentifier curveOid) =>
+            ECUtilities.FindECCurveByOid(curveOid);
 
         internal static bool IsX25519(DerObjectIdentifier curveOid) =>
             EdECObjectIdentifiers.id_X25519.Equals(curveOid) ||

@@ -2,19 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-using Org.BouncyCastle.Asn1.Cryptlib;
 using Org.BouncyCastle.Asn1.EdEC;
 using Org.BouncyCastle.Asn1.Gnu;
-using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Bcpg.Sig;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.EC;
-using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Math;
-using Org.BouncyCastle.Math.EC.Rfc7748;
-using Org.BouncyCastle.Math.EC.Rfc8032;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Collections;
@@ -25,10 +19,6 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
     public class PgpPublicKey
         : PgpObject
     {
-        // We default to these as they are specified as mandatory in RFC 6631.
-        private static readonly PgpKdfParameters DefaultKdfParameters = new PgpKdfParameters(HashAlgorithmTag.Sha256,
-            SymmetricKeyAlgorithmTag.Aes128);
-
         /// <summary>Calculate the fingerprint of a public key packet.</summary>
         /// <param name="publicPk">The packet.</param>
         /// <returns>The fingerprint.</returns>
@@ -179,12 +169,11 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 }
                 else if (key is ECPublicBcpgKey ecK)
                 {
-                    var curveOid = ecK.CurveOid;
-                    X9ECParametersHolder ecParameters = ECUtilities.FindECCurveByOidLazy(curveOid);
+                    X9ECParameters x9 = PgpUtilities.GetX9ECParameters(ecK.CurveOid);
 
-                    if (ecParameters != null)
+                    if (x9 != null)
                     {
-                        this.keyStrength = ecParameters.Curve.FieldSize;
+                        this.keyStrength = x9.Curve.FieldSize;
                     }
                     else
                     {
@@ -211,131 +200,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             if (pubKey.IsPrivate)
                 throw new ArgumentException("Expected a public key", nameof(pubKey));
 
-            IBcpgKey bcpgKey;
-            if (pubKey is RsaKeyParameters rK)
-            {
-                bcpgKey = new RsaPublicBcpgKey(rK.Modulus, rK.Exponent);
-            }
-            else if (pubKey is DsaPublicKeyParameters dK)
-            {
-                DsaParameters dP = dK.Parameters;
-
-                bcpgKey = new DsaPublicBcpgKey(dP.P, dP.Q, dP.G, dK.Y);
-            }
-            else if (pubKey is ElGamalPublicKeyParameters eK)
-            {
-                ElGamalParameters eS = eK.Parameters;
-
-                bcpgKey = new ElGamalPublicBcpgKey(eS.P, eS.G, eK.Y);
-            }
-            else if (pubKey is ECPublicKeyParameters ecK)
-            {
-                if (algorithm == PublicKeyAlgorithmTag.ECDH)
-                {
-                    bcpgKey = new ECDHPublicBcpgKey(ecK.PublicKeyParamSet, ecK.Q, HashAlgorithmTag.Sha256,
-                        SymmetricKeyAlgorithmTag.Aes128);
-                }
-                else if (algorithm == PublicKeyAlgorithmTag.ECDsa)
-                {
-                    bcpgKey = new ECDsaPublicBcpgKey(ecK.PublicKeyParamSet, ecK.Q);
-                }
-                else
-                {
-                    throw new PgpException("unknown EC algorithm");
-                }
-            }
-            else if (pubKey is Ed25519PublicKeyParameters ed25519PubKey)
-            {
-                if (algorithm == PublicKeyAlgorithmTag.EdDsa_Legacy)
-                {
-                    byte[] pointEnc = new byte[1 + Ed25519PublicKeyParameters.KeySize];
-                    pointEnc[0] = 0x40;
-                    ed25519PubKey.Encode(pointEnc, 1);
-                    bcpgKey = new EdDsaPublicBcpgKey(GnuObjectIdentifiers.Ed25519, new BigInteger(1, pointEnc));
-                }
-                else if (algorithm == PublicKeyAlgorithmTag.Ed25519)
-                {
-                    byte[] pointEnc = new byte[Ed25519PublicKeyParameters.KeySize];
-                    ed25519PubKey.Encode(pointEnc, 0);
-                    bcpgKey = new Ed25519PublicBcpgKey(pointEnc);
-                }
-                else
-                {
-                    throw new PgpException("unknown Ed25519 algorithm");
-                }
-            }
-            else if (pubKey is Ed448PublicKeyParameters ed448PubKey)
-            {
-                if (algorithm == PublicKeyAlgorithmTag.EdDsa_Legacy)
-                {
-                    byte[] pointEnc = new byte[1 + Ed448PublicKeyParameters.KeySize];
-                    pointEnc[0] = 0x40;
-                    ed448PubKey.Encode(pointEnc, 1);
-                    bcpgKey = new EdDsaPublicBcpgKey(EdECObjectIdentifiers.id_Ed448, new BigInteger(1, pointEnc));
-                }
-                else if (algorithm == PublicKeyAlgorithmTag.Ed448)
-                {
-                    byte[] pointEnc = new byte[Ed448PublicKeyParameters.KeySize];
-                    ed448PubKey.Encode(pointEnc, 0);
-                    bcpgKey = new Ed448PublicBcpgKey(pointEnc);
-                }
-                else
-                {
-                    throw new PgpException("unknown Ed448 algorithm");
-                }
-            }
-            else if (pubKey is X25519PublicKeyParameters x25519PubKey)
-            {
-                if (algorithm == PublicKeyAlgorithmTag.ECDH)
-                {
-                    byte[] pointEnc = new byte[1 + X25519PublicKeyParameters.KeySize];
-                    pointEnc[0] = 0x40;
-                    x25519PubKey.Encode(pointEnc, 1);
-
-                    PgpKdfParameters kdfParams = DefaultKdfParameters;
-
-                    bcpgKey = new ECDHPublicBcpgKey(CryptlibObjectIdentifiers.curvey25519, new BigInteger(1, pointEnc),
-                        kdfParams.HashAlgorithm, kdfParams.SymmetricWrapAlgorithm);
-                }
-                else if (algorithm == PublicKeyAlgorithmTag.X25519)
-                {
-                    byte[] pointEnc = new byte[X25519PublicKeyParameters.KeySize];
-                    x25519PubKey.Encode(pointEnc, 0);
-                    bcpgKey = new X25519PublicBcpgKey(pointEnc);
-                }
-                else
-                {
-                    throw new PgpException("unknown X25519 algorithm");
-                }
-            }
-            else if (pubKey is X448PublicKeyParameters x448PubKey)
-            {
-                if (algorithm == PublicKeyAlgorithmTag.ECDH)
-                {
-                    byte[] pointEnc = new byte[1 + X448PublicKeyParameters.KeySize];
-                    pointEnc[0] = 0x40;
-                    x448PubKey.Encode(pointEnc, 1);
-
-                    PgpKdfParameters kdfParams = DefaultKdfParameters;
-
-                    bcpgKey = new ECDHPublicBcpgKey(EdECObjectIdentifiers.id_X448, new BigInteger(1, pointEnc),
-                        kdfParams.HashAlgorithm, kdfParams.SymmetricWrapAlgorithm);
-                }
-                else if (algorithm == PublicKeyAlgorithmTag.X448)
-                {
-                    byte[] pointEnc = new byte[X448PublicKeyParameters.KeySize];
-                    x448PubKey.Encode(pointEnc, 0);
-                    bcpgKey = new X448PublicBcpgKey(pointEnc);
-                }
-                else
-                {
-                    throw new PgpException("unknown X448 algorithm");
-                }
-            }
-            else
-            {
-                throw new PgpException("unknown key class");
-            }
+            BcpgKeyObject bcpgKey = PgpKeyConverter.GetPublicBcpgKey(algorithm, pubKey);
 
             this.publicPk = new PublicKeyPacket(PublicKeyPacket.Version4, algorithm, time, bcpgKey);
             this.ids = new List<IUserDataPacket>();
@@ -368,10 +233,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             Init();
         }
 
-        internal PgpPublicKey(
-            PgpPublicKey key,
-            TrustPacket trust,
-            IList<PgpSignature> subSigs)
+        internal PgpPublicKey(PgpPublicKey key, TrustPacket trust, IList<PgpSignature> subSigs)
         {
             this.publicPk = key.publicPk;
             this.trustPk = trust;
@@ -384,8 +246,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
         /// <summary>Copy constructor.</summary>
         /// <param name="pubKey">The public key to copy.</param>
-        internal PgpPublicKey(
-            PgpPublicKey pubKey)
+        internal PgpPublicKey(PgpPublicKey pubKey)
         {
             this.publicPk = pubKey.publicPk;
 
@@ -409,13 +270,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             this.keyStrength = pubKey.keyStrength;
         }
 
-        internal PgpPublicKey(
-            PublicKeyPacket publicPk,
-            TrustPacket trustPk,
-            IList<PgpSignature> keySigs,
-            IList<IUserDataPacket> ids,
-            IList<TrustPacket> idTrusts,
-            IList<IList<PgpSignature>> idSigs)
+        internal PgpPublicKey(PublicKeyPacket publicPk, TrustPacket trustPk, IList<PgpSignature> keySigs,
+            IList<IUserDataPacket> ids, IList<TrustPacket> idTrusts, IList<IList<PgpSignature>> idSigs)
         {
             this.publicPk = publicPk;
             this.trustPk = trustPk;
@@ -427,10 +283,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             Init();
         }
 
-        internal PgpPublicKey(
-            PublicKeyPacket publicPk,
-            IList<IUserDataPacket> ids,
-            IList<IList<PgpSignature>> idSigs)
+        internal PgpPublicKey(PublicKeyPacket publicPk, IList<IUserDataPacket> ids, IList<IList<PgpSignature>> idSigs)
         {
             this.publicPk = publicPk;
             this.ids = ids;
@@ -438,13 +291,8 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             Init();
         }
 
-        internal PgpPublicKey(
-            PgpPublicKey original,
-            TrustPacket trustPk,
-            List<PgpSignature> keySigs,
-            List<IUserDataPacket> ids,
-            List<TrustPacket> idTrusts,
-            IList<IList<PgpSignature>> idSigs)
+        internal PgpPublicKey(PgpPublicKey original, TrustPacket trustPk, List<PgpSignature> keySigs,
+            List<IUserDataPacket> ids, List<TrustPacket> idTrusts, IList<IList<PgpSignature>> idSigs)
         {
             this.publicPk = original.publicPk;
             this.fingerprint = original.fingerprint;
@@ -459,28 +307,14 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         /// <summary>The version of this key.</summary>
-        public int Version
-        {
-            get { return publicPk.Version; }
-        }
+        public int Version => publicPk.Version;
 
         /// <summary>The creation time of this key.</summary>
-        public DateTime CreationTime
-        {
-            get { return publicPk.GetTime(); }
-        }
+        public DateTime CreationTime => publicPk.GetTime();
 
         /// <summary>Return the trust data associated with the public key, if present.</summary>
         /// <returns>A byte array with trust data, null otherwise.</returns>
-        public byte[] GetTrustData()
-        {
-            if (trustPk == null)
-            {
-                return null;
-            }
-
-            return Arrays.Clone(trustPk.GetLevelAndTrustAmount());
-        }
+        public byte[] GetTrustData() => trustPk?.GetLevelAndTrustAmount();
 
         /// <summary>The number of valid seconds from creation time - zero means no expiry.</summary>
         /// <remarks>
@@ -493,9 +327,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         public long GetValidSeconds()
         {
             if (publicPk.Version <= 3)
-            {
                 return (long)publicPk.ValidDays * (24 * 60 * 60);
-            }
 
             if (IsMasterKey)
             {
@@ -503,24 +335,18 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 {
                     long seconds = GetExpirationTimeFromSig(true, MasterKeyCertificationTypes[i]);
                     if (seconds >= 0)
-                    {
                         return seconds;
-                    }
                 }
             }
             else
             {
                 long seconds = GetExpirationTimeFromSig(false, PgpSignature.SubkeyBinding);
                 if (seconds >= 0)
-                {
                     return seconds;
-                }
 
                 seconds = GetExpirationTimeFromSig(false, PgpSignature.DirectKey);
                 if (seconds >= 0)
-                {
                     return seconds;
-                }
             }
 
             return 0;
@@ -544,9 +370,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         public long GetValidSeconds(PgpPublicKey masterKey)
         {
             if (publicPk.Version <= 3)
-            {
                 return (long)publicPk.ValidDays * (24 * 60 * 60);
-            }
 
             if (IsMasterKey)
             {
@@ -672,18 +496,12 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         public long KeyId => keyId;
 
         /// <summary>The fingerprint of the public key</summary>
-        public byte[] GetFingerprint()
-        {
-            return (byte[]) fingerprint.Clone();
-        }
+        public byte[] GetFingerprint() => (byte[])fingerprint.Clone();
 
         /// <summary>Determine whether the key has the given fingerprint.</summary>
         /// <param name="fingerprint">The fingerprint.</param>
         /// <returns>true if the fingerprint matches, false otherwise.</returns>
-        public bool HasFingerprint(byte[] fingerprint)
-        {
-            return Arrays.AreEqual(this.fingerprint, fingerprint);
-        }
+        public bool HasFingerprint(byte[] fingerprint) => Arrays.AreEqual(this.fingerprint, fingerprint);
 
         /// <summary>
         /// Check if this key has an algorithm type that makes it suitable to use for encryption.
@@ -728,134 +546,15 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         /// <summary>The algorithm code associated with the public key.</summary>
-        public PublicKeyAlgorithmTag Algorithm
-        {
-            get { return publicPk.Algorithm; }
-        }
+        public PublicKeyAlgorithmTag Algorithm => publicPk.Algorithm;
 
         /// <summary>The strength of the key in bits.</summary>
-        public int BitStrength
-        {
-            get { return keyStrength; }
-        }
+        public int BitStrength => keyStrength;
 
         /// <summary>The public key contained in the object.</summary>
         /// <returns>A lightweight public key.</returns>
         /// <exception cref="PgpException">If the key algorithm is not recognised.</exception>
-        public AsymmetricKeyParameter GetKey()
-        {
-            try
-            {
-                switch (publicPk.Algorithm)
-                {
-                case PublicKeyAlgorithmTag.RsaEncrypt:
-                case PublicKeyAlgorithmTag.RsaGeneral:
-                case PublicKeyAlgorithmTag.RsaSign:
-                    RsaPublicBcpgKey rsaK = (RsaPublicBcpgKey)publicPk.Key;
-                    return new RsaKeyParameters(false, rsaK.Modulus, rsaK.PublicExponent);
-                case PublicKeyAlgorithmTag.Dsa:
-                    DsaPublicBcpgKey dsaK = (DsaPublicBcpgKey)publicPk.Key;
-                    return new DsaPublicKeyParameters(dsaK.Y, new DsaParameters(dsaK.P, dsaK.Q, dsaK.G));
-                case PublicKeyAlgorithmTag.ECDsa:
-                    ECDsaPublicBcpgKey ecdsaK = (ECDsaPublicBcpgKey)publicPk.Key;
-                    return GetECKey("ECDSA", ecdsaK);
-                case PublicKeyAlgorithmTag.ECDH:
-                {
-                    ECDHPublicBcpgKey ecdhK = (ECDHPublicBcpgKey)publicPk.Key;
-                    var curveOid = ecdhK.CurveOid;
-
-                    if (PgpUtilities.IsX25519(curveOid))
-                    {
-                        byte[] pEnc = BigIntegers.AsUnsignedByteArray(1 + X25519.PointSize, ecdhK.EncodedPoint);
-                        if (pEnc[0] != 0x40)
-                            throw new ArgumentException("Invalid X25519 public key");
-
-                        return PublicKeyFactory.CreateKey(new SubjectPublicKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                            pEnc.AsSpan(1)));
-#else
-                            Arrays.CopyOfRange(pEnc, 1, pEnc.Length)));
-#endif
-                    }
-                    else if (PgpUtilities.IsX448(curveOid))
-                    {
-                        byte[] pEnc = BigIntegers.AsUnsignedByteArray(1 + X448.PointSize, ecdhK.EncodedPoint);
-                        if (pEnc[0] != 0x40)
-                            throw new ArgumentException("Invalid X448 public key");
-
-                        return PublicKeyFactory.CreateKey(new SubjectPublicKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                            pEnc.AsSpan(1)));
-#else
-                            Arrays.CopyOfRange(pEnc, 1, pEnc.Length)));
-#endif
-                    }
-                    else
-                    {
-                        return GetECKey("ECDH", ecdhK);
-                    }
-                }
-                case PublicKeyAlgorithmTag.EdDsa_Legacy:
-                {
-                    EdDsaPublicBcpgKey eddsaK = (EdDsaPublicBcpgKey)publicPk.Key;
-                    var curveOid = eddsaK.CurveOid;
-
-                    if (EdECObjectIdentifiers.id_Ed25519.Equals(curveOid) ||
-                        GnuObjectIdentifiers.Ed25519.Equals(curveOid))
-                    {
-                        byte[] pEnc = BigIntegers.AsUnsignedByteArray(1 + Ed25519.PublicKeySize, eddsaK.EncodedPoint);
-                        if (pEnc[0] != 0x40)
-                            throw new ArgumentException("Invalid Ed25519 public key");
-
-                        return PublicKeyFactory.CreateKey(new SubjectPublicKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                            pEnc.AsSpan(1)));
-#else
-                            Arrays.CopyOfRange(pEnc, 1, pEnc.Length)));
-#endif
-                    }
-                    else if (EdECObjectIdentifiers.id_Ed448.Equals(curveOid))
-                    {
-                        byte[] pEnc = BigIntegers.AsUnsignedByteArray(1 + Ed448.PublicKeySize, eddsaK.EncodedPoint);
-                        if (pEnc[0] != 0x40)
-                            throw new ArgumentException("Invalid Ed448 public key");
-
-                        return PublicKeyFactory.CreateKey(new SubjectPublicKeyInfo(
-                            new AlgorithmIdentifier(curveOid),
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-                            pEnc.AsSpan(1)));
-#else
-                            Arrays.CopyOfRange(pEnc, 1, pEnc.Length)));
-#endif
-                    }
-                    else
-                    {
-                        throw new InvalidOperationException();
-                    }
-                }
-                case PublicKeyAlgorithmTag.ElGamalEncrypt:
-                case PublicKeyAlgorithmTag.ElGamalGeneral:
-                    ElGamalPublicBcpgKey elK = (ElGamalPublicBcpgKey)publicPk.Key;
-                    return new ElGamalPublicKeyParameters(elK.Y, new ElGamalParameters(elK.P, elK.G));
-                default:
-                    throw new PgpException("unknown public key algorithm encountered");
-                }
-            }
-            catch (Exception e) when (!(e is PgpException))
-            {
-                throw new PgpException("exception constructing public key", e);
-            }
-        }
-
-        private ECPublicKeyParameters GetECKey(string algorithm, ECPublicBcpgKey ecK)
-        {
-            var parameters = ECNamedDomainParameters.LookupOid(ecK.CurveOid);
-            var q = PgpUtilities.DecodePoint(ecK.EncodedPoint, parameters.Curve);
-            return new ECPublicKeyParameters(algorithm, q, parameters);
-        }
+        public AsymmetricKeyParameter GetKey() => PgpKeyConverter.GetPublicKey(publicPk);
 
         /// <summary>Allows enumeration of any user IDs associated with the key.</summary>
         /// <returns>An <c>IEnumerable</c> of <c>string</c> objects.</returns>
@@ -1040,10 +739,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         }
 
         /// <summary>Gets the public key packet.</summary>
-        public PublicKeyPacket PublicKeyPacket
-        {
-            get { return publicPk; }
-        }
+        public PublicKeyPacket PublicKeyPacket => publicPk;
 
         /// <summary>Return the encoded.</summary>
         public byte[] GetEncoded()
@@ -1055,10 +751,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
         /// <summary>Return the encoded.</summary>
         /// <param name="outStr">The output stream.</param>
-        public void Encode(Stream outStr)
-        {
-            Encode(outStr, false);
-        }
+        public void Encode(Stream outStr) => Encode(outStr, forTransfer: false);
 
         /**
          * Encode the key to outStream, with trust packets stripped out if forTransfer is true.
@@ -1166,31 +859,21 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="id">The ID the certification is associated with.</param>
         /// <param name="certification">The new certification.</param>
         /// <returns>The re-certified key.</returns>
-        public static PgpPublicKey AddCertification(
-            PgpPublicKey key,
-            string id,
-            PgpSignature certification)
-        {
-            return AddCert(key, new UserIdPacket(id), certification);
-        }
+        public static PgpPublicKey AddCertification(PgpPublicKey key, string id, PgpSignature certification) =>
+            AddCert(key, new UserIdPacket(id), certification);
 
         /// <summary>Add a certification for the given UserAttributeSubpackets to the given public key.</summary>
         /// <param name="key">The key the certification is to be added to.</param>
         /// <param name="userAttributes">The attributes the certification is associated with.</param>
         /// <param name="certification">The new certification.</param>
         /// <returns>The re-certified key.</returns>
-        public static PgpPublicKey AddCertification(
-            PgpPublicKey key,
-            PgpUserAttributeSubpacketVector userAttributes,
+        public static PgpPublicKey AddCertification(PgpPublicKey key, PgpUserAttributeSubpacketVector userAttributes,
             PgpSignature certification)
         {
             return AddCert(key, userAttributes, certification);
         }
 
-        private static PgpPublicKey AddCert(
-            PgpPublicKey key,
-            IUserDataPacket id,
-            PgpSignature certification)
+        private static PgpPublicKey AddCert(PgpPublicKey key, IUserDataPacket id, PgpSignature certification)
         {
             PgpPublicKey returnKey = new PgpPublicKey(key);
             IList<PgpSignature> sigList = null;
@@ -1209,8 +892,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             }
             else
             {
-                sigList = new List<PgpSignature>();
-                sigList.Add(certification);
+                sigList = new List<PgpSignature>() { certification };
                 returnKey.ids.Add(id);
                 returnKey.idTrusts.Add(null);
                 returnKey.idSigs.Add(sigList);
@@ -1237,19 +919,15 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="key">The key the certifications are to be removed from.</param>
         /// <param name="id">The ID that is to be removed.</param>
         /// <returns>The re-certified key, or null if the ID was not found on the key.</returns>
-        public static PgpPublicKey RemoveCertification(PgpPublicKey key, string id)
-        {
-            return RemoveCert(key, new UserIdPacket(id));
-        }
+        public static PgpPublicKey RemoveCertification(PgpPublicKey key, string id) =>
+            RemoveCert(key, new UserIdPacket(id));
 
         /// <summary>Remove any certifications associated with a given ID on a key.</summary>
         /// <param name="key">The key the certifications are to be removed from.</param>
         /// <param name="rawId">The ID that is to be removed in raw byte form.</param>
         /// <returns>The re-certified key, or null if the ID was not found on the key.</returns>
-        public static PgpPublicKey RemoveCertification(PgpPublicKey key, byte[] rawId)
-        {
-            return RemoveCert(key, new UserIdPacket(rawId));
-        }
+        public static PgpPublicKey RemoveCertification(PgpPublicKey key, byte[] rawId) =>
+            RemoveCert(key, new UserIdPacket(rawId));
 
         private static PgpPublicKey RemoveCert(PgpPublicKey key, IUserDataPacket id)
         {
@@ -1275,20 +953,16 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         /// <param name="id">The ID that the certfication is to be removed from (in its raw byte form).</param>
         /// <param name="certification">The certfication to be removed.</param>
         /// <returns>The re-certified key, or null if the certification was not found.</returns>
-        public static PgpPublicKey RemoveCertification(PgpPublicKey key, byte[] id, PgpSignature certification)
-        {
-            return RemoveCert(key, new UserIdPacket(id), certification);
-        }
+        public static PgpPublicKey RemoveCertification(PgpPublicKey key, byte[] id, PgpSignature certification) =>
+            RemoveCert(key, new UserIdPacket(id), certification);
 
         /// <summary>Remove a certification associated with a given ID on a key.</summary>
         /// <param name="key">The key the certifications are to be removed from.</param>
         /// <param name="id">The ID that the certfication is to be removed from.</param>
         /// <param name="certification">The certfication to be removed.</param>
         /// <returns>The re-certified key, or null if the certification was not found.</returns>
-        public static PgpPublicKey RemoveCertification(PgpPublicKey key, string id, PgpSignature certification)
-        {
-            return RemoveCert(key, new UserIdPacket(id), certification);
-        }
+        public static PgpPublicKey RemoveCertification(PgpPublicKey key, string id, PgpSignature certification) =>
+            RemoveCert(key, new UserIdPacket(id), certification);
 
         /// <summary>Remove a certification associated with a given user attributes on a key.</summary>
         /// <param name="key">The key the certifications are to be removed from.</param>
