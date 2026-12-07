@@ -4,7 +4,7 @@ namespace Org.BouncyCastle.Bcpg
 {
     /// <summary>Base class for an EdDSA secret key.</summary>
     public sealed class EdSecretBcpgKey
-        : BcpgObject, IBcpgKey
+        : BcpgKeyObject
     {
         private readonly MPInteger m_x;
 
@@ -24,9 +24,6 @@ namespace Org.BouncyCastle.Bcpg
 
         /// <summary>Gets the x.</summary>
         public BigInteger X => m_x.Value;
-
-        /// <inheritdoc/>
-        public string Format => "PGP";
 
         /// <inheritdoc/>
         public override byte[] GetEncoded() => BcpgOutputStream.GetEncodedOrNull(m_x);

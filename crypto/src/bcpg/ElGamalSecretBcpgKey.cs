@@ -4,7 +4,7 @@ namespace Org.BouncyCastle.Bcpg
 {
     /// <summary>Base class for an ElGamal secret key.</summary>
     public class ElGamalSecretBcpgKey
-        : BcpgObject, IBcpgKey
+        : BcpgKeyObject
     {
         private readonly MPInteger m_x;
 
@@ -24,9 +24,6 @@ namespace Org.BouncyCastle.Bcpg
 
         /// <summary>Gets the x.</summary>
         public BigInteger X => m_x.Value;
-
-        /// <summary>The format, as a string, always "PGP".</summary>
-        public string Format => "PGP";
 
         /// <summary>Return the standard PGP encoding of the key.</summary>
         public override byte[] GetEncoded() => BcpgOutputStream.GetEncodedOrNull(m_x);

@@ -1,6 +1,6 @@
 namespace Org.BouncyCastle.Bcpg
 {
-    /// <remarks>Base class for a PGP object.</remarks>
+    /// <summary>Base class for a PGP object.</summary>
     public abstract class BcpgObject
     {
         /// <summary>Return the encoded.</summary>

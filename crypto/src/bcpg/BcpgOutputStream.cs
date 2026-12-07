@@ -460,7 +460,7 @@ namespace Org.BouncyCastle.Bcpg
             {
                 return GetEncoded(bcpgObject);
             }
-            catch (Exception)
+            catch (IOException)
             {
                 return null;
             }

@@ -8,7 +8,7 @@ namespace Org.BouncyCastle.Bcpg
 {
     /// <summary>Base class for an EC Public Key.</summary>
     public abstract class ECPublicBcpgKey
-        : BcpgObject, IBcpgKey
+        : BcpgKeyObject
     {
         private readonly DerObjectIdentifier m_oid;
         private readonly BigInteger m_point;
@@ -43,9 +43,6 @@ namespace Org.BouncyCastle.Bcpg
 
         /// <summary>Gets the curve oid.</summary>
         public virtual DerObjectIdentifier CurveOid => m_oid;
-
-        /// <summary>The format, as a string, always "PGP".</summary>
-        public string Format => "PGP";
 
         /// <summary>Return the standard PGP encoding of the key.</summary>
         public override byte[] GetEncoded() => BcpgOutputStream.GetEncodedOrNull(this);

@@ -4,7 +4,7 @@ namespace Org.BouncyCastle.Bcpg
 {
     /// <summary>Base class for an RSA public key.</summary>
     public class RsaPublicBcpgKey
-        : BcpgObject, IBcpgKey
+        : BcpgKeyObject
     {
         private readonly MPInteger m_n, m_e;
 
@@ -28,9 +28,6 @@ namespace Org.BouncyCastle.Bcpg
 
         /// <summary>Gets the public exponent.</summary>
         public BigInteger PublicExponent => m_e.Value;
-
-        /// <summary>The format, as a string, always "PGP".</summary>
-        public string Format => "PGP";
 
         /// <summary>Return the standard PGP encoding of the key.</summary>
         public override byte[] GetEncoded() => BcpgOutputStream.GetEncodedOrNull(this);

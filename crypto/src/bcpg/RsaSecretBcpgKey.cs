@@ -7,7 +7,7 @@ namespace Org.BouncyCastle.Bcpg
 {
     /// <summary>Base class for an RSA secret (or private) key.</summary>
     public class RsaSecretBcpgKey
-        : BcpgObject, IBcpgKey
+        : BcpgKeyObject
     {
         private readonly MPInteger m_d, m_p, m_q, m_u;
         private readonly BigInteger m_expP, m_expQ, m_crt;
@@ -74,9 +74,6 @@ namespace Org.BouncyCastle.Bcpg
 
         /// <summary>Gets the crt coefficient.</summary>
         public BigInteger CrtCoefficient => m_crt;
-
-        /// <summary>The format, as a string, always "PGP".</summary>
-        public string Format => "PGP";
 
         /// <summary>Return the standard PGP encoding of the key.</summary>
         public override byte[] GetEncoded() => BcpgOutputStream.GetEncodedOrNull(this);

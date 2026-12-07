@@ -7,7 +7,7 @@ namespace Org.BouncyCastle.Bcpg
 {
     /// <summary>Public/Secret IBcpgKey which is encoded as an array of octets rather than an MPI.</summary>
     public abstract class OctetArrayBcpgKey
-        : BcpgObject, IBcpgKey
+        : BcpgKeyObject
     {
         private readonly byte[] m_key;
 
@@ -33,20 +33,7 @@ namespace Org.BouncyCastle.Bcpg
         public override void Encode(BcpgOutputStream bcpgOut) => bcpgOut.Write(m_key);
 
         /// <inheritdoc/>
-        public virtual string Format => "PGP";
-
-        /// <inheritdoc/>
-        public override byte[] GetEncoded()
-        {
-            try
-            {
-                return base.GetEncoded();
-            }
-            catch (IOException)
-            {
-                return null;
-            }
-        }
+        public override byte[] GetEncoded() => BcpgOutputStream.GetEncodedOrNull(this);
 
         /// <summary>Return the key.</summary>
         public virtual byte[] GetKey() => Arrays.Clone(m_key);

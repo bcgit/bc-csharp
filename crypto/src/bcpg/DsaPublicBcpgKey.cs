@@ -4,7 +4,7 @@ namespace Org.BouncyCastle.Bcpg
 {
     /// <summary>Base class for a DSA public key.</summary>
     public class DsaPublicBcpgKey
-        : BcpgObject, IBcpgKey
+        : BcpgKeyObject
     {
         private readonly MPInteger m_p, m_q, m_g, m_y;
 
@@ -29,9 +29,6 @@ namespace Org.BouncyCastle.Bcpg
             m_g = new MPInteger(g);
             m_y = new MPInteger(y);
         }
-
-        /// <summary>The format, as a string, always "PGP".</summary>
-        public string Format => "PGP";
 
         /// <summary>Return the standard PGP encoding of the key.</summary>
         public override byte[] GetEncoded() => BcpgOutputStream.GetEncodedOrNull(this);
