@@ -175,8 +175,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             var curveOid = ecPubKey.CurveOid;
             byte[] secret;
 
-            if (EdECObjectIdentifiers.id_X25519.Equals(curveOid) ||
-                CryptlibObjectIdentifiers.curvey25519.Equals(curveOid))
+            if (PgpUtilities.IsX25519(curveOid))
             {
                 // skip the 0x40 header byte.
                 if (pEnc.Length != (1 + X25519PublicKeyParameters.KeySize) || 0x40 != pEnc[0])
@@ -190,7 +189,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 secret = new byte[agreement.AgreementSize];
                 agreement.CalculateAgreement(ephPub, secret, 0);
             }
-            else if (EdECObjectIdentifiers.id_X448.Equals(curveOid))
+            else if (PgpUtilities.IsX448(curveOid))
             {
                 // skip the 0x40 header byte.
                 if (pEnc.Length != (1 + X448PublicKeyParameters.KeySize) || 0x40 != pEnc[0])
@@ -208,7 +207,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             {
                 ECDomainParameters ecParameters = ((ECPrivateKeyParameters)privKey.Key).Parameters;
 
-                ECPublicKeyParameters ephPub = new ECPublicKeyParameters(ecParameters.Curve.DecodePoint(pEnc),
+                ECPublicKeyParameters ephPub = new ECPublicKeyParameters("ECDH", ecParameters.Curve.DecodePoint(pEnc),
                     ecParameters);
 
                 ECDHBasicAgreement agreement = new ECDHBasicAgreement();

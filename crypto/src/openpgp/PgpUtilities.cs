@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 
 using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.Cryptlib;
 using Org.BouncyCastle.Asn1.EdEC;
 using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Asn1.X9;
@@ -13,6 +14,7 @@ using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 using Org.BouncyCastle.Math;
+using Org.BouncyCastle.Math.EC;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
@@ -54,6 +56,20 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             d.Add(SecObjectIdentifiers.SecP384r1, "NIST P-384");
             d.Add(SecObjectIdentifiers.SecP521r1, "NIST P-521");
             return d;
+        }
+
+        internal static ECPoint DecodePoint(BigInteger encodedPoint, ECCurve curve)
+        {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            int encodedLength = BigIntegers.GetUnsignedByteLength(encodedPoint);
+            Span<byte> encoding = encodedLength <= 512
+                ? stackalloc byte[encodedLength]
+                : new byte[encodedLength];
+            BigIntegers.AsUnsignedByteArray(encodedPoint, encoding);
+            return curve.DecodePoint(encoding);
+#else
+            return curve.DecodePoint(BigIntegers.AsUnsignedByteArray(encodedPoint));
+#endif
         }
 
         /// <summary>
@@ -267,6 +283,13 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
             return keySize;
         }
+
+        internal static bool IsX25519(DerObjectIdentifier curveOid) =>
+            EdECObjectIdentifiers.id_X25519.Equals(curveOid) ||
+            CryptlibObjectIdentifiers.curvey25519.Equals(curveOid);
+
+        internal static bool IsX448(DerObjectIdentifier curveOid) =>
+            EdECObjectIdentifiers.id_X448.Equals(curveOid);
 
         /// <summary>Create a key for a symmetric key algorithm from key bytes.</summary>
         /// <param name="algorithm">The symmetric key algorithm.</param>

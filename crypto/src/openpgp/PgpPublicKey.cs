@@ -162,15 +162,14 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 else if (key is EdDsaPublicBcpgKey eddsaK)
                 {
                     var curveOid = eddsaK.CurveOid;
-                    if (EdECObjectIdentifiers.id_Ed25519.Equals(curveOid) ||
-                        GnuObjectIdentifiers.Ed25519.Equals(curveOid) ||
-                        EdECObjectIdentifiers.id_X25519.Equals(curveOid) ||
-                        CryptlibObjectIdentifiers.curvey25519.Equals(curveOid))
+                    if (PgpUtilities.IsX25519(curveOid) ||
+                        EdECObjectIdentifiers.id_Ed25519.Equals(curveOid) ||
+                        GnuObjectIdentifiers.Ed25519.Equals(curveOid))
                     {
                         this.keyStrength = 256;
                     }
-                    else if (EdECObjectIdentifiers.id_Ed448.Equals(curveOid) ||
-                        EdECObjectIdentifiers.id_X448.Equals(curveOid))
+                    else if (PgpUtilities.IsX448(curveOid) ||
+                             EdECObjectIdentifiers.id_Ed448.Equals(curveOid))
                     {
                         this.keyStrength = 448;
                     }
@@ -714,8 +713,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                     ECDHPublicBcpgKey ecdhK = (ECDHPublicBcpgKey)publicPk.Key;
                     var curveOid = ecdhK.CurveOid;
 
-                    if (EdECObjectIdentifiers.id_X25519.Equals(curveOid) ||
-                        CryptlibObjectIdentifiers.curvey25519.Equals(curveOid))
+                    if (PgpUtilities.IsX25519(curveOid))
                     {
                         byte[] pEnc = BigIntegers.AsUnsignedByteArray(1 + X25519.PointSize, ecdhK.EncodedPoint);
                         if (pEnc[0] != 0x40)
@@ -729,7 +727,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                             Arrays.CopyOfRange(pEnc, 1, pEnc.Length)));
 #endif
                     }
-                    else if (EdECObjectIdentifiers.id_X448.Equals(curveOid))
+                    else if (PgpUtilities.IsX448(curveOid))
                     {
                         byte[] pEnc = BigIntegers.AsUnsignedByteArray(1 + X448.PointSize, ecdhK.EncodedPoint);
                         if (pEnc[0] != 0x40)
@@ -804,20 +802,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
         private ECPublicKeyParameters GetECKey(string algorithm, ECPublicBcpgKey ecK)
         {
             var parameters = ECNamedDomainParameters.LookupOid(ecK.CurveOid);
-
-            BigInteger encodedPoint = ecK.EncodedPoint;
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            int encodedLength = BigIntegers.GetUnsignedByteLength(encodedPoint);
-            Span<byte> encoding = encodedLength <= 512
-                ? stackalloc byte[encodedLength]
-                : new byte[encodedLength];
-            BigIntegers.AsUnsignedByteArray(encodedPoint, encoding);
-            ECPoint q = parameters.Curve.DecodePoint(encoding);
-#else
-            ECPoint q = parameters.Curve.DecodePoint(BigIntegers.AsUnsignedByteArray(encodedPoint));
-#endif
-
+            var q = PgpUtilities.DecodePoint(ecK.EncodedPoint, parameters.Curve);
             return new ECPublicKeyParameters(algorithm, q, parameters);
         }
 

@@ -129,8 +129,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 ECDHPublicBcpgKey ecPubKey = (ECDHPublicBcpgKey)pubKey.PublicKeyPacket.Key;
                 var curveOid = ecPubKey.CurveOid;
 
-                if (EdECObjectIdentifiers.id_X25519.Equals(curveOid) ||
-                    CryptlibObjectIdentifiers.curvey25519.Equals(curveOid))
+                if (PgpUtilities.IsX25519(curveOid))
                 {
                     X25519KeyPairGenerator gen = new X25519KeyPairGenerator();
                     gen.Init(new X25519KeyGenerationParameters(random));
@@ -154,7 +153,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
                     return EncryptSessionInfo(ecPubKey, sessionInfo, secret, ephPubEncoding, random);
                 }
-                else if (EdECObjectIdentifiers.id_X448.Equals(curveOid))
+                else if (PgpUtilities.IsX448(curveOid))
                 {
                     X448KeyPairGenerator gen = new X448KeyPairGenerator();
                     gen.Init(new X448KeyGenerationParameters(random));
