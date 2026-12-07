@@ -158,11 +158,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                     }
                 }
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("Exception encrypting key", e);
             }
@@ -526,11 +522,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
                 return data;
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("Exception decrypting key", e);
             }
@@ -686,11 +678,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
                 return new PgpPrivateKey(KeyId, pubPk, privateKey);
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("Exception constructing key", e);
             }
@@ -898,11 +886,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                         keyData = EncryptKeyDataV3(rawKeyData, newEncAlgorithm, rawNewPassPhrase, clearPassPhrase, rand, out s2k, out iv);
                     }
                 }
-                catch (PgpException)
-                {
-                    throw;
-                }
-                catch (Exception e)
+                catch (Exception e) when (!(e is PgpException))
                 {
                     throw new PgpException("Exception encrypting key", e);
                 }

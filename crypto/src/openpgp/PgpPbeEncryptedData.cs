@@ -100,11 +100,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
                 return decStream;
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("Exception creating cipher", e);
             }

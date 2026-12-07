@@ -311,11 +311,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 keys.Add(new PgpSecretKey(keyPair.PrivateKey, new PgpPublicKey(keyPair.PublicKey, null, subSigs), encAlgorithm,
                     rawPassPhrase, false, useSha1, rand, false));
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("exception adding subkey: ", e);
             }
@@ -367,11 +363,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                 keys.Add(new PgpSecretKey(keyPair.PrivateKey, new PgpPublicKey(keyPair.PublicKey, null, subSigs), encAlgorithm,
                     rawPassPhrase, false, useSha1, rand, false));
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("exception adding subkey: ", e);
             }

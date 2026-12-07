@@ -42,11 +42,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                     throw new PgpException("unknown asymmetric algorithm: " + algorithm);
                 }
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("Exception creating cipher", e);
             }
@@ -87,11 +83,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             {
                 cipher = CreateBufferedCipher(cipherName);
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("exception creating cipher", e);
             }
@@ -114,11 +106,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
 
                 return decStream;
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("Exception starting decryption", e);
             }

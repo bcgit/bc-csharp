@@ -795,11 +795,7 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
                     throw new PgpException("unknown public key algorithm encountered");
                 }
             }
-            catch (PgpException)
-            {
-                throw;
-            }
-            catch (Exception e)
+            catch (Exception e) when (!(e is PgpException))
             {
                 throw new PgpException("exception constructing public key", e);
             }
