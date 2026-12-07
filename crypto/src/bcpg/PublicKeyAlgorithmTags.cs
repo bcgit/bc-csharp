@@ -40,6 +40,60 @@ namespace Org.BouncyCastle.Bcpg
         /// <summary>New style Ed448 signing algorithm.</summary>
         Ed448 = 28,             // new style Ed448 signing algorithm
 
+        /// <summary>ML-DSA-65 + Ed25519 composite signature scheme (RFC 9980 sec. 5).</summary>
+        /// <remarks>
+        /// Conformant implementations MUST implement this scheme. MUST only be used with v6 keys and signatures.
+        /// <see href="https://www.rfc-editor.org/rfc/rfc9980.html#section-5">
+        /// RFC 9980 - Composite Signature Schemes
+        /// </see>
+        /// </remarks>
+        MLDsa65_Ed25519 = 30,
+
+        /// <summary>ML-DSA-87 + Ed448 composite signature scheme (RFC 9980 sec. 5).</summary>
+        /// <remarks>
+        /// MUST only be used with v6 keys and signatures.
+        /// <see href="https://www.rfc-editor.org/rfc/rfc9980.html#section-5">
+        /// RFC 9980 - Composite Signature Schemes
+        /// </see>
+        /// </remarks>
+        MLDsa87_Ed448 = 31,
+
+        /// <summary>SLH-DSA-SHAKE-128s signature algorithm (RFC 9980 sec. 6).</summary>
+        /// <remarks>
+        /// MUST only be used with v6 keys and signatures.
+        /// <see href="https://www.rfc-editor.org/rfc/rfc9980.html#section-6">RFC 9980 - SLH-DSA</see>
+        /// </remarks>
+        SlhDsa_Shake128s = 32,
+
+        /// <summary>SLH-DSA-SHAKE-128f signature algorithm (RFC 9980 sec. 6).</summary>
+        /// <remarks>
+        /// MUST only be used with v6 keys and signatures.
+        /// <see href="https://www.rfc-editor.org/rfc/rfc9980.html#section-6">RFC 9980 - SLH-DSA</see>
+        /// </remarks>
+        SlhDsa_Shake128f = 33,
+
+        /// <summary>SLH-DSA-SHAKE-256s signature algorithm (RFC 9980 sec. 6).</summary>
+        /// <remarks>
+        /// MUST only be used with v6 keys and signatures.
+        /// <see href="https://www.rfc-editor.org/rfc/rfc9980.html#section-6">RFC 9980 - SLH-DSA</see>
+        /// </remarks>
+        SlhDsa_Shake256s = 34,
+
+        /// <summary>ML-KEM-768 + X25519 composite encryption scheme (RFC 9980 sec. 4).</summary>
+        /// <remarks>
+        /// Conformant implementations MUST implement this scheme. It is the only PQ(/T) scheme that may also be
+        /// used in a v4 (encryption-capable sub)key; all others MUST only be used with v6 keys.
+        /// <see href="https://www.rfc-editor.org/rfc/rfc9980.html#section-4">RFC 9980 - Composite KEM Schemes</see>
+        /// </remarks>
+        MLKem768_X25519 = 35,
+
+        /// <summary>ML-KEM-1024 + X448 composite encryption scheme (RFC 9980 sec. 4).</summary>
+        /// <remarks>
+        /// MUST only be used with v6 keys.
+        /// <see href="https://www.rfc-editor.org/rfc/rfc9980.html#section-4">RFC 9980 - Composite KEM Schemes</see>
+        /// </remarks>
+        MLKem1024_X448 = 36,
+
         /// <summary>Experimental public key algorithm number 1.</summary>
         Experimental_1 = 100,
         /// <summary>Experimental public key algorithm number 2.</summary>
