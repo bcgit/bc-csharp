@@ -13,7 +13,6 @@ using Org.BouncyCastle.Crypto.EC;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Math;
-using Org.BouncyCastle.Math.EC;
 using Org.BouncyCastle.Math.EC.Rfc7748;
 using Org.BouncyCastle.Math.EC.Rfc8032;
 using Org.BouncyCastle.Security;
@@ -247,39 +246,91 @@ namespace Org.BouncyCastle.Bcpg.OpenPgp
             }
             else if (pubKey is Ed25519PublicKeyParameters ed25519PubKey)
             {
-                byte[] pointEnc = new byte[1 + Ed25519PublicKeyParameters.KeySize];
-                pointEnc[0] = 0x40;
-                ed25519PubKey.Encode(pointEnc, 1);
-                bcpgKey = new EdDsaPublicBcpgKey(GnuObjectIdentifiers.Ed25519, new BigInteger(1, pointEnc));
+                if (algorithm == PublicKeyAlgorithmTag.EdDsa_Legacy)
+                {
+                    byte[] pointEnc = new byte[1 + Ed25519PublicKeyParameters.KeySize];
+                    pointEnc[0] = 0x40;
+                    ed25519PubKey.Encode(pointEnc, 1);
+                    bcpgKey = new EdDsaPublicBcpgKey(GnuObjectIdentifiers.Ed25519, new BigInteger(1, pointEnc));
+                }
+                else if (algorithm == PublicKeyAlgorithmTag.Ed25519)
+                {
+                    byte[] pointEnc = new byte[Ed25519PublicKeyParameters.KeySize];
+                    ed25519PubKey.Encode(pointEnc, 0);
+                    bcpgKey = new Ed25519PublicBcpgKey(pointEnc);
+                }
+                else
+                {
+                    throw new PgpException("unknown Ed25519 algorithm");
+                }
             }
             else if (pubKey is Ed448PublicKeyParameters ed448PubKey)
             {
-                byte[] pointEnc = new byte[1 + Ed448PublicKeyParameters.KeySize];
-                pointEnc[0] = 0x40;
-                ed448PubKey.Encode(pointEnc, 1);
-                bcpgKey = new EdDsaPublicBcpgKey(EdECObjectIdentifiers.id_Ed448, new BigInteger(1, pointEnc));
+                if (algorithm == PublicKeyAlgorithmTag.EdDsa_Legacy)
+                {
+                    byte[] pointEnc = new byte[1 + Ed448PublicKeyParameters.KeySize];
+                    pointEnc[0] = 0x40;
+                    ed448PubKey.Encode(pointEnc, 1);
+                    bcpgKey = new EdDsaPublicBcpgKey(EdECObjectIdentifiers.id_Ed448, new BigInteger(1, pointEnc));
+                }
+                else if (algorithm == PublicKeyAlgorithmTag.Ed448)
+                {
+                    byte[] pointEnc = new byte[Ed448PublicKeyParameters.KeySize];
+                    ed448PubKey.Encode(pointEnc, 0);
+                    bcpgKey = new Ed448PublicBcpgKey(pointEnc);
+                }
+                else
+                {
+                    throw new PgpException("unknown Ed448 algorithm");
+                }
             }
             else if (pubKey is X25519PublicKeyParameters x25519PubKey)
             {
-                byte[] pointEnc = new byte[1 + X25519PublicKeyParameters.KeySize];
-                pointEnc[0] = 0x40;
-                x25519PubKey.Encode(pointEnc, 1);
+                if (algorithm == PublicKeyAlgorithmTag.ECDH)
+                {
+                    byte[] pointEnc = new byte[1 + X25519PublicKeyParameters.KeySize];
+                    pointEnc[0] = 0x40;
+                    x25519PubKey.Encode(pointEnc, 1);
 
-                PgpKdfParameters kdfParams = DefaultKdfParameters;
+                    PgpKdfParameters kdfParams = DefaultKdfParameters;
 
-                bcpgKey = new ECDHPublicBcpgKey(CryptlibObjectIdentifiers.curvey25519, new BigInteger(1, pointEnc),
-                    kdfParams.HashAlgorithm, kdfParams.SymmetricWrapAlgorithm);
+                    bcpgKey = new ECDHPublicBcpgKey(CryptlibObjectIdentifiers.curvey25519, new BigInteger(1, pointEnc),
+                        kdfParams.HashAlgorithm, kdfParams.SymmetricWrapAlgorithm);
+                }
+                else if (algorithm == PublicKeyAlgorithmTag.X25519)
+                {
+                    byte[] pointEnc = new byte[X25519PublicKeyParameters.KeySize];
+                    x25519PubKey.Encode(pointEnc, 0);
+                    bcpgKey = new X25519PublicBcpgKey(pointEnc);
+                }
+                else
+                {
+                    throw new PgpException("unknown X25519 algorithm");
+                }
             }
             else if (pubKey is X448PublicKeyParameters x448PubKey)
             {
-                byte[] pointEnc = new byte[1 + X448PublicKeyParameters.KeySize];
-                pointEnc[0] = 0x40;
-                x448PubKey.Encode(pointEnc, 1);
+                if (algorithm == PublicKeyAlgorithmTag.ECDH)
+                {
+                    byte[] pointEnc = new byte[1 + X448PublicKeyParameters.KeySize];
+                    pointEnc[0] = 0x40;
+                    x448PubKey.Encode(pointEnc, 1);
 
-                PgpKdfParameters kdfParams = DefaultKdfParameters;
+                    PgpKdfParameters kdfParams = DefaultKdfParameters;
 
-                bcpgKey = new ECDHPublicBcpgKey(EdECObjectIdentifiers.id_X448, new BigInteger(1, pointEnc),
-                    kdfParams.HashAlgorithm, kdfParams.SymmetricWrapAlgorithm);
+                    bcpgKey = new ECDHPublicBcpgKey(EdECObjectIdentifiers.id_X448, new BigInteger(1, pointEnc),
+                        kdfParams.HashAlgorithm, kdfParams.SymmetricWrapAlgorithm);
+                }
+                else if (algorithm == PublicKeyAlgorithmTag.X448)
+                {
+                    byte[] pointEnc = new byte[X448PublicKeyParameters.KeySize];
+                    x448PubKey.Encode(pointEnc, 0);
+                    bcpgKey = new X448PublicBcpgKey(pointEnc);
+                }
+                else
+                {
+                    throw new PgpException("unknown X448 algorithm");
+                }
             }
             else
             {
