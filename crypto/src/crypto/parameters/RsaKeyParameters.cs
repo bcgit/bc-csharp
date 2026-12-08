@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Utilities;
@@ -9,6 +10,13 @@ namespace Org.BouncyCastle.Crypto.Parameters
     public class RsaKeyParameters
         : AsymmetricKeyParameter
     {
+        // Moduli already proven composite, so the MR test isn't repeated for them. Moduli can come from untrusted
+        // sources, so this is bounded (oldest evicted first). Both collections are guarded by a lock on Validated.
+        // A sorted set bounds the comparisons per lookup; the legacy BigInteger hash only uses the end words.
+        internal const int MaxValidated = 1024;
+        private static readonly SortedSet<BigInteger> Validated = new SortedSet<BigInteger>();
+        private static readonly Queue<BigInteger> ValidatedOrder = new Queue<BigInteger>(MaxValidated);
+
         /// <summary>
         /// Check that an RSA modulus is acceptable: odd, within the configured size limits, and without small factors.
         /// </summary>
@@ -78,10 +86,6 @@ namespace Org.BouncyCastle.Crypto.Parameters
 
         private static BigInteger Validate(BigInteger modulus, bool isInternal)
         {
-            // TODO Add m_validated cache
-            //if (m_validated.Contains(modulus))
-            //    return modulus;
-
             if (!isInternal)
             {
                 if (!modulus.TestBit(0))
@@ -95,6 +99,10 @@ namespace Org.BouncyCastle.Crypto.Parameters
                 if (modulus.BitLength > maxBitLength)
                     throw new ArgumentException("RSA modulus out of range", nameof(modulus));
 
+                // The checks above depend on properties, so always apply them. Those below only depend on the modulus.
+                if (IsValidated(modulus))
+                    return modulus;
+
                 if (BigIntegers.HasAnySmallFactors(modulus))
                     throw new ArgumentException("RSA modulus has a small prime factor", nameof(modulus));
 
@@ -106,11 +114,37 @@ namespace Org.BouncyCastle.Crypto.Parameters
                         CryptoServicesRegistrar.GetSecureRandom(), iterations);
                     if (!mr.IsProvablyComposite)
                         throw new ArgumentException("RSA modulus is not composite", nameof(modulus));
+
+                    // Provably composite holds for any RsaMaxMRTests setting. If the test is skipped, don't cache.
+                    AddValidated(modulus);
                 }
             }
 
-            //m_validated.Add(modulus);
             return modulus;
+        }
+
+        internal static bool IsValidated(BigInteger modulus)
+        {
+            lock (Validated)
+            {
+                return Validated.Contains(modulus);
+            }
+        }
+
+        private static void AddValidated(BigInteger modulus)
+        {
+            lock (Validated)
+            {
+                if (Validated.Add(modulus))
+                {
+                    if (ValidatedOrder.Count >= MaxValidated)
+                    {
+                        Validated.Remove(ValidatedOrder.Dequeue());
+                    }
+
+                    ValidatedOrder.Enqueue(modulus);
+                }
+            }
         }
     }
 }
