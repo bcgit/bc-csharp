@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <CodePage>65001</CodePage>
     <GitVersionBaseDirectory>$(MSBuildThisFileDirectory)</GitVersionBaseDirectory>
   </PropertyGroup>
 </Project>

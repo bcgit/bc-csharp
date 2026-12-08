@@ -1,4 +1,4 @@
-namespace Org.BouncyCastle.Asn1.X509
+﻿namespace Org.BouncyCastle.Asn1.X509
 {
     /// <summary>Object identifiers for X.509 (RFC 5280 and related standards).</summary>
     // TODO[api] Make static

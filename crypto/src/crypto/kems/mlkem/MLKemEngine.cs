@@ -147,7 +147,7 @@ namespace Org.BouncyCastle.Crypto.Kems.MLKem
 
             int fail = ~FixedTimeEquals(cmp, encapsulation);
 
-            // if ciphertexts do not match, “implicitly reject”
+            // if ciphertexts do not match, "implicitly reject"
             {
                 Span<byte> implicitRejection = stackalloc byte[SharedSecretBytes];
 
@@ -238,7 +238,7 @@ namespace Org.BouncyCastle.Crypto.Kems.MLKem
 
             int fail = ~FixedTimeEquals(CipherTextBytes, cmp, 0, encBuf, encOff);
 
-            // if ciphertexts do not match, “implicitly reject”
+            // if ciphertexts do not match, "implicitly reject"
             {
                 byte[] implicitRejection = new byte[SharedSecretBytes];
 

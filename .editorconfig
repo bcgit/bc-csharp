@@ -14,6 +14,11 @@ trim_trailing_whitespace = true
 [*.{csproj,locproj,nativeproj,proj,resx,slnx,vbproj}]
 charset = utf-8
 
+# Source files whose encoding matters to reproducible builds: specify UTF-8 with byte-order mark, so that how
+# the compiler reads them never depends on the build machine's code page
+[*.cs]
+charset = utf-8-bom
+
 [*.cs]
 # Indentation preferences
 csharp_indent_block_contents = true
