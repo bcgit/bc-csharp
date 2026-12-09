@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using NUnit.Framework;
 
@@ -178,6 +178,38 @@ namespace Org.BouncyCastle.Utilities.UtilTests
                 Assert.Throws<ArgumentException>(
                     () => BigIntegers.ModPowBaseBlinded(P256N, x, BigInteger.Two, Random));
             }
+        }
+
+        [Test]
+        public void HasAnySmallFactors()
+        {
+            // no small factors of their own; P256N is shorter than the small primes product, the other is longer
+            BigInteger[] bases = { P256N, SakkeQ.Multiply(Sm9N) };
+
+            foreach (BigInteger b in bases)
+            {
+                Assert.IsFalse(BigIntegers.HasAnySmallFactors(b));
+
+                // SP 800-89 requires no factors smaller than 752, so every k up to 751 is caught; 757 is the first
+                // prime past the limit
+                for (int k = 2; k <= 760; ++k)
+                {
+                    bool expected = SmallestPrimeFactor(k) < 752;
+                    Assert.AreEqual(expected, BigIntegers.HasAnySmallFactors(b.Multiply(BigInteger.ValueOf(k))),
+                        "k=" + k);
+                }
+            }
+        }
+
+        private static int SmallestPrimeFactor(int n)
+        {
+            for (int d = 2; d * d <= n; ++d)
+            {
+                if (n % d == 0)
+                    return d;
+            }
+
+            return n;
         }
 
         private static void CheckModAdd(BigInteger m, BigInteger x, BigInteger y) =>
