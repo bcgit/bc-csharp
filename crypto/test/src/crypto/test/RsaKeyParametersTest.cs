@@ -119,6 +119,33 @@ namespace Org.BouncyCastle.Crypto.Tests
         }
 
         [Test]
+        public void PrimePowerModulus_Rejected()
+        {
+            BigInteger p = Mersenne(127);
+
+            for (int k = 2; k <= 4; ++k)
+            {
+                CheckRejected(p.Pow(k), "RSA modulus is a power of a prime or was factored");
+            }
+        }
+
+        [Test]
+        public void FactorableModulus_Rejected()
+        {
+            // With p - 1 dividing q - 1, p - 1 also divides n - 1, so b^(n-1) = 1 (mod p) for every base b and the
+            // test always finds p.
+            BigInteger p = Mersenne(89);
+            BigInteger pSub1 = p.Subtract(BigInteger.One);
+            BigInteger q = pSub1.ShiftLeft(1).Add(BigInteger.One);
+            while (!q.IsProbablePrime(100))
+            {
+                q = q.Add(pSub1);
+            }
+
+            CheckRejected(p.Multiply(q), "RSA modulus is a power of a prime or was factored");
+        }
+
+        [Test]
         public void AllowUnsafeModulus_DoesNotPopulateCache()
         {
             BigInteger prime = Mersenne(607);
@@ -204,20 +231,20 @@ namespace Org.BouncyCastle.Crypto.Tests
         [Test]
         public void Cache_IsBounded()
         {
-            // Multiples of a prime without small factors pass validation, so they're a cheap supply of moduli.
+            // Products of two primes are a cheap supply of moduli. A composite cofactor wouldn't do: the test can
+            // factor a modulus when one of its prime factors p has p - 1 sharing much with n - 1.
+            // A random 65-bit start: from 2^64 exactly, NextProbablePrime would test 2^64 + 1, and IsProbablePrime
+            // doesn't currently return for 2^k + 1.
             BigInteger prime = Mersenne(127);
-            BigInteger x = BigInteger.One.ShiftLeft(64).Subtract(BigInteger.One);
+            BigInteger x = new BigInteger(64, new SecureRandom()).SetBit(64);
             BigInteger first = null, last = null;
             int count = 0;
 
             while (count <= RsaKeyParameters.MaxValidated)
             {
-                x = x.Add(BigInteger.Two);
+                x = x.NextProbablePrime();
 
                 BigInteger modulus = prime.Multiply(x);
-                if (BigIntegers.HasAnySmallFactors(modulus))
-                    continue;
-
                 _ = new RsaKeyParameters(false, modulus, Exponent1);
                 Assert.IsTrue(RsaKeyParameters.IsValidated(modulus));
 

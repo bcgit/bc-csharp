@@ -10,9 +10,9 @@ namespace Org.BouncyCastle.Crypto.Parameters
     public class RsaKeyParameters
         : AsymmetricKeyParameter
     {
-        // Moduli already proven composite, so the MR test isn't repeated for them. Moduli can come from untrusted
-        // sources, so this is bounded (oldest evicted first). Both collections are guarded by a lock on Validated.
-        // A sorted set bounds the comparisons per lookup; the pre-net6 BigInteger hash only uses the end words.
+        // Moduli already proven composite and not a power of a prime, so the MR test isn't repeated for them. Moduli
+        // can come from untrusted sources, so this is bounded (oldest evicted first). Both collections are guarded by
+        // a lock on Validated. A sorted set bounds the comparisons per lookup; the pre-net6 BigInteger hash only uses the end words.
         // A hit is observably faster, revealing that a modulus was validated recently. Moduli are public; accepted.
         internal const int MaxValidated = 1024;
         private static readonly SortedSet<BigInteger> Validated = new SortedSet<BigInteger>();
@@ -118,7 +118,15 @@ namespace Org.BouncyCastle.Crypto.Parameters
                     if (!mr.IsProvablyComposite)
                         throw new ArgumentException("RSA modulus is not composite", nameof(modulus));
 
-                    // Provably composite holds for any RsaMaxMRTests setting. If the test is skipped, don't cache.
+                    // SP 800-89 requires that the modulus not be a power of a prime. A factor is only found for a
+                    // power of a prime, or for a modulus weak enough that a random base split it.
+                    if (!mr.IsProvablyCompositeNotPrimePower)
+                    {
+                        throw new ArgumentException("RSA modulus is a power of a prime or was factored",
+                            nameof(modulus));
+                    }
+
+                    // The result holds for any RsaMaxMRTests setting. If the test is skipped, don't cache.
                     AddValidated(modulus);
                 }
             }
