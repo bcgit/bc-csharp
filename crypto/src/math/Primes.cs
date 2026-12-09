@@ -46,14 +46,34 @@ namespace Org.BouncyCastle.Math
                 m_factor = factor;
             }
 
-            /// <summary>Gets the factor.</summary>
+            /// <summary>Gets the factor found, if the candidate was proven composite with a factor.</summary>
+            /// <remarks>
+            /// <c>null</c> unless a factor was found. A factor says nothing about whether the candidate is a power of a
+            /// prime.
+            /// </remarks>
             public BigInteger Factor => m_factor;
 
-            /// <summary>Gets a value indicating whether this is provably composite.</summary>
+            /// <summary>Gets a value indicating whether the candidate was proven composite.</summary>
+            /// <remarks>
+            /// <c>true</c> both when a factor was found (see <see cref="Factor"/>) and when the candidate was proven
+            /// composite without one (see <see cref="IsProvablyCompositeNotPrimePower"/>).
+            /// </remarks>
             public bool IsProvablyComposite => m_provablyComposite;
 
-            /// <summary>Gets a value indicating whether this is not prime power.</summary>
-            public bool IsNotPrimePower => m_provablyComposite && m_factor == null;
+            /// <summary>
+            /// Gets a value indicating whether the status is PROVABLY COMPOSITE AND NOT A POWER OF A PRIME.
+            /// </summary>
+            /// <remarks>
+            /// <c>true</c> when the candidate was proven composite without a factor being found, which also proves it
+            /// is not a power of a prime. This is the expected result for a valid RSA modulus. When a factor is found
+            /// instead, the candidate may be a power of a prime, or have been factored by the test.
+            /// </remarks>
+            public bool IsProvablyCompositeNotPrimePower => m_provablyComposite && m_factor == null;
+
+            /// <summary>Gets a value indicating whether the status is PROVABLY COMPOSITE AND NOT A POWER OF A PRIME.
+            /// </summary>
+            [Obsolete("Use 'IsProvablyCompositeNotPrimePower' instead")]
+            public bool IsNotPrimePower => IsProvablyCompositeNotPrimePower;
         }
 
         /// <summary>Used to return the output from the <see cref="GenerateSTRandomPrime(IDigest, int, byte[])">
@@ -102,7 +122,7 @@ namespace Org.BouncyCastle.Math
             return ImplSTRandomPrime(hash, length, Arrays.Clone(inputSeed));
         }
 
-        /// <summary>FIPS 186-4 C.3.2 Enhanced Miller-Rabin Probabilistic Primality Test.</summary>
+        /// <summary>FIPS 186-5 B.3.2 Enhanced Miller-Rabin Probabilistic Primality Test.</summary>
         /// <remarks>
         /// Run several iterations of the Miller-Rabin algorithm with randomly-chosen bases. This is an alternative to
         /// <see cref="IsMRProbablePrime(BigInteger, SecureRandom, int)"/> that provides more information about a
@@ -124,6 +144,7 @@ namespace Org.BouncyCastle.Math
             if (candidate.BitLength == 2)
                 return MROutput.ProbablyPrime();
 
+            // TODO[api] Throw ArgumentException for an even candidate: FIPS 186-5 B.3.2 is only defined for odd w.
             if (!candidate.TestBit(0))
                 return MROutput.ProvablyCompositeWithFactor(Two);
 

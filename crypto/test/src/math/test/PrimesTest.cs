@@ -46,7 +46,7 @@ namespace Org.BouncyCastle.Math.Tests
                 BigInteger prime = RandomPrime();
                 Primes.MROutput mr = Primes.EnhancedMRProbablePrimeTest(prime, R, mrIterations);
                 Assert.False(mr.IsProvablyComposite);
-                Assert.False(mr.IsNotPrimePower);
+                Assert.False(mr.IsProvablyCompositeNotPrimePower);
                 Assert.Null(mr.Factor);
 
                 BigInteger primePower = prime;
@@ -57,14 +57,14 @@ namespace Org.BouncyCastle.Math.Tests
 
                 Primes.MROutput mr2 = Primes.EnhancedMRProbablePrimeTest(primePower, R, mrIterations);
                 Assert.True(mr2.IsProvablyComposite);
-                Assert.False(mr2.IsNotPrimePower);
+                Assert.False(mr2.IsProvablyCompositeNotPrimePower);
                 Assert.AreEqual(mr2.Factor, prime);
 
                 BigInteger nonPrimePower = RandomPrime().Multiply(prime);
                 Primes.MROutput mr3 = Primes.EnhancedMRProbablePrimeTest(nonPrimePower, R, mrIterations);
                 Assert.True(mr3.IsProvablyComposite);
-                Assert.True(mr3.IsNotPrimePower);
-                Assert.Null(mr.Factor);
+                Assert.True(mr3.IsProvablyCompositeNotPrimePower);
+                Assert.Null(mr3.Factor);
             }
         }
 
@@ -111,7 +111,7 @@ namespace Org.BouncyCastle.Math.Tests
                     {
                         byte[] inputSeed = new byte[16];
                         R.NextBytes(inputSeed);
-    
+
                         Primes.STOutput st = Primes.GenerateSTRandomPrime(digest, PRIME_BITS, inputSeed);
                         Assert.True(IsPrime(st.Prime));
 
