@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -799,7 +799,11 @@ namespace Org.BouncyCastle.Tls
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             return ReadApplicationData(buffer.AsSpan(offset, count));
 #else
-            if (!m_appDataReady)
+            /*
+             * A connection that closed or failed during the initial handshake is reported below (EOF or IOException),
+             * not as a premature call.
+             */
+            if (!m_appDataReady && !m_closed)
                 throw new InvalidOperationException("Cannot read application data until initial handshake completed.");
 
             while (m_applicationDataQueue.Available < 1)
@@ -835,7 +839,11 @@ namespace Org.BouncyCastle.Tls
         /// <exception cref="IOException">If something goes wrong during reading data.</exception>
         public virtual int ReadApplicationData(Span<byte> buffer)
         {
-            if (!m_appDataReady)
+            /*
+             * A connection that closed or failed during the initial handshake is reported below (EOF or IOException),
+             * not as a premature call.
+             */
+            if (!m_appDataReady && !m_closed)
                 throw new InvalidOperationException("Cannot read application data until initial handshake completed.");
 
             while (m_applicationDataQueue.Available < 1)
@@ -1027,13 +1035,14 @@ namespace Org.BouncyCastle.Tls
         /// In blocking mode, the output will be automatically sent via the underlying transport. In non-blocking mode,
         /// call <see cref="ReadOutput(byte[], int, int)"/> to get the output bytes to send to the peer.<br/><br/>
         /// This method must not be called until after the initial handshake is complete. Attempting to call it earlier
-        /// will result in an <see cref="InvalidOperationException"/>.
+        /// will result in an <see cref="InvalidOperationException"/>, unless the connection has already closed or
+        /// failed, which results in an <see cref="IOException"/>.
         /// </remarks>
         /// <param name="buffer">The buffer containing application data to send.</param>
         /// <param name="offset">The offset at which the application data begins</param>
         /// <param name="count">The number of bytes of application data.</param>
-        /// <exception cref="InvalidOperationException">If called before the initial handshake has completed.
-        /// </exception>
+        /// <exception cref="InvalidOperationException">If called before the initial handshake has completed, on an
+        /// open connection.</exception>
         /// <exception cref="IOException">If connection is already closed, or for encryption or transport errors.
         /// </exception>
         public virtual void WriteApplicationData(byte[] buffer, int offset, int count)
@@ -1043,7 +1052,11 @@ namespace Org.BouncyCastle.Tls
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             WriteApplicationData(buffer.AsSpan(offset, count));
 #else
-            if (!m_appDataReady)
+            /*
+             * A connection that closed or failed during the initial handshake is reported below as an IOException,
+             * not as a premature call.
+             */
+            if (!m_appDataReady && !m_closed)
                 throw new InvalidOperationException(
                     "Cannot write application data until initial handshake completed.");
 
@@ -1119,14 +1132,18 @@ namespace Org.BouncyCastle.Tls
         /// <summary>Write some application data.</summary>
         /// <param name="buffer">The buffer containing application data to send.</param>
         /// <exception cref="InvalidOperationException">
-        /// If called before the initial handshake has completed.
+        /// If called before the initial handshake has completed, on an open connection.
         /// </exception>
         /// <exception cref="IOException">
         /// If connection is already closed, or for encryption or transport errors.
         /// </exception>
         public virtual void WriteApplicationData(ReadOnlySpan<byte> buffer)
         {
-            if (!m_appDataReady)
+            /*
+             * A connection that closed or failed during the initial handshake is reported below as an IOException,
+             * not as a premature call.
+             */
+            if (!m_appDataReady && !m_closed)
                 throw new InvalidOperationException(
                     "Cannot write application data until initial handshake completed.");
 
