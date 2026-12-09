@@ -27,9 +27,9 @@ namespace Org.BouncyCastle.Tsp
     /// <para>
     /// Construction checks the token's structure: the content type is id-ct-TSTInfo, there is exactly one signer, and a
     /// signing-certificate signed attribute is present. Whether the token can be trusted is decided by
-    /// <see cref="Validate(X509Certificate, ISet{string})"/>, which also checks that a signing-time signed attribute,
-    /// if present, agrees with the TSTInfo genTime to within the token's accuracy (plus a one minute allowance); that
-    /// check can be disabled with <see cref="Properties.TspAllowInconsistentSigningTime"/>.
+    /// <see cref="Validate(X509Certificate, ISet{DerObjectIdentifier})"/>, which also checks that a signing-time signed
+    /// attribute, if present, agrees with the TSTInfo genTime to within the token's accuracy (plus a one minute
+    /// allowance); that check can be disabled with <see cref="Properties.TspAllowInconsistentSigningTime"/>.
     /// </para>
     /// </remarks>
     public class TimeStampToken
