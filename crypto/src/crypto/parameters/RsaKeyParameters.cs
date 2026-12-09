@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 using Org.BouncyCastle.Math;
@@ -12,7 +12,8 @@ namespace Org.BouncyCastle.Crypto.Parameters
     {
         // Moduli already proven composite, so the MR test isn't repeated for them. Moduli can come from untrusted
         // sources, so this is bounded (oldest evicted first). Both collections are guarded by a lock on Validated.
-        // A sorted set bounds the comparisons per lookup; the legacy BigInteger hash only uses the end words.
+        // A sorted set bounds the comparisons per lookup; the pre-net6 BigInteger hash only uses the end words.
+        // A hit is observably faster, revealing that a modulus was validated recently. Moduli are public; accepted.
         internal const int MaxValidated = 1024;
         private static readonly SortedSet<BigInteger> Validated = new SortedSet<BigInteger>();
         private static readonly Queue<BigInteger> ValidatedOrder = new Queue<BigInteger>(MaxValidated);
@@ -99,7 +100,9 @@ namespace Org.BouncyCastle.Crypto.Parameters
                 if (modulus.BitLength > maxBitLength)
                     throw new ArgumentException("RSA modulus out of range", nameof(modulus));
 
-                // The checks above depend on properties, so always apply them. Those below only depend on the modulus.
+                // The cache holds only facts about the modulus itself, never anything that depends on a property.
+                // Any check that depends on a property must stay above this lookup. That's also why a failure above
+                // doesn't evict.
                 if (IsValidated(modulus))
                     return modulus;
 

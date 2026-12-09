@@ -117,4 +117,4 @@ The following people and organisations donated financially to help with the rele
 - **KonradSop** <https://github.com/KonradSop> – Extensive XML documentation updates across the low-level crypto API (engines, digests, modes, signers and parameters), post-quantum algorithms (ML-KEM, ML-DSA, SLH-DSA, NTRU, HQC, Classic McEliece and others), math (BigInteger, EC, RFC 7748/8032), ASN.1, X.509 and security utilities, PKIX, PKCS and OpenSSL, CMS, CMP and CRMF, TSP, OCSP, OpenPGP and BCPG, TLS/DTLS, and util (I/O, encoders, zlib, bzip2); .NET X509Certificate2 interop.
 - **danielbarsh** <https://github.com/danielbarsh> – Fixed GOST 2012 SubjectPublicKeyInfo algorithm OID for legacy CryptoPro parameter sets.
 - **Alexandre Laroche** <https://github.com/AlexLaroche> – ChaCha7539Engine: allow block counter 0xFFFFFFFF and refuse every block after it.
-- **Zach Sylvester** <https://github.com/zjs81> – Reported missing SecureRandom overrides for Random methods added in .NET 6.
+- **Zach Sylvester** <https://github.com/zjs81> – Reported missing SecureRandom overrides for Random methods added in .NET 6. Bounded cache of validated RSA moduli.
