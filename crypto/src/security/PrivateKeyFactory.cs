@@ -354,7 +354,7 @@ namespace Org.BouncyCastle.Security
                         if (asn1Object is Asn1OctetString octetString)
                         {
                             var encoding = octetString.GetOctets();
-                            return MLKemPrivateKeyParameters.FromEncoding(mlKemParameters, encoding);
+                            return SlhDsaPrivateKeyParameters.FromEncoding(slhDsaParameters, encoding);
                         }
                     }
                     catch (Exception)
