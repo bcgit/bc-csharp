@@ -42,8 +42,8 @@ namespace Org.BouncyCastle.Crypto.Modes
 
         private bool cipherInitialized;
         // Set once an encryption has used the current key and nonce - a completed DoFinal, or a Reset() after message
-        // data - and cleared only by Init: a second message under them would reuse the nonce, so it is refused, as
-        // GcmBlockCipher and ChaCha20Poly1305 do.
+        // processing has started (ciphertext may already have been released) - and cleared only by Init: a second
+        // message under them would reuse the nonce, so it is refused, as GcmBlockCipher and ChaCha20Poly1305 do.
         private bool nonceUsed;
         private byte[] initialAssociatedText;
 
@@ -126,8 +126,9 @@ namespace Org.BouncyCastle.Crypto.Modes
             // distinct for a given key; reuse is catastrophic (here CTR keystream reuse plus a forgeable
             // OMAC). That standard places the obligation on the caller, so this guard enforces it
             // defensively, mirroring GcmBlockCipher. A null key parameter (explicit key re-use,
-            // supported by the underlying CMac) combined with a repeated nonce is also caught. A fresh
-            // nonce or key, Reset(), or Init for decryption are all unaffected.
+            // supported by the underlying CMac) combined with a repeated nonce is also caught. The check
+            // does not apply to a fresh nonce or key, or to Init for decryption; Reset() does not make a
+            // used nonce reusable (see nonceUsed).
             if (forEncryption)
             {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -204,9 +205,22 @@ namespace Org.BouncyCastle.Crypto.Modes
             }
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Reset the cipher to the state it had after the last <see cref="Init(bool, ICipherParameters)"/>,
+        /// discarding any associated text and message data processed since then. Initial associated text from the
+        /// parameters is kept.
+        /// </summary>
+        /// <remarks>
+        /// When encrypting, this does not make a used nonce usable again. After a completed <c>DoFinal</c>, or once
+        /// message processing has started (any <c>ProcessByte</c> or <c>ProcessBytes</c> call, even with no input), a
+        /// further encryption is refused with <see cref="InvalidOperationException"/> until
+        /// <see cref="Init(bool, ICipherParameters)"/> is called with a fresh nonce (or key). A Reset() before that,
+        /// or when decrypting, has no such effect.
+        /// </remarks>
         public virtual void Reset()
         {
+            // ciphertext may already have been released under the nonce; this errs on the safe side when it has
+            // not (a zero-length ProcessBytes, or input that is still buffered)
             if (forEncryption && cipherInitialized)
             {
                 nonceUsed = true;

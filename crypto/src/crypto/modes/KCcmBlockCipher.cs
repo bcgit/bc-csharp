@@ -161,7 +161,8 @@ namespace Org.BouncyCastle.Crypto.Modes
             // DSTU 7624 CCM construction inherits this CCM rule (cf. NIST SP 800-38C), and reuse is
             // catastrophic (CTR keystream reuse plus a forgeable CBC-MAC). That obligation is the
             // caller's, so this guard enforces it defensively, mirroring KGCMBlockCipher /
-            // GCMBlockCipher. A fresh nonce or key, Reset(), or Init for decryption are all unaffected.
+            // GCMBlockCipher. The check does not apply to a fresh nonce or key, or to Init for decryption;
+            // Reset() does not make a used nonce reusable (see nonceUsed).
             if (forEncryption)
             {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -649,7 +650,17 @@ namespace Org.BouncyCastle.Crypto.Modes
             return totalData < macSize ? 0 : totalData - macSize;
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Reset the cipher to the state it had after the last <see cref="Init(bool, ICipherParameters)"/>,
+        /// discarding any associated text and message data processed since then. Initial associated text from the
+        /// parameters is kept.
+        /// </summary>
+        /// <remarks>
+        /// When encrypting, this does not make a used nonce usable again. Once an encryption has completed
+        /// (<c>DoFinal</c> or <c>ProcessPacket</c>), a further encryption is refused with
+        /// <see cref="InvalidOperationException"/> until <see cref="Init(bool, ICipherParameters)"/> is called with a
+        /// fresh nonce (or key). A Reset() before an encryption completes, or when decrypting, has no such effect.
+        /// </remarks>
         public virtual void Reset()
         {
             Arrays.Fill(G1, (byte)0);

@@ -104,28 +104,28 @@ namespace Org.BouncyCastle.Crypto.Tests
                 // Expected
             }
 
-            // Test decryption resets with fresh instance
+            // Test decryption resets with fresh instance (encryption resets are covered by AeadEncryptionReuseTest)
             cipher2.Init(false, cipherParameters);
-            CheckReset(test, cipher2, cipherParameters, false, ciphertext, plaintext);
+            CheckDecryptReset(test, cipher2, cipherParameters, ciphertext, plaintext);
         }
 
-        private static void CheckReset(ITest test, IAeadCipher cipher, ICipherParameters cipherParameters, bool encrypt,
+        private static void CheckDecryptReset(ITest test, IAeadCipher cipher, ICipherParameters cipherParameters,
             byte[] pretext, byte[] posttext)
         {
             // Do initial run
             byte[] output = new byte[posttext.Length];
             Crypt(cipher, pretext, output);
 
-            // Check encrypt resets cipher
+            // Check decrypt resets cipher
             Crypt(cipher, pretext, output);
             if (!Arrays.AreEqual(output, posttext))
             {
-                Fail(test, (encrypt? "Encrypt" : "Decrypt") + " did not reset cipher.");
+                Fail(test, "Decrypt did not reset cipher.");
             }
 
             // Check init resets data
             cipher.ProcessBytes(pretext, 0, 100, output, 0);
-            ResetForCheck(cipher, cipherParameters, encrypt);
+            cipher.Init(false, cipherParameters);
 
             try
             {
@@ -142,7 +142,7 @@ namespace Org.BouncyCastle.Crypto.Tests
 
             // Check init resets AD
             cipher.ProcessAadBytes(pretext, 0, 100);
-            ResetForCheck(cipher, cipherParameters, encrypt);
+            cipher.Init(false, cipherParameters);
 
             try
             {
@@ -189,21 +189,6 @@ namespace Org.BouncyCastle.Crypto.Tests
             if (!Arrays.AreEqual(output, posttext))
             {
                 Fail(test, "Reset did not reset additional data.");
-            }
-        }
-
-        private static void ResetForCheck(IAeadCipher cipher, ICipherParameters cipherParameters, bool encrypt)
-        {
-            // Re-initialising for encryption with the same key+nonce is rejected by the nonce-reuse
-            // guard (GCM-family modes), so exercise reset() on the encrypt path; the decrypt path keeps
-            // verifying that init() clears buffered data/AAD.
-            if (encrypt)
-            {
-                cipher.Reset();
-            }
-            else
-            {
-                cipher.Init(false, cipherParameters);
             }
         }
 
@@ -389,7 +374,8 @@ namespace Org.BouncyCastle.Crypto.Tests
             cipher.Init(true, VaryNonce(aeadParameters, ++nonceCounter));
             try
             {
-                cipher.ProcessBytes(plaintext, 0, plaintext.Length, ciphertext, 0);
+                // into a scratch buffer: this is under another nonce, and the decryption checks below use ciphertext
+                cipher.ProcessBytes(plaintext, 0, plaintext.Length, new byte[ciphertext.Length], 0);
                 cipher.DoFinal(new byte[cipher.GetOutputSize(0) - 1], 0);
                 Fail(test, "Encrypt DoFinal should validate output buffer length");
             }

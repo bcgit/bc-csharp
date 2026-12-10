@@ -131,13 +131,40 @@ namespace Org.BouncyCastle.Crypto.Tests
         }
 
         [TestCaseSource(nameof(Cases))]
-        public void ResetBeforeAnyDataStillAllowsEncryption(Case c)
+        public void ResetBeforeAnyDataMatchesFreshInit(Case c)
         {
-            IAeadCipher cipher = c.Create();
-            cipher.Init(true, Parameters(c, RandomBytes(c.KeySize), RandomBytes(c.NonceSize)));
+            byte[] key = RandomBytes(c.KeySize), nonce = RandomBytes(c.NonceSize);
+            byte[] initialAad = RandomBytes(c.Size(20)), aad = RandomBytes(c.Size(24));
+            byte[] message = RandomBytes(c.Size(40));
+            byte[] expected = EncryptFresh(c, key, nonce, initialAad, aad, message);
 
+            IAeadCipher cipher = c.Create();
+            cipher.Init(true, Parameters(c, key, nonce, initialAad));
             cipher.Reset();
-            Encrypt(cipher, RandomBytes(32));
+
+            cipher.ProcessAadBytes(aad, 0, aad.Length);
+            Assert.IsTrue(Arrays.AreEqual(expected, Encrypt(cipher, message)), c.Name);
+        }
+
+        [TestCaseSource(nameof(Cases))]
+        public void ResetAfterAssociatedDataOnlyMatchesFreshInit(Case c)
+        {
+            byte[] key = RandomBytes(c.KeySize), nonce = RandomBytes(c.NonceSize);
+            byte[] initialAad = RandomBytes(c.Size(20)), aad = RandomBytes(c.Size(24));
+            byte[] message = RandomBytes(c.Size(40));
+            byte[] expected = EncryptFresh(c, key, nonce, initialAad, aad, message);
+
+            IAeadCipher cipher = c.Create();
+            cipher.Init(true, Parameters(c, key, nonce, initialAad));
+
+            // no message data yet, so nothing has been encrypted under the nonce; Reset() must discard this
+            // associated data and process the initial associated data again
+            byte[] discarded = RandomBytes(c.Size(36));
+            cipher.ProcessAadBytes(discarded, 0, discarded.Length);
+            cipher.Reset();
+
+            cipher.ProcessAadBytes(aad, 0, aad.Length);
+            Assert.IsTrue(Arrays.AreEqual(expected, Encrypt(cipher, message)), c.Name);
         }
 
         [TestCaseSource(nameof(Cases))]

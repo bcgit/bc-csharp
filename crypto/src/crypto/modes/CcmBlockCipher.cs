@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 
 using Org.BouncyCastle.Crypto.Macs;
@@ -104,8 +104,8 @@ namespace Org.BouncyCastle.Crypto.Modes
             // the messages processed" (here CTR keystream reuse plus a forgeable CBC-MAC; see also NIST
             // SP 800-38C / RFC 3610). That obligation is the caller's, so this guard enforces it
             // defensively, mirroring GcmBlockCipher. A null key parameter (explicit key re-use) with a
-            // repeated nonce is also caught. A fresh nonce or key, Reset(), or Init for decryption are
-            // all unaffected.
+            // repeated nonce is also caught. The check does not apply to a fresh nonce or key, or to Init
+            // for decryption; Reset() does not make a used nonce reusable (see nonceUsed).
             if (forEncryption)
             {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -243,7 +243,17 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Reset the cipher to the state it had after the last <see cref="Init(bool, ICipherParameters)"/>,
+        /// discarding any associated text and message data processed since then. Initial associated text from the
+        /// parameters is kept.
+        /// </summary>
+        /// <remarks>
+        /// When encrypting, this does not make a used nonce usable again. Once an encryption has completed
+        /// (<c>DoFinal</c> or <c>ProcessPacket</c>), a further encryption is refused with
+        /// <see cref="InvalidOperationException"/> until <see cref="Init(bool, ICipherParameters)"/> is called with a
+        /// fresh nonce (or key). A Reset() before an encryption completes, or when decrypting, has no such effect.
+        /// </remarks>
         public virtual void Reset()
         {
             associatedText.SetLength(0);
