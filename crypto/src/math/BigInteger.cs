@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -130,6 +130,9 @@ namespace Org.BouncyCastle.Math
         };
 
         internal static readonly int[] primeProducts;
+
+        // The largest bit length for which every value is less than 1291^2
+        private const int SmallPrimesBits = 20;
 
         private const long IMASK = 0xFFFFFFFFL;
         private const ulong UIMASK = 0xFFFFFFFFUL;
@@ -1675,27 +1678,21 @@ namespace Org.BouncyCastle.Math
             Debug.Assert(CompareTo(Two) > 0);
             Debug.Assert(TestBit(0));
 
+            // Trial division alone settles anything less than the square of the first prime not in the lists (1291)
+            if (BitLength <= SmallPrimesBits)
+                return HasNoSmallPrimeFactor(IntValue);
 
-            // Try to reduce the penalty for really small numbers
-            int numLists = System.Math.Min(BitLength - 1, primeLists.Length);
-
-            for (int i = 0; i < numLists; ++i)
+            for (int i = 0; i < primeLists.Length; ++i)
             {
                 int test = Remainder(primeProducts[i]);
 
                 int[] primeList = primeLists[i];
                 for (int j = 0; j < primeList.Length; ++j)
                 {
-                    int prime = primeList[j];
-                    int qRem = test % prime;
-                    if (qRem == 0)
-                    {
-                        // We may find small numbers in the list
-                        return BitLength < 16 && IntValue == prime;
-                    }
+                    if (test % primeList[j] == 0)
+                        return false;
                 }
             }
-
 
             // TODO Special case for < 10^16 (RabinMiller fixed list)
 // if (BitLength < 30)
@@ -1714,6 +1711,25 @@ namespace Org.BouncyCastle.Math
 // Debug.Assert(rbTest == ssTest);
 //
 // return rbTest;
+        }
+
+        // Checks an odd value > 2 against the small primes, stopping at its square root
+        private static bool HasNoSmallPrimeFactor(int n)
+        {
+            for (int i = 0; i < primeLists.Length; ++i)
+            {
+                int[] primeList = primeLists[i];
+                for (int j = 0; j < primeList.Length; ++j)
+                {
+                    int prime = primeList[j];
+                    if (prime * prime > n)
+                        return true;
+                    if (n % prime == 0)
+                        return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Perform the Miller-Rabin primality test.</summary>
@@ -2137,49 +2153,35 @@ namespace Org.BouncyCastle.Math
             BigInteger[] oddPowers = new BigInteger[numPowers];
             oddPowers[0] = b;
 
-            BigInteger b2 = ReduceBarrett(b.Square(), m, mr, yu);
-
-            for (int i = 1; i < numPowers; ++i)
+            if (numPowers > 1)
             {
-                oddPowers[i] = ReduceBarrett(oddPowers[i - 1].Multiply(b2), m, mr, yu);
+                BigInteger b2 = ReduceBarrett(b.Square(), m, mr, yu);
+
+                for (int i = 1; i < numPowers; ++i)
+                {
+                    oddPowers[i] = ReduceBarrett(oddPowers[i - 1].Multiply(b2), m, mr, yu);
+                }
             }
 
-            uint[] windowList = GetWindowList(e.magnitude, extraBits);
-            Debug.Assert(windowList.Length > 0);
+            int[] windowList = GetWindowList(e.magnitude, extraBits);
+            Debug.Assert(windowList.Length > 1);
 
-            uint window = windowList[0];
-            uint mult = window & 0xFFU, lastZeros = window >> 8;
+            BigInteger y = oddPowers[windowList[0] >> 1];
 
-            BigInteger y;
-            if (mult == 1)
+            for (int windowPos = 1; ; ++windowPos)
             {
-                y = b2;
-                --lastZeros;
-            }
-            else
-            {
-                y = oddPowers[mult >> 1];
-            }
+                int window = windowList[windowPos];
+                int mult = window & 0xFF, squarings = window >> 8;
 
-            int windowPos = 1;
-            while ((window = windowList[windowPos++]) != uint.MaxValue)
-            {
-                mult = window & 0xFF;
-
-                int bits = (int)lastZeros + BitLen((byte)mult);
-                for (int j = 0; j < bits; ++j)
+                for (int j = 0; j < squarings; ++j)
                 {
                     y = ReduceBarrett(y.Square(), m, mr, yu);
                 }
 
+                if (mult == 0)
+                    break;
+
                 y = ReduceBarrett(y.Multiply(oddPowers[mult >> 1]), m, mr, yu);
-
-                lastZeros = window >> 8;
-            }
-
-            for (int i = 0; i < lastZeros; ++i)
-            {
-                y = ReduceBarrett(y.Square(), m, mr, yu);
             }
 
             return y;
@@ -2260,51 +2262,37 @@ namespace Org.BouncyCastle.Math
             uint[][] oddPowers = new uint[numPowers][];
             oddPowers[0] = zVal;
 
-            uint[] zSquared = Arrays.Clone(zVal);
-            SquareMonty(yAccum, zSquared, m.magnitude, mDash, smallMontyModulus);
-
-            for (int i = 1; i < numPowers; ++i)
+            if (numPowers > 1)
             {
-                oddPowers[i] = Arrays.Clone(oddPowers[i - 1]);
-                MultiplyMonty(yAccum, oddPowers[i], zSquared, m.magnitude, mDash, smallMontyModulus);
+                uint[] zSquared = Arrays.Clone(zVal);
+                SquareMonty(yAccum, zSquared, m.magnitude, mDash, smallMontyModulus);
+
+                for (int i = 1; i < numPowers; ++i)
+                {
+                    oddPowers[i] = Arrays.Clone(oddPowers[i - 1]);
+                    MultiplyMonty(yAccum, oddPowers[i], zSquared, m.magnitude, mDash, smallMontyModulus);
+                }
             }
 
-            uint[] windowList = GetWindowList(e.magnitude, extraBits);
+            int[] windowList = GetWindowList(e.magnitude, extraBits);
             Debug.Assert(windowList.Length > 1);
 
-            uint window = windowList[0];
-            uint mult = window & 0xFF, lastZeros = window >> 8;
+            uint[] yVal = Arrays.Clone(oddPowers[windowList[0] >> 1]);
 
-            uint[] yVal;
-            if (mult == 1)
+            for (int windowPos = 1; ; ++windowPos)
             {
-                yVal = zSquared;
-                --lastZeros;
-            }
-            else
-            {
-                yVal = Arrays.Clone(oddPowers[mult >> 1]);
-            }
+                int window = windowList[windowPos];
+                int mult = window & 0xFF, squarings = window >> 8;
 
-            int windowPos = 1;
-            while ((window = windowList[windowPos++]) != uint.MaxValue)
-            {
-                mult = window & 0xFF;
-
-                int bits = (int)lastZeros + BitLen((byte)mult);
-                for (int j = 0; j < bits; ++j)
+                for (int j = 0; j < squarings; ++j)
                 {
                     SquareMonty(yAccum, yVal, m.magnitude, mDash, smallMontyModulus);
                 }
 
+                if (mult == 0)
+                    break;
+
                 MultiplyMonty(yAccum, yVal, oddPowers[mult >> 1], m.magnitude, mDash, smallMontyModulus);
-
-                lastZeros = window >> 8;
-            }
-
-            for (int i = 0; i < lastZeros; ++i)
-            {
-                SquareMonty(yAccum, yVal, m.magnitude, mDash, smallMontyModulus);
             }
 
             if (convert)
@@ -2345,7 +2333,13 @@ namespace Org.BouncyCastle.Math
             return new BigInteger(1, yVal, true);
         }
 
-        private static uint[] GetWindowList(uint[] mag, int extraBits)
+        /*
+         * Sliding window schedule for an exponent, from MSB to LSB. Each entry gives a number of squarings (upper
+         * 24 bits), followed by a multiplication by an odd power of the base (low 8 bits; the odd exponent). The
+         * first entry has no squarings, since it just selects the initial value. The final entry has a zero
+         * multiplier, and holds any squarings still to be done.
+         */
+        private static int[] GetWindowList(uint[] mag, int extraBits)
         {
             uint v = mag[0];
             Debug.Assert(v != 0U);
@@ -2354,7 +2348,7 @@ namespace Org.BouncyCastle.Math
             int totalBits = ((mag.Length - 1) << 5) + leadingBits;
 
             int resultSize = (totalBits + extraBits) / (1 + extraBits) + 1;
-            uint[] result = new uint[resultSize];
+            int[] result = new int[resultSize];
             int resultPos = 0;
 
             int bitPos = 33 - leadingBits;
@@ -2362,7 +2356,7 @@ namespace Org.BouncyCastle.Math
 
             uint mult = 1U;
             uint multLimit = 1U << extraBits;
-            uint zeros = 0U;
+            int squarings = 0, zeros = 0;
 
             int i = 0;
             for (;;)
@@ -2375,9 +2369,9 @@ namespace Org.BouncyCastle.Math
                     }
                     else if ((int)v < 0)
                     {
-                        result[resultPos++] = CreateWindowEntry(mult, zeros);
+                        squarings = zeros + AddWindowEntry(result, resultPos++, squarings, mult);
                         mult = 1U;
-                        zeros = 0U;
+                        zeros = 0;
                     }
                     else
                     {
@@ -2389,7 +2383,7 @@ namespace Org.BouncyCastle.Math
 
                 if (++i == mag.Length)
                 {
-                    result[resultPos++] = CreateWindowEntry(mult, zeros);
+                    squarings = zeros + AddWindowEntry(result, resultPos++, squarings, mult);
                     break;
                 }
 
@@ -2397,27 +2391,37 @@ namespace Org.BouncyCastle.Math
                 bitPos = 0;
             }
 
-            result[resultPos] = uint.MaxValue; // Sentinel value
+            result[resultPos] = squarings << 8;
             return result;
         }
 
-        private static uint CreateWindowEntry(uint mult, uint zeros)
+        /*
+         * Returns the number of trailing zero bits removed from 'mult' to make it odd; these, with any zero bits
+         * between this window and the next one, are squarings for the next entry.
+         */
+        private static int AddWindowEntry(int[] windowList, int pos, int squarings, uint mult)
         {
             Debug.Assert(mult > 0);
 
 #if NETCOREAPP3_0_OR_GREATER
             int tz = BitOperations.TrailingZeroCount(mult);
-            mult >>= tz;
-            zeros += (uint)tz;
 #else
-            while ((mult & 1U) == 0U)
+            int tz = 0;
+            while ((mult & (1U << tz)) == 0U)
             {
-                mult >>= 1;
-                ++zeros;
+                ++tz;
             }
 #endif
 
-            return mult | (zeros << 8);
+            mult >>= tz;
+
+            if (pos > 0)
+            {
+                squarings += BitLen((byte)mult);
+            }
+
+            windowList[pos] = (int)mult | (squarings << 8);
+            return tz;
         }
 
         /// <summary>Return w with w = x * x - w is assumed to have enough space.</summary>
@@ -2757,7 +2761,7 @@ namespace Org.BouncyCastle.Math
             carry += (uint)prod2;
             Debug.Assert((uint)carry == 0);
             carry = (carry >> 32) + (prod2 >> 32);
-            if (carry > um)
+            if (carry >= um)
             {
                 carry -= um;
             }

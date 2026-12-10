@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 #if !NET8_0_OR_GREATER
 using System.Runtime.Serialization.Formatters.Binary;
 #endif
@@ -514,7 +514,63 @@ namespace Org.BouncyCastle.Math.Tests
                 Assert.IsFalse(Mersenne(e).Negate().IsProbablePrime(100));
             }
 
+            // 2^e + 1 can only be prime for e a power of 2 (and then only for the first few)
+            for (int e = 1; e <= 128; ++e)
+            {
+                bool expected = e <= 16 && (e & (e - 1)) == 0;
+                BigInteger n = One.ShiftLeft(e).Add(One);
+
+                Assert.AreEqual(expected, n.IsProbablePrime(100), "2^" + e + " + 1");
+                Assert.AreEqual(expected, n.Negate().IsProbablePrime(100), "-(2^" + e + " + 1)");
+
+                if (e > 1)
+                {
+                    Assert.AreEqual(expected, n.RabinMillerTest(100, random), "2^" + e + " + 1");
+                }
+            }
+
             // TODO Other examples of 'tricky' values?
+        }
+
+        [Test]
+        public void TestIsProbablePrimeSmall()
+        {
+            int limit = 1 << 18;
+
+            bool[] composite = new bool[limit];
+            for (int p = 2; p * p < limit; ++p)
+            {
+                if (!composite[p])
+                {
+                    for (int c = p * p; c < limit; c += p)
+                    {
+                        composite[c] = true;
+                    }
+                }
+            }
+
+            for (int i = 0; i < limit; ++i)
+            {
+                bool expected = i >= 2 && !composite[i];
+
+                Assert.AreEqual(expected, Val(i).IsProbablePrime(100), "IsProbablePrime: " + i);
+            }
+
+            // The Rabin-Miller test requires an odd value, with enough room for the choice of a base
+            for (int i = 5; i < limit; i += 2)
+            {
+                Assert.AreEqual(!composite[i], Val(i).RabinMillerTest(100, random), "RabinMillerTest: " + i);
+            }
+
+            // Values on either side of the limit for testing by trial division only
+            for (int i = 0; i < 1000; ++i)
+            {
+                BigInteger p = BigInteger.ProbablePrime(19 + random.Next(4), random);
+                BigInteger q = BigInteger.ProbablePrime(11 + random.Next(4), random);
+
+                Assert.IsTrue(p.RabinMillerTest(100, random));
+                Assert.IsFalse(p.Multiply(q).IsProbablePrime(100));
+            }
         }
 
         [Test]
@@ -683,6 +739,55 @@ namespace Org.BouncyCastle.Math.Tests
         }
 
         [Test]
+        public void TestModPowExponents()
+        {
+            for (int i = 0; i < 40; ++i)
+            {
+                // Odd and even moduli take different paths internally
+                int mBits = 2 + random.Next(200);
+                BigInteger m = new BigInteger(mBits, random).SetBit(mBits - 1);
+                m = (i & 1) == 0 ? m.SetBit(0) : m.ClearBit(0);
+
+                BigInteger x = new BigInteger(mBits + 8, random);
+
+                // Exponents with a single run of ones, or a single bit set, or just the first and last bits
+                for (int k = 0; k <= 96; ++k)
+                {
+                    BigInteger pow2 = One.ShiftLeft(k);
+
+                    CheckModPow(x, pow2.Subtract(One), m);
+                    CheckModPow(x, pow2, m);
+                    CheckModPow(x, pow2.Add(One), m);
+                }
+
+                // Longer exponents use larger windows
+                for (int j = 0; j < 8; ++j)
+                {
+                    int eBits = 1 + random.Next(j < 4 ? 100 : 800);
+                    BigInteger e = new BigInteger(eBits, random).SetBit(eBits - 1);
+
+                    CheckModPow(x, e, m);
+                    CheckModPow(x, e.ShiftLeft(random.Next(16)), m);
+                }
+            }
+        }
+
+        private static void CheckModPow(BigInteger x, BigInteger e, BigInteger m)
+        {
+            BigInteger expected = One;
+            for (int i = e.BitLength - 1; i >= 0; --i)
+            {
+                expected = expected.Multiply(expected).Mod(m);
+                if (e.TestBit(i))
+                {
+                    expected = expected.Multiply(x).Mod(m);
+                }
+            }
+
+            Assert.AreEqual(expected, x.ModPow(e, m), "x = " + x + ", e = " + e + ", m = " + m);
+        }
+
+        [Test]
         public void TestMultiply()
         {
             BigInteger one = BigInteger.One;
@@ -749,6 +854,21 @@ namespace Org.BouncyCastle.Math.Tests
             {
                 Assert.IsFalse(check.IsProbablePrime(10));
                 check = check.Add(One);
+            }
+
+            Assert.AreEqual(Two, Zero.NextProbablePrime());
+            Assert.AreEqual(Two, One.NextProbablePrime());
+            Assert.AreEqual(Three, Two.NextProbablePrime());
+
+            // The gaps after some powers of 2
+            int[] exponents = { 1, 2, 4, 8, 16, 32, 64, 96, 128 };
+            int[] gaps = { 1, 1, 1, 1, 1, 15, 13, 61, 51 };
+
+            for (int i = 0; i < exponents.Length; ++i)
+            {
+                BigInteger pow2 = One.ShiftLeft(exponents[i]);
+
+                Assert.AreEqual(pow2.Add(Val(gaps[i])), pow2.NextProbablePrime(), "2^" + exponents[i]);
             }
         }
 
