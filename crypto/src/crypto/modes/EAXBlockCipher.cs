@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Org.BouncyCastle.Crypto.Macs;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -347,11 +347,12 @@ namespace Org.BouncyCastle.Crypto.Modes
             int extra = bufOff;
             byte[] tmp = new byte[bufBlock.Length];
 
-            bufOff = 0;
-
+            // bufOff is cleared only once the output length has been checked, so that a short buffer leaves the
+            // buffered input in place and a retry gives the same result as a single call
             if (forEncryption)
             {
                 Check.OutputLength(outBytes, outOff, extra + macSize, "output buffer too short");
+                bufOff = 0;
 
                 nonceUsed = true;
 
@@ -375,6 +376,7 @@ namespace Org.BouncyCastle.Crypto.Modes
                     throw new InvalidCipherTextException("data too short");
 
                 Check.OutputLength(outBytes, outOff, extra - macSize, "output buffer too short");
+                bufOff = 0;
 
                 if (extra > macSize)
                 {
@@ -411,11 +413,12 @@ namespace Org.BouncyCastle.Crypto.Modes
                 ? stackalloc byte[tmpLength]
                 : new byte[tmpLength];
 
-            bufOff = 0;
-
+            // bufOff is cleared only once the output length has been checked, so that a short buffer leaves the
+            // buffered input in place and a retry gives the same result as a single call
             if (forEncryption)
             {
                 Check.OutputLength(output, extra + macSize, "output buffer too short");
+                bufOff = 0;
 
                 nonceUsed = true;
 
@@ -439,6 +442,7 @@ namespace Org.BouncyCastle.Crypto.Modes
                     throw new InvalidCipherTextException("data too short");
 
                 Check.OutputLength(output, extra - macSize, "output buffer too short");
+                bufOff = 0;
 
                 if (extra > macSize)
                 {

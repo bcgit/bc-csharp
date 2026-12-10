@@ -482,12 +482,20 @@ namespace Org.BouncyCastle.Crypto.Modes
             return DoFinal(output.AsSpan(outOff));
 #else
             /*
-             * For decryption, get the tag from the end of the message
+             * Check the output length before any state changes, so that a short buffer leaves nothing output and a
+             * retry gives the same result as a single call. For decryption, get the tag from the end of the message.
              */
             byte[] tag = null;
-            if (!forEncryption) {
+            if (forEncryption)
+            {
+                Check.OutputLength(output, outOff, mainBlockPos + macSize, "output buffer too short");
+            }
+            else
+            {
                 if (mainBlockPos < macSize)
                     throw new InvalidCipherTextException("data too short");
+
+                Check.OutputLength(output, outOff, mainBlockPos - macSize, "output buffer too short");
 
                 mainBlockPos -= macSize;
                 tag = new byte[macSize];
@@ -521,7 +529,6 @@ namespace Org.BouncyCastle.Crypto.Modes
 
                 Xor(mainBlock, Pad);
 
-                Check.OutputLength(output, outOff, mainBlockPos, "output buffer too short");
                 Array.Copy(mainBlock, 0, output, outOff, mainBlockPos);
 
                 if (!forEncryption)
@@ -549,8 +556,6 @@ namespace Org.BouncyCastle.Crypto.Modes
 
             if (forEncryption)
             {
-                Check.OutputLength(output, outOff, resultLen + macSize, "output buffer too short");
-
                 nonceUsed = true;
 
                 // Append tag to the message
@@ -577,13 +582,20 @@ namespace Org.BouncyCastle.Crypto.Modes
             CheckNonceUnused();
 
             /*
-             * For decryption, get the tag from the end of the message
+             * Check the output length before any state changes, so that a short buffer leaves nothing output and a
+             * retry gives the same result as a single call. For decryption, get the tag from the end of the message.
              */
             byte[] tag = null;
-            if (!forEncryption)
+            if (forEncryption)
+            {
+                Check.OutputLength(output, mainBlockPos + macSize, "output buffer too short");
+            }
+            else
             {
                 if (mainBlockPos < macSize)
                     throw new InvalidCipherTextException("data too short");
+
+                Check.OutputLength(output, mainBlockPos - macSize, "output buffer too short");
 
                 mainBlockPos -= macSize;
                 tag = new byte[macSize];
@@ -617,7 +629,6 @@ namespace Org.BouncyCastle.Crypto.Modes
 
                 Xor(mainBlock, Pad);
 
-                Check.OutputLength(output, mainBlockPos, "output buffer too short");
                 mainBlock.AsSpan(0, mainBlockPos).CopyTo(output);
 
                 if (!forEncryption)
@@ -645,10 +656,9 @@ namespace Org.BouncyCastle.Crypto.Modes
 
             if (forEncryption)
             {
-                // Append tag to the message
-                Check.OutputLength(output, resultLen + macSize, "output buffer too short");
-
                 nonceUsed = true;
+
+                // Append tag to the message
                 macBlock.AsSpan(0, macSize).CopyTo(output[resultLen..]);
                 resultLen += macSize;
             }

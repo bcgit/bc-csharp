@@ -27,15 +27,22 @@ namespace Org.BouncyCastle.Crypto.Tests
             internal readonly Func<IAeadCipher> Create;
             internal readonly int KeySize, NonceSize;
             internal readonly bool Streaming;
+            // granularity of the associated data and message lengths the mode accepts (KCCM: whole blocks only)
+            internal readonly int Unit;
 
-            internal Case(string name, Func<IAeadCipher> create, int keySize, int nonceSize, bool streaming)
+            internal Case(string name, Func<IAeadCipher> create, int keySize, int nonceSize, bool streaming,
+                int unit = 1)
             {
                 Name = name;
                 Create = create;
                 KeySize = keySize;
                 NonceSize = nonceSize;
                 Streaming = streaming;
+                Unit = unit;
             }
+
+            // n rounded up to a length the mode accepts
+            internal int Size(int n) => (n + Unit - 1) / Unit * Unit;
 
             public override string ToString() => Name;
         }
@@ -43,7 +50,7 @@ namespace Org.BouncyCastle.Crypto.Tests
         private static IEnumerable<Case> Cases()
         {
             yield return new Case("CCM", () => new CcmBlockCipher(AesUtilities.CreateEngine()), 16, 12, false);
-            yield return new Case("KCCM", () => new KCcmBlockCipher(new Dstu7624Engine(128)), 16, 16, false);
+            yield return new Case("KCCM", () => new KCcmBlockCipher(new Dstu7624Engine(128)), 16, 16, false, 16);
             yield return new Case("EAX", () => new EaxBlockCipher(AesUtilities.CreateEngine()), 16, 12, true);
             yield return new Case("OCB",
                 () => new OcbBlockCipher(AesUtilities.CreateEngine(), AesUtilities.CreateEngine()), 16, 12, true);
@@ -133,6 +140,28 @@ namespace Org.BouncyCastle.Crypto.Tests
             Encrypt(cipher, RandomBytes(32));
         }
 
+        [TestCaseSource(nameof(Cases))]
+        public void EncryptDoFinalRetryAfterShortBufferMatchesSingleCall(Case c)
+        {
+            byte[] key = RandomBytes(c.KeySize), nonce = RandomBytes(c.NonceSize), message = RandomBytes(c.Size(20));
+            byte[] expected = EncryptFresh(c, key, nonce, null, null, message);
+
+            IAeadCipher cipher = c.Create();
+            cipher.Init(true, Parameters(c, key, nonce));
+            CheckDoFinalRetry(c, cipher, message, expected);
+        }
+
+        [TestCaseSource(nameof(Cases))]
+        public void DecryptDoFinalRetryAfterShortBufferMatchesSingleCall(Case c)
+        {
+            byte[] key = RandomBytes(c.KeySize), nonce = RandomBytes(c.NonceSize), message = RandomBytes(c.Size(20));
+            byte[] ciphertext = EncryptFresh(c, key, nonce, null, null, message);
+
+            IAeadCipher cipher = c.Create();
+            cipher.Init(false, Parameters(c, key, nonce));
+            CheckDoFinalRetry(c, cipher, ciphertext, message);
+        }
+
         [TestCaseSource(nameof(StreamingCases))]
         public void ResetAfterStreamedDataUsesTheNonce(Case c)
         {
@@ -162,6 +191,35 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.IsTrue(Arrays.AreEqual(message, Decrypt(decryptor, ciphertext)), c.Name);
         }
 
+        private static void CheckDoFinalRetry(Case c, IAeadCipher cipher, byte[] input, byte[] expected)
+        {
+            byte[] output = new byte[cipher.GetOutputSize(input.Length)];
+            int len = cipher.ProcessBytes(input, 0, input.Length, output, 0);
+
+            // too short for what DoFinal has to output: it must be refused before anything is written or the
+            // cipher state changes, so that a retry with enough room gives the same result as a single call
+            int finalSize = cipher.GetOutputSize(0);
+            Assert.IsTrue(finalSize > 0, c.Name);
+            byte[] shortBuf = new byte[finalSize - 1];
+            Assert.Throws<OutputLengthException>(() => cipher.DoFinal(shortBuf, 0), c.Name);
+            Assert.IsTrue(Arrays.AreAllZeroes(shortBuf, 0, shortBuf.Length), c.Name);
+
+            len += cipher.DoFinal(output, len);
+            Assert.IsTrue(Arrays.AreEqual(expected, Arrays.CopyOf(output, len)), c.Name);
+        }
+
+        private static byte[] EncryptFresh(Case c, byte[] key, byte[] nonce, byte[] initialAad, byte[] aad,
+            byte[] message)
+        {
+            IAeadCipher cipher = c.Create();
+            cipher.Init(true, Parameters(c, key, nonce, initialAad));
+            if (aad != null)
+            {
+                cipher.ProcessAadBytes(aad, 0, aad.Length);
+            }
+            return Encrypt(cipher, message);
+        }
+
         private static byte[] Encrypt(IAeadCipher cipher, byte[] input)
         {
             byte[] output = new byte[cipher.GetOutputSize(input.Length)];
@@ -179,7 +237,10 @@ namespace Org.BouncyCastle.Crypto.Tests
         }
 
         private static ICipherParameters Parameters(Case c, byte[] key, byte[] nonce) =>
-            new AeadParameters(new KeyParameter(key), 128, nonce);
+            Parameters(c, key, nonce, null);
+
+        private static ICipherParameters Parameters(Case c, byte[] key, byte[] nonce, byte[] initialAad) =>
+            new AeadParameters(new KeyParameter(key), 128, nonce, initialAad);
 
         private static byte[] RandomBytes(int length)
         {
