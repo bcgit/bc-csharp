@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -285,12 +285,6 @@ namespace Org.BouncyCastle.Security
                 throw new ArgumentException("error recovering DSTU public key");
             }
 
-            byte[] keyOctets = key.GetOctets();
-            if (!bigEndian)
-            {
-                keyOctets = Arrays.Reverse(keyOctets);
-            }
-
             ECDomainParameters ecDomain;
             if (dstuParams.IsNamedCurve)
             {
@@ -304,17 +298,11 @@ namespace Org.BouncyCastle.Security
                 Dstu4145BinaryField field = ecBinary.Field;
                 ECCurve curve = new F2mCurve(field.M, field.K, field.J, field.L, ecBinary.A.Value, b, null, null);
 
-                byte[] bpOctets = ecBinary.BP.GetOctets();
-                if (!bigEndian)
-                {
-                    bpOctets = Arrays.Reverse(bpOctets);
-                }
-
-                ECPoint g = Dstu4145PointEncoder.DecodePoint(curve, bpOctets);
+                ECPoint g = Dstu4145PointEncoder.DecodePoint(curve, ecBinary.BP.GetOctets(), bigEndian);
                 ecDomain = new ECDomainParameters(curve, g, ecBinary.N.Value);
             }
 
-            ECPoint q = Dstu4145PointEncoder.DecodePoint(ecDomain.Curve, keyOctets);
+            ECPoint q = Dstu4145PointEncoder.DecodePoint(ecDomain.Curve, key.GetOctets(), bigEndian);
 
             return new ECPublicKeyParameters(q, ecDomain);
         }

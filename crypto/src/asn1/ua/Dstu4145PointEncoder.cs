@@ -68,6 +68,11 @@ namespace Org.BouncyCastle.Asn1.UA
         /// <returns>The encoded point.</returns>
         public static byte[] EncodePoint(ECPoint q)
         {
+            if (q == null)
+                throw new ArgumentNullException(nameof(q));
+            if (q.IsInfinity)
+                throw new ArgumentException("point at infinity has no DSTU 4145 encoding", nameof(q));
+
             q = q.Normalize();
 
             ECFieldElement x = q.AffineXCoord;
@@ -94,11 +99,27 @@ namespace Org.BouncyCastle.Asn1.UA
         /// <param name="curve">The curve.</param>
         /// <param name="bytes">The encoding.</param>
         /// <returns>The point.</returns>
-        public static ECPoint DecodePoint(ECCurve curve, byte[] bytes)
-        {
-            ECFieldElement k = curve.FromBigInteger(BigInteger.ValueOf(bytes[bytes.Length - 1] & 0x1));
+        public static ECPoint DecodePoint(ECCurve curve, byte[] bytes) =>
+            DecodePoint(curve, bytes, bigEndian: true);
 
-            ECFieldElement xp = curve.FromBigInteger(new BigInteger(1, bytes));
+        /// <summary>Decode a point that was encoded in the compressed form defined by DSTU 4145.</summary>
+        /// <param name="curve">The curve.</param>
+        /// <param name="bytes">The encoding.</param>
+        /// <param name="bigEndian">Whether the encoding is big-endian (otherwise little-endian).</param>
+        /// <returns>The point.</returns>
+        public static ECPoint DecodePoint(ECCurve curve, byte[] bytes, bool bigEndian)
+        {
+            if (curve == null)
+                throw new ArgumentNullException(nameof(curve));
+            if (bytes == null)
+                throw new ArgumentNullException(nameof(bytes));
+            if (bytes.Length != curve.FieldElementEncodingLength)
+                throw new ArgumentException("invalid length for DSTU 4145 point encoding", nameof(bytes));
+
+            int lowByte = bigEndian ? bytes[bytes.Length - 1] : bytes[0];
+            ECFieldElement k = curve.FromBigInteger(BigInteger.ValueOf(lowByte & 0x1));
+
+            ECFieldElement xp = curve.FromBigInteger(new BigInteger(1, bytes, bigEndian));
             if (!Trace(xp).Equals(curve.A))
             {
                 xp = xp.AddOne();
