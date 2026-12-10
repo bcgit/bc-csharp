@@ -292,52 +292,68 @@ namespace Org.BouncyCastle.Security
             return new ECPublicKeyParameters(q, ecDomain);
         }
 
-        internal static MLDsaPublicKeyParameters GetMLDsaPublicKey(MLDsaParameters mlDsaParameters, DerBitString publicKey)
+        internal static MLDsaPublicKeyParameters GetMLDsaPublicKey(MLDsaParameters parameters, DerBitString publicKey)
         {
-            if (publicKey.IsOctetAligned())
+            try
             {
-                int publicKeyLength = mlDsaParameters.ParameterSet.PublicKeyLength;
-
-                int bytesLength = publicKey.GetBytesLength();
-                if (bytesLength == publicKeyLength)
-                    // TODO[pqc] Avoid redundant copies?
-                    return MLDsaPublicKeyParameters.FromEncoding(mlDsaParameters, encoding: publicKey.GetOctets());
-
-                // TODO[pqc] Remove support for legacy/prototype formats?
-                if (bytesLength > publicKeyLength)
+                if (publicKey.IsOctetAligned())
                 {
-                    try
+                    int publicKeyLength = parameters.ParameterSet.PublicKeyLength;
+
+                    int bytesLength = publicKey.GetBytesLength();
+                    if (bytesLength == publicKeyLength)
+                    {
+                        // TODO[pqc] Avoid redundant copies?
+                        var encoding = publicKey.GetOctets();
+                        return MLDsaPublicKeyParameters.FromEncoding(parameters, encoding);
+                    }
+
+                    // TODO[pqc] Remove support for legacy/prototype formats?
+                    if (bytesLength > publicKeyLength)
                     {
                         Asn1Object obj = Asn1Object.FromMemoryStream(publicKey.GetOctetMemoryStream());
-                        if (obj is Asn1OctetString oct)
+                        if (obj is Asn1OctetString octetString)
                         {
-                            if (oct.GetOctetsLength() == publicKeyLength)
-                                return MLDsaPublicKeyParameters.FromEncoding(mlDsaParameters, encoding: oct.GetOctets());
+                            if (octetString.GetOctetsLength() == publicKeyLength)
+                            {
+                                var encoding = octetString.GetOctets();
+                                return MLDsaPublicKeyParameters.FromEncoding(parameters, encoding);
+                            }
                         }
-                    }
-                    catch (Exception)
-                    {
                     }
                 }
             }
-
-            throw new ArgumentException("invalid " + mlDsaParameters.Name + " public key");
-        }
-
-        internal static MLKemPublicKeyParameters GetMLKemPublicKey(MLKemParameters mlKemParameters,
-            DerBitString publicKey)
-        {
-            if (publicKey.IsOctetAligned())
+            catch (Exception)
             {
-                int publicKeyLength = mlKemParameters.ParameterSet.Engine.PublicKeyBytes;
-
-                int bytesLength = publicKey.GetBytesLength();
-                if (bytesLength == publicKeyLength)
-                    // TODO[pqc] Avoid redundant copies?
-                    return MLKemPublicKeyParameters.FromEncoding(mlKemParameters, encoding: publicKey.GetOctets());
+                // Ignore
             }
 
-            throw new ArgumentException("invalid " + mlKemParameters.Name + " public key");
+            throw new ArgumentException("invalid " + parameters.Name + " public key");
+        }
+
+        internal static MLKemPublicKeyParameters GetMLKemPublicKey(MLKemParameters parameters, DerBitString publicKey)
+        {
+            try
+            {
+                if (publicKey.IsOctetAligned())
+                {
+                    int publicKeyLength = parameters.ParameterSet.Engine.PublicKeyBytes;
+
+                    int bytesLength = publicKey.GetBytesLength();
+                    if (bytesLength == publicKeyLength)
+                    {
+                        // TODO[pqc] Avoid redundant copies?
+                        var encoding = publicKey.GetOctets();
+                        return MLKemPublicKeyParameters.FromEncoding(parameters, encoding);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Ignore
+            }
+
+            throw new ArgumentException("invalid " + parameters.Name + " public key");
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -360,22 +376,25 @@ namespace Org.BouncyCastle.Security
         }
 #endif
 
-        internal static SlhDsaPublicKeyParameters GetSlhDsaPublicKey(SlhDsaParameters slhDsaParameters,
+        internal static SlhDsaPublicKeyParameters GetSlhDsaPublicKey(SlhDsaParameters parameters,
             DerBitString publicKey)
         {
-            if (publicKey.IsOctetAligned())
+            try
             {
-                int publicKeyLength = slhDsaParameters.ParameterSet.PublicKeyLength;
-
-                int bytesLength = publicKey.GetBytesLength();
-                if (bytesLength == publicKeyLength)
-                    // TODO[pqc] Avoid redundant copies?
-                    return SlhDsaPublicKeyParameters.FromEncoding(slhDsaParameters, encoding: publicKey.GetOctets());
-
-                // TODO[api] Eventually remove legacy support for OCTET STRING encoding
-                if (bytesLength > publicKeyLength)
+                if (publicKey.IsOctetAligned())
                 {
-                    try
+                    int publicKeyLength = parameters.ParameterSet.PublicKeyLength;
+
+                    int bytesLength = publicKey.GetBytesLength();
+                    if (bytesLength == publicKeyLength)
+                    {
+                        // TODO[pqc] Avoid redundant copies?
+                        var encoding = publicKey.GetOctets();
+                        return SlhDsaPublicKeyParameters.FromEncoding(parameters, encoding);
+                    }
+
+                    // TODO[api] Eventually remove legacy support for OCTET STRING encoding
+                    if (bytesLength > publicKeyLength)
                     {
                         Asn1Object obj = Asn1Object.FromMemoryStream(publicKey.GetOctetMemoryStream());
                         if (obj is Asn1OctetString oct)
@@ -384,18 +403,18 @@ namespace Org.BouncyCastle.Security
                             {
                                 byte[] octets = oct.GetOctets();
                                 byte[] encoding = Arrays.CopyOfRange(octets, 4, octets.Length);
-                                return SlhDsaPublicKeyParameters.FromEncoding(slhDsaParameters, encoding);
+                                return SlhDsaPublicKeyParameters.FromEncoding(parameters, encoding);
                             }
                         }
                     }
-                    catch (Exception)
-                    {
-                        // Ignore
-                    }
                 }
             }
+            catch (Exception)
+            {
+                // Ignore
+            }
 
-            throw new ArgumentException("invalid " + slhDsaParameters.Name + " public key");
+            throw new ArgumentException("invalid " + parameters.Name + " public key");
         }
 
         private static bool IsPkcsDHParam(Asn1Sequence seq)

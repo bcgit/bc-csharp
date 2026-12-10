@@ -267,27 +267,26 @@ namespace Org.BouncyCastle.Security
         private static AsymmetricKeyParameter Ed448Converter(PrivateKeyInfo keyInfo) =>
             new Ed448PrivateKeyParameters(GetRawKey(keyInfo));
 
-        private static AsymmetricKeyParameter MLDsaConverter(PrivateKeyInfo keyInfo, MLDsaParameters mlDsaParameters)
+        private static AsymmetricKeyParameter MLDsaConverter(PrivateKeyInfo keyInfo, MLDsaParameters parameters)
         {
             // NOTE: We ignore the publicKey field since the private key already includes the public key
             // TODO[pqc] Validate the public key if it is included?
-
-            var privateKey = keyInfo.PrivateKey;
-            int length = privateKey.GetOctetsLength();
-
-            // TODO[api] Eventually remove legacy support for raw octets
-            {
-                var parameterSet = mlDsaParameters.ParameterSet;
-
-                if (length == parameterSet.SeedLength)
-                    return MLDsaPrivateKeyParameters.FromSeed(mlDsaParameters, seed: privateKey.GetOctets());
-
-                if (length == parameterSet.PrivateKeyLength)
-                    return MLDsaPrivateKeyParameters.FromEncoding(mlDsaParameters, encoding: privateKey.GetOctets());
-            }
-
             try
             {
+                var privateKey = keyInfo.PrivateKey;
+                int length = privateKey.GetOctetsLength();
+
+                // TODO[api] Eventually remove legacy support for raw octets
+                {
+                    var parameterSet = parameters.ParameterSet;
+
+                    if (length == parameterSet.SeedLength)
+                        return MLDsaPrivateKeyParameters.FromSeed(parameters, seed: privateKey.GetOctets());
+
+                    if (length == parameterSet.PrivateKeyLength)
+                        return MLDsaPrivateKeyParameters.FromEncoding(parameters, encoding: privateKey.GetOctets());
+                }
+
                 var asn1Object = Asn1Object.FromByteArray(privateKey.GetOctets());
 
                 if (asn1Object is Asn1TaggedObject taggedSeedOnly)
@@ -296,24 +295,24 @@ namespace Org.BouncyCastle.Security
                     if (taggedSeedOnly.HasContextTag(0))
                     {
                         var seed = Asn1OctetString.GetTagged(taggedSeedOnly, declaredExplicit: false).GetOctets();
-                        return MLDsaPrivateKeyParameters.FromSeed(mlDsaParameters, seed);
+                        return MLDsaPrivateKeyParameters.FromSeed(parameters, seed);
                     }
                 }
                 else if (asn1Object is Asn1OctetString encodingOnly)
                 {
                     // EncodingOnly is an OCTET STRING
                     var encoding = encodingOnly.GetOctets();
-                    return MLDsaPrivateKeyParameters.FromEncoding(mlDsaParameters, encoding);
+                    return MLDsaPrivateKeyParameters.FromEncoding(parameters, encoding);
                 }
-                else if (asn1Object is Asn1Sequence sequence)
+                else if (asn1Object is Asn1Sequence seedAndEncoding)
                 {
                     // SeedAndEncoding is a SEQUENCE containing a seed OCTET STRING and an encoding OCTET STRING
-                    if (sequence.Count == 2)
+                    if (seedAndEncoding.Count == 2)
                     {
-                        var seed = Asn1OctetString.GetInstance(sequence[0]).GetOctets();
-                        var encoding = Asn1OctetString.GetInstance(sequence[1]).GetOctets();
+                        var seed = Asn1OctetString.GetInstance(seedAndEncoding[0]).GetOctets();
+                        var encoding = Asn1OctetString.GetInstance(seedAndEncoding[1]).GetOctets();
 
-                        var fromSeed = MLDsaPrivateKeyParameters.FromSeed(mlDsaParameters, seed,
+                        var fromSeed = MLDsaPrivateKeyParameters.FromSeed(parameters, seed,
                             preferredFormat: MLDsaPrivateKeyParameters.Format.SeedAndEncoding);
 
                         /*
@@ -323,7 +322,7 @@ namespace Org.BouncyCastle.Security
                          * expandedKey are not consistent, the recipient MUST reject the private key as malformed.
                          */
                         if (!Arrays.FixedTimeEquals(fromSeed.GetEncoded(), encoding))
-                            throw new ArgumentException("inconsistent " + mlDsaParameters.Name + " private key");
+                            throw new ArgumentException("inconsistent " + parameters.Name + " private key");
 
                         return fromSeed;
                     }
@@ -334,7 +333,7 @@ namespace Org.BouncyCastle.Security
                 // Ignore
             }
 
-            throw new ArgumentException("invalid " + mlDsaParameters.Name + " private key");
+            throw new ArgumentException("invalid " + parameters.Name + " private key");
         }
 
         private static AsymmetricKeyParameter CompositeMLDsaConverter(PrivateKeyInfo keyInfo,
@@ -345,25 +344,24 @@ namespace Org.BouncyCastle.Security
                 keyInfo.PrivateKey.GetOctets());
         }
 
-        private static AsymmetricKeyParameter MLKemConverter(PrivateKeyInfo keyInfo, MLKemParameters mlKemParameters)
+        private static AsymmetricKeyParameter MLKemConverter(PrivateKeyInfo keyInfo, MLKemParameters parameters)
         {
             // NOTE: We ignore the publicKey field since the private key already includes the public key
             // TODO[pqc] Validate the public key if it is included?
-
-            var privateKey = keyInfo.PrivateKey;
-            int length = privateKey.GetOctetsLength();
-
-            // TODO[api] Eventually remove legacy support for raw octets
-            {
-                if (length == MLKemEngine.SeedBytes)
-                    return MLKemPrivateKeyParameters.FromSeed(mlKemParameters, seed: privateKey.GetOctets());
-
-                if (length == mlKemParameters.ParameterSet.Engine.SecretKeyBytes)
-                    return MLKemPrivateKeyParameters.FromEncoding(mlKemParameters, encoding: privateKey.GetOctets());
-            }
-
             try
             {
+                var privateKey = keyInfo.PrivateKey;
+                int length = privateKey.GetOctetsLength();
+
+                // TODO[api] Eventually remove legacy support for raw octets
+                {
+                    if (length == MLKemEngine.SeedBytes)
+                        return MLKemPrivateKeyParameters.FromSeed(parameters, seed: privateKey.GetOctets());
+
+                    if (length == parameters.ParameterSet.Engine.SecretKeyBytes)
+                        return MLKemPrivateKeyParameters.FromEncoding(parameters, encoding: privateKey.GetOctets());
+                }
+
                 var asn1Object = Asn1Object.FromByteArray(privateKey.GetOctets());
 
                 if (asn1Object is Asn1TaggedObject taggedSeedOnly)
@@ -372,28 +370,28 @@ namespace Org.BouncyCastle.Security
                     if (taggedSeedOnly.HasContextTag(0))
                     {
                         var seed = Asn1OctetString.GetTagged(taggedSeedOnly, declaredExplicit: false).GetOctets();
-                        return MLKemPrivateKeyParameters.FromSeed(mlKemParameters, seed);
+                        return MLKemPrivateKeyParameters.FromSeed(parameters, seed);
                     }
                 }
                 else if (asn1Object is Asn1OctetString encodingOnly)
                 {
                     // EncodingOnly is an OCTET STRING
                     var encoding = encodingOnly.GetOctets();
-                    return MLKemPrivateKeyParameters.FromEncoding(mlKemParameters, encoding);
+                    return MLKemPrivateKeyParameters.FromEncoding(parameters, encoding);
                 }
-                else if (asn1Object is Asn1Sequence sequence)
+                else if (asn1Object is Asn1Sequence seedAndEncoding)
                 {
                     // SeedAndEncoding is a SEQUENCE containing a seed OCTET STRING and an encoding OCTET STRING
-                    if (sequence.Count == 2)
+                    if (seedAndEncoding.Count == 2)
                     {
-                        var seed = Asn1OctetString.GetInstance(sequence[0]).GetOctets();
-                        var encoding = Asn1OctetString.GetInstance(sequence[1]).GetOctets();
+                        var seed = Asn1OctetString.GetInstance(seedAndEncoding[0]).GetOctets();
+                        var encoding = Asn1OctetString.GetInstance(seedAndEncoding[1]).GetOctets();
 
-                        var fromSeed = MLKemPrivateKeyParameters.FromSeed(mlKemParameters, seed,
+                        var fromSeed = MLKemPrivateKeyParameters.FromSeed(parameters, seed,
                             preferredFormat: MLKemPrivateKeyParameters.Format.SeedAndEncoding);
 
                         if (!Arrays.FixedTimeEquals(fromSeed.GetEncoded(), encoding))
-                            throw new ArgumentException("inconsistent " + mlKemParameters.Name + " private key");
+                            throw new ArgumentException("inconsistent " + parameters.Name + " private key");
 
                         return fromSeed;
                     }
@@ -404,43 +402,44 @@ namespace Org.BouncyCastle.Security
                 // Ignore
             }
 
-            throw new ArgumentException("invalid " + mlKemParameters.Name + " private key");
+            throw new ArgumentException("invalid " + parameters.Name + " private key");
         }
 
-        private static AsymmetricKeyParameter SlhDsaConverter(PrivateKeyInfo keyInfo,
-            SlhDsaParameters slhDsaParameters)
+        private static AsymmetricKeyParameter SlhDsaConverter(PrivateKeyInfo keyInfo, SlhDsaParameters parameters)
         {
             // NOTE: We ignore the publicKey field since the private key already includes the public key
             // TODO[pqc] Validate the public key if it is included?
-
-            int privateKeyLength = slhDsaParameters.ParameterSet.PrivateKeyLength;
-
-            var privateKey = keyInfo.PrivateKey;
-            int octetsLength = privateKey.GetOctetsLength();
-
-            if (octetsLength == privateKeyLength)
-                return SlhDsaPrivateKeyParameters.FromEncoding(slhDsaParameters, encoding: privateKey.GetOctets());
-
-            // TODO[api] Eventually remove legacy support for OCTET STRING encoding
-            if (octetsLength > privateKeyLength)
+            try
             {
-                try
+                int privateKeyLength = parameters.ParameterSet.PrivateKeyLength;
+
+                var privateKey = keyInfo.PrivateKey;
+                int octetsLength = privateKey.GetOctetsLength();
+
+                if (octetsLength == privateKeyLength)
+                {
+                    var encoding = privateKey.GetOctets();
+                    return SlhDsaPrivateKeyParameters.FromEncoding(parameters, encoding);
+                }
+
+                // TODO[api] Eventually remove legacy support for OCTET STRING encoding
+                if (octetsLength > privateKeyLength)
                 {
                     var asn1Object = Asn1Object.FromByteArray(privateKey.GetOctets());
 
                     if (asn1Object is Asn1OctetString octetString)
                     {
                         var encoding = octetString.GetOctets();
-                        return SlhDsaPrivateKeyParameters.FromEncoding(slhDsaParameters, encoding);
+                        return SlhDsaPrivateKeyParameters.FromEncoding(parameters, encoding);
                     }
                 }
-                catch (Exception)
-                {
-                    // Ignore
-                }
+            }
+            catch (Exception)
+            {
+                // Ignore
             }
 
-            throw new ArgumentException("invalid " + slhDsaParameters.Name + " private key");
+            throw new ArgumentException("invalid " + parameters.Name + " private key");
         }
 
         private static AsymmetricKeyParameter Dstu4145Converter(PrivateKeyInfo keyInfo, bool bigEndian)
