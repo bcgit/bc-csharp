@@ -437,7 +437,7 @@ namespace Org.BouncyCastle.Security
             DHParameter para = DHParameter.GetInstance(seq);
 
             BigInteger lVal = para.L;
-            int l = lVal == null ? 0 : lVal.IntValue;
+            int l = lVal == null ? 0 : lVal.IntValueExact;
             DHParameters dhParams = new DHParameters(para.P, para.G, null, l);
 
             return new DHPublicKeyParameters(y, dhParams, algOid);

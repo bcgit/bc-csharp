@@ -141,7 +141,7 @@ namespace Org.BouncyCastle.Security
             DerInteger derX = (DerInteger)keyInfo.ParsePrivateKey();
 
             BigInteger lVal = para.L;
-            int l = lVal == null ? 0 : lVal.IntValue;
+            int l = lVal == null ? 0 : lVal.IntValueExact;
             DHParameters dhParams = new DHParameters(para.P, para.G, null, l);
 
             return new DHPrivateKeyParameters(derX.Value, dhParams, algID.Algorithm);
