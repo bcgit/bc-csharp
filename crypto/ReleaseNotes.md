@@ -28,6 +28,16 @@ Release notes for the Bouncy Castle C# Cryptographic API.
 - OpenSsl: MiscPemGenerator (and so PemWriter.WriteObject) now throws ArgumentNullException when an encryption algorithm
   is given with a null password. Previously the .NET Framework and netstandard2.0 builds threw, while the net6.0 build
   silently encrypted with an empty password; code relying on that must now pass a password explicitly.
+- X25519, X448: A failed agreement (low-order peer key) now leaves the output buffer unchanged instead of holding the
+  all-zero result.
+- CCM, KCCM, EAX, OCB: Refuse a second encryption under the same key and nonce, as GCM and ChaCha20-Poly1305 already
+  did. Encrypting again on the same instance after an encryption, with or without Reset() (or calling
+  ProcessPacket again), now throws InvalidOperationException; code relying on that must call Init with a fresh nonce.
+  For EAX and OCB, a Reset() after message data has been processed also counts as using the nonce. Decryption is
+  unaffected.
+- EAX, OCB: DoFinal now checks the output buffer length before changing any state. After an OutputLengthException, a
+  retry with a larger buffer could differ from a single call: OCB encryption gave a different final block and tag under
+  the same nonce, EAX encryption returned a truncated ciphertext with a valid tag, and decryption failed in both modes.
 
 ### Additional Features and Functionality
 
