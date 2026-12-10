@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 
@@ -1150,20 +1150,7 @@ namespace Org.BouncyCastle.Math.EC
                         z = z.AddOne();
                     }
 
-                    switch (CoordinateSystem)
-                    {
-                    case COORD_LAMBDA_AFFINE:
-                    case COORD_LAMBDA_PROJECTIVE:
-                    {
-                        yp = z.Add(xp);
-                        break;
-                    }
-                    default:
-                    {
-                        yp = z.Multiply(xp);
-                        break;
-                    }
-                    }
+                    yp = CreateDecompressedY(xp, z);
                 }
             }
 
@@ -1171,6 +1158,75 @@ namespace Org.BouncyCastle.Math.EC
                 throw new ArgumentException("Invalid point compression", nameof(X1));
 
             return CreateRawPoint(xp, yp);
+        }
+
+        /// <summary>
+        /// Decode a point from the compressed form defined by DSTU 4145, in which bit 0 of the x-coordinate is
+        /// replaced by the trace of y/x.
+        /// </summary>
+        /// <remarks>
+        /// The true bit 0 of the x-coordinate is recovered from tr(x) = tr(a), which holds for every point of odd
+        /// order. Flipping bit 0 changes the trace only when tr(1) = 1, so the field degree must be odd.
+        /// </remarks>
+        /// <param name="X">The compressed x-coordinate.</param>
+        /// <returns>The point, validated.</returns>
+        /// <exception cref="ArgumentException">The encoding is not valid for this curve.</exception>
+        // TODO Prefer that point encodings not be so tightly entwined with point decompression
+        internal ECPoint DecodeDstu4145Point(BigInteger X)
+        {
+            if ((FieldSize & 1) == 0)
+                throw new ArgumentException("DSTU 4145 point compression requires a field of odd degree");
+
+            int k = X.TestBit(0) ? 1 : 0;
+
+            ECFieldElement xp = FromBigInteger(X), yp = null;
+            if (((AbstractF2mFieldElement)xp).Trace() != ((AbstractF2mFieldElement)A).Trace())
+            {
+                xp = xp.AddOne();
+            }
+
+            if (xp.IsZero)
+            {
+                yp = B.Sqrt();
+            }
+            else
+            {
+                ECFieldElement beta = xp.Square().Invert().Multiply(B).Add(A).Add(xp);
+                ECFieldElement z = SolveQuadraticEquation(beta);
+
+                if (z != null)
+                {
+                    if (((AbstractF2mFieldElement)z).Trace() != k)
+                    {
+                        z = z.AddOne();
+                    }
+
+                    yp = CreateDecompressedY(xp, z);
+                }
+            }
+
+            if (yp == null)
+                throw new ArgumentException("Invalid point compression", nameof(X));
+
+            ECPoint p = CreateRawPoint(xp, yp);
+            if (!p.ImplIsValid(true, true))
+                throw new ArgumentException("Invalid point", nameof(X));
+
+            return p;
+        }
+
+        // Given a (non-zero) x and a solution z of z^2 + z = x + a + b/x^2, the y-coordinate (in the coordinate
+        // system of this curve) is either y = x.z (affine), or lambda = x + y/x = x + z
+        private ECFieldElement CreateDecompressedY(ECFieldElement xp, ECFieldElement z)
+        {
+            switch (CoordinateSystem)
+            {
+            case COORD_LAMBDA_AFFINE:
+            case COORD_LAMBDA_PROJECTIVE:
+                return z.Add(xp);
+            default:
+                return z.Multiply(xp);
+            }
         }
 
         /**
