@@ -122,6 +122,9 @@ namespace Org.BouncyCastle.Crypto.Parameters
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             GenerateSecret(publicKey, buf.AsSpan(off));
 #else
+            // refuse a short buffer before any work is done, as the Span path does
+            Arrays.ValidateSegment(buf, off, X448.PointSize);
+
             byte[] encoded = new byte[X448.PointSize];
             publicKey.Encode(encoded, 0);
 
@@ -150,11 +153,11 @@ namespace Org.BouncyCastle.Crypto.Parameters
         /// <paramref name="buf"/> is then left unchanged.</exception>
         public void GenerateSecret(X448PublicKeyParameters publicKey, Span<byte> buf)
         {
+            // refuse a short buffer before any work is done
+            buf = buf[..X448.PointSize];
+
             Span<byte> encoded = stackalloc byte[X448.PointSize];
             publicKey.Encode(encoded);
-
-            // a short buffer is still refused before any work is done
-            buf = buf[..X448.PointSize];
 
             // computed aside and copied out only once checked, so a failed agreement leaves buf as it was rather
             // than holding the all-zero result

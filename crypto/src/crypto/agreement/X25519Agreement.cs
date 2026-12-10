@@ -35,7 +35,7 @@ namespace Org.BouncyCastle.Crypto.Agreement
         /// <exception cref="InvalidCastException">If <paramref name="publicKey"/> is not an
         /// <see cref="X25519PublicKeyParameters"/>.</exception>
         /// <exception cref="InvalidOperationException">If the agreement produces an all-zero secret
-        /// (degenerate peer key).</exception>
+        /// (degenerate peer key); <paramref name="buf"/> is then left unchanged.</exception>
         public void CalculateAgreement(ICipherParameters publicKey, byte[] buf, int off)
         {
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -47,6 +47,10 @@ namespace Org.BouncyCastle.Crypto.Agreement
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         /// <summary>Span-based overload of <see cref="CalculateAgreement(ICipherParameters, byte[], int)"/>.</summary>
+        /// <exception cref="InvalidCastException">If <paramref name="publicKey"/> is not an
+        /// <see cref="X25519PublicKeyParameters"/>.</exception>
+        /// <exception cref="InvalidOperationException">If the agreement produces an all-zero secret
+        /// (degenerate peer key); <paramref name="buf"/> is then left unchanged.</exception>
         public void CalculateAgreement(ICipherParameters publicKey, Span<byte> buf)
         {
             m_privateKey.GenerateSecret((X25519PublicKeyParameters)publicKey, buf);
