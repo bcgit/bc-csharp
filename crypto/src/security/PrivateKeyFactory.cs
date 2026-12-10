@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -11,6 +11,7 @@ using Org.BouncyCastle.Asn1.Oiw;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.Rosstandart;
 using Org.BouncyCastle.Asn1.Sec;
+using Org.BouncyCastle.Asn1.UA;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Asn1.X9;
 using Org.BouncyCastle.Crypto;
@@ -45,6 +46,7 @@ namespace Org.BouncyCastle.Security
             Converters.Add(OiwObjectIdentifiers.ElGamalAlgorithm, ElGamalConverter);
 
             Converters.Add(X9ObjectIdentifiers.IdDsa, DsaConverter);
+            // TODO? OiwObjectIdentifiers.DsaWithSha1 (only because PublicKeyFactory has it)
 
             /*
              * TODO id-ecDH (SecObjectIdentifiers.ecdh) and/or id-ecMQV (SecObjectIdentifiers.ecmqv) could be supported
@@ -87,6 +89,9 @@ namespace Org.BouncyCastle.Security
                 SlhDsaParameters parameters = entry.Value;
                 Converters.Add(entry.Key, keyInfo => SlhDsaConverter(keyInfo, parameters));
             }
+
+            Converters.Add(UAObjectIdentifiers.dstu4145be, keyInfo => Dstu4145Converter(keyInfo, bigEndian: true));
+            Converters.Add(UAObjectIdentifiers.dstu4145le, keyInfo => Dstu4145Converter(keyInfo, bigEndian: false));
         }
 
         /// <summary>Create a private key from an encoded PrivateKeyInfo.</summary>
@@ -436,6 +441,40 @@ namespace Org.BouncyCastle.Security
             }
 
             throw new ArgumentException("invalid " + slhDsaParameters.Name + " private key");
+        }
+
+        private static AsymmetricKeyParameter Dstu4145Converter(PrivateKeyInfo keyInfo, bool bigEndian)
+        {
+            Asn1Object paramsObject = keyInfo.PrivateKeyAlgorithm.Parameters?.ToAsn1Object()
+                ?? throw new ArgumentException("missing algorithm parameters for DSTU 4145 private key");
+
+            /*
+             * bc-java's provider writes X9.62 parameters here (a bare curve OID, or explicit X9ECParameters), and
+             * reads those as well as Dstu4145Params, so we accept all three.
+             */
+            ECDomainParameters ecDomain;
+            if (paramsObject is DerObjectIdentifier namedCurve)
+            {
+                ecDomain = Dstu4145NamedCurves.GetByOid(namedCurve) ?? ECNamedDomainParameters.LookupOid(namedCurve);
+            }
+            else if (paramsObject is Asn1Sequence seq && seq.Count > 0 && seq[0] is DerInteger)
+            {
+                // X9ECParameters starts with a version INTEGER; Dstu4145Params never does
+                ecDomain = ECDomainParameters.FromX9ECParameters(X9ECParameters.GetInstance(seq));
+            }
+            else
+            {
+                Dstu4145Params dstuParams = Dstu4145Params.GetInstance(paramsObject);
+                ecDomain = Dstu4145Utilities.CreateDomainParameters(dstuParams, bigEndian);
+            }
+
+            Asn1Object privateKey = keyInfo.ParsePrivateKey();
+
+            BigInteger d = DerInteger.GetOptional(privateKey) is DerInteger integer
+                ? integer.Value
+                : ECPrivateKeyStructure.GetInstance(privateKey).GetKey();
+
+            return new ECPrivateKeyParameters(d, ecDomain);
         }
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER

@@ -285,22 +285,7 @@ namespace Org.BouncyCastle.Security
                 throw new ArgumentException("error recovering DSTU public key");
             }
 
-            ECDomainParameters ecDomain;
-            if (dstuParams.IsNamedCurve)
-            {
-                ecDomain = Dstu4145NamedCurves.GetByOid(dstuParams.NamedCurve);
-            }
-            else
-            {
-                Dstu4145ECBinary ecBinary = dstuParams.ECBinary;
-                BigInteger b = new BigInteger(1, ecBinary.B.GetOctets(), bigEndian);
-
-                Dstu4145BinaryField field = ecBinary.Field;
-                ECCurve curve = new F2mCurve(field.M, field.K, field.J, field.L, ecBinary.A.Value, b, null, null);
-
-                ECPoint g = Dstu4145PointEncoder.DecodePoint(curve, ecBinary.BP.GetOctets(), bigEndian);
-                ecDomain = new ECDomainParameters(curve, g, ecBinary.N.Value);
-            }
+            ECDomainParameters ecDomain = Dstu4145Utilities.CreateDomainParameters(dstuParams, bigEndian);
 
             ECPoint q = Dstu4145PointEncoder.DecodePoint(ecDomain.Curve, key.GetOctets(), bigEndian);
 
