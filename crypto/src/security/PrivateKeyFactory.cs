@@ -450,17 +450,19 @@ namespace Org.BouncyCastle.Security
 
             /*
              * bc-java's provider writes X9.62 parameters here (a bare curve OID, or explicit X9ECParameters), and
-             * reads those as well as Dstu4145Params, so we accept all three.
+             * reads those as well as Dstu4145Params, so we accept all three. Unlike bc-java, a bare OID must name a
+             * DSTU 4145 curve.
              */
             ECDomainParameters ecDomain;
             if (paramsObject is DerObjectIdentifier namedCurve)
             {
-                ecDomain = Dstu4145NamedCurves.GetByOid(namedCurve) ?? ECNamedDomainParameters.LookupOid(namedCurve);
+                ecDomain = Dstu4145Utilities.GetNamedDomainParameters(namedCurve);
             }
             else if (paramsObject is Asn1Sequence seq && seq.Count > 0 && seq[0] is DerInteger)
             {
                 // X9ECParameters starts with a version INTEGER; Dstu4145Params never does
                 ecDomain = ECDomainParameters.FromX9ECParameters(X9ECParameters.GetInstance(seq));
+                Dstu4145Utilities.CheckBinaryCurve(ecDomain.Curve);
             }
             else
             {
