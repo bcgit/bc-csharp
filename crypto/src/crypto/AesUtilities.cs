@@ -12,14 +12,21 @@ namespace Org.BouncyCastle.Crypto
         public static IBlockCipher CreateEngine()
         {
 #if NETCOREAPP3_0_OR_GREATER
-            if (IsHardwareAccelerated)
+            if (AesEngine_X86.IsSupported)
                 return new AesEngine_X86();
+#endif
+#if NET5_0_OR_GREATER
+            if (AesEngine_Arm.IsSupported)
+                return new AesEngine_Arm();
 #endif
 
             return new AesEngine();
         }
 
-#if NETCOREAPP3_0_OR_GREATER
+#if NET5_0_OR_GREATER
+        /// <summary>Gets a value indicating whether this is hardware accelerated.</summary>
+        public static bool IsHardwareAccelerated => AesEngine_X86.IsSupported || AesEngine_Arm.IsSupported;
+#elif NETCOREAPP3_0_OR_GREATER
         /// <summary>Gets a value indicating whether this is hardware accelerated.</summary>
         public static bool IsHardwareAccelerated => AesEngine_X86.IsSupported;
 #else
