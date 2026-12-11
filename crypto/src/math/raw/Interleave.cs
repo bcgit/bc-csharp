@@ -3,6 +3,12 @@ using System.Diagnostics;
 #if NETCOREAPP3_0_OR_GREATER
 using System.Runtime.Intrinsics.X86;
 #endif
+#if NET5_0_OR_GREATER
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
+using ArmAes = System.Runtime.Intrinsics.Arm.Aes;
+#endif
 
 namespace Org.BouncyCastle.Math.Raw
 {
@@ -54,6 +60,13 @@ namespace Org.BouncyCastle.Math.Raw
                     |         Bmi2.ParallelBitDeposit(x      , 0x55555555U);
             }
 #endif
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+            {
+                var X = Vector64.CreateScalar((ulong)x);
+                return ArmAes.PolynomialMultiplyWideningLower(X, X).ToScalar();
+            }
+#endif
 
             // "shuffle" low half to even bits and high half to odd bits
             x = Bits.BitPermuteStep(x, 0x0000FF00U, 8);
@@ -71,6 +84,16 @@ namespace Org.BouncyCastle.Math.Raw
             {
                 z[zOff    ] = Bmi2.X64.ParallelBitDeposit(x      , 0x5555555555555555UL);
                 z[zOff + 1] = Bmi2.X64.ParallelBitDeposit(x >> 32, 0x5555555555555555UL);
+                return;
+            }
+#endif
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+            {
+                var X = Vector64.CreateScalar(x);
+                var Z = ArmAes.PolynomialMultiplyWideningLower(X, X);
+                z[zOff    ] = Z.GetElement(0);
+                z[zOff + 1] = Z.GetElement(1);
                 return;
             }
 #endif
@@ -97,6 +120,16 @@ namespace Org.BouncyCastle.Math.Raw
                 return;
             }
 #endif
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+            {
+                var X = Vector64.CreateScalar(x);
+                var Z = ArmAes.PolynomialMultiplyWideningLower(X, X);
+                z[0] = Z.GetElement(0);
+                z[1] = Z.GetElement(1);
+                return;
+            }
+#endif
 
             // "shuffle" low half to even bits and high half to odd bits
             x = Bits.BitPermuteStep(x, 0x00000000FFFF0000UL, 16);
@@ -112,6 +145,14 @@ namespace Org.BouncyCastle.Math.Raw
 
         internal static void Expand64To128(ulong[] xs, int xsOff, int xsLen, ulong[] zs, int zsOff)
         {
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+            {
+                Expand64To128(xs.AsSpan(xsOff, xsLen), zs.AsSpan(zsOff, xsLen << 1));
+                return;
+            }
+#endif
+
             int xsPos = xsLen, zsPos = zsOff + (xsLen << 1);
             while (--xsPos >= 0)
             {
@@ -125,10 +166,45 @@ namespace Org.BouncyCastle.Math.Raw
         {
             int xsPos = xs.Length, zsPos = xs.Length << 1;
             Debug.Assert(!zs[xsPos..zsPos].Overlaps(xs));
+
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled &&
+                Org.BouncyCastle.Runtime.Intrinsics.Vector.IsPacked)
+            {
+                Expand64To128Arm(xs, zs);
+                return;
+            }
+#endif
+
             while (--xsPos >= 0)
             {
                 zsPos -= 2;
                 Expand64To128(xs[xsPos], zs[zsPos..]);
+            }
+        }
+#endif
+
+#if NET5_0_OR_GREATER
+        private static void Expand64To128Arm(ReadOnlySpan<ulong> xs, Span<ulong> zs)
+        {
+            // Downwards, reading each input pair before writing its output, so zs may start at xs (in place).
+            int xsPos = xs.Length;
+            if ((xsPos & 1) != 0)
+            {
+                --xsPos;
+                var X = Vector64.CreateScalar(xs[xsPos]);
+                MemoryMarshal.Cast<ulong, Vector128<ulong>>(zs.Slice(xsPos << 1, 2))[0] =
+                    ArmAes.PolynomialMultiplyWideningLower(X, X);
+            }
+            while (xsPos > 0)
+            {
+                xsPos -= 2;
+                var X = MemoryMarshal.Cast<ulong, Vector128<ulong>>(xs.Slice(xsPos, 2))[0];
+                var Z0 = ArmAes.PolynomialMultiplyWideningLower(X.GetLower(), X.GetLower());
+                var Z1 = ArmAes.PolynomialMultiplyWideningUpper(X, X);
+                var Z = MemoryMarshal.Cast<ulong, Vector128<ulong>>(zs.Slice(xsPos << 1, 4));
+                Z[0] = Z0;
+                Z[1] = Z1;
             }
         }
 #endif
@@ -140,6 +216,15 @@ namespace Org.BouncyCastle.Math.Raw
             {
                 low  = Bmi2.X64.ParallelBitDeposit(x >> 32, 0xAAAAAAAAAAAAAAAAUL);
                 return Bmi2.X64.ParallelBitDeposit(x      , 0xAAAAAAAAAAAAAAAAUL);
+            }
+#endif
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+            {
+                var X = Vector64.CreateScalar(x);
+                var Z = ArmAes.PolynomialMultiplyWideningLower(X, X);
+                low  = Z.GetElement(1) << 1;
+                return Z.GetElement(0) << 1;
             }
 #endif
 
