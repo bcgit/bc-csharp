@@ -78,6 +78,36 @@ namespace Org.BouncyCastle.Crypto.Tests
             }
         }
 
+        [TestCase(128, true)]
+        [TestCase(192, true)]
+        [TestCase(256, true)]
+        [TestCase(128, false)]
+        [TestCase(192, false)]
+        [TestCase(256, false)]
+        public void FourBlocks(int keySize, bool forEncryption)
+        {
+            byte[] data = new byte[64];
+            byte[] fourBlockOutput = new byte[64];
+            byte[] singleBlockOutput = new byte[64];
+
+            for (int i = 0; i < 100; ++i)
+            {
+                Random.NextBytes(data);
+
+                var engine = new AesEngine_Arm();
+                engine.Init(forEncryption, KeyParameter.Create(keySize / 8, Random, SecureRandom.Fill));
+
+                engine.ProcessFourBlocks(data, fourBlockOutput);
+
+                for (int j = 0; j < 64; j += 16)
+                {
+                    engine.ProcessBlock(data, j, singleBlockOutput, j);
+                }
+
+                Assert.IsTrue(Arrays.AreEqual(singleBlockOutput, fourBlockOutput));
+            }
+        }
+
         [Test]
         public void InvalidKeyLength()
         {
@@ -90,6 +120,7 @@ namespace Org.BouncyCastle.Crypto.Tests
         {
             var engine = new AesEngine_Arm();
             Assert.Throws<InvalidOperationException>(() => engine.ProcessBlock(new byte[16], 0, new byte[16], 0));
+            Assert.Throws<InvalidOperationException>(() => engine.ProcessFourBlocks(new byte[64], new byte[64]));
         }
     }
 }
