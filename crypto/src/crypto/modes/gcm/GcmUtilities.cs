@@ -7,6 +7,10 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 #endif
+#if NET5_0_OR_GREATER
+using AdvSimd = System.Runtime.Intrinsics.Arm.AdvSimd;
+using ArmAes = System.Runtime.Intrinsics.Arm.Aes;
+#endif
 
 using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Math.Raw;
@@ -197,6 +201,57 @@ namespace Org.BouncyCastle.Crypto.Modes.Gcm
             Z0 = Pclmulqdq.CarrylessMultiply(X, X, 0x00);
             Z2 = Pclmulqdq.CarrylessMultiply(X, X, 0x11);
         }
+
+#if NET5_0_OR_GREATER
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Vector128<ulong> MultiplyArm(Vector128<ulong> X, Vector128<ulong> Y)
+        {
+            MultiplyExtArm(X, Y, out var Z0, out var Z1, out var Z2);
+            return Reduce3Arm(Z0, Z1, Z2);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void MultiplyExtArm(Vector128<ulong> X, Vector128<ulong> Y, out Vector128<ulong> Z0,
+            out Vector128<ulong> Z1, out Vector128<ulong> Z2)
+        {
+            if (!Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+                throw new PlatformNotSupportedException(nameof(MultiplyExtArm));
+
+            var X0 = X.GetLower();
+            var X1 = X.GetUpper();
+            var Y0 = Y.GetLower();
+            var Y1 = Y.GetUpper();
+
+            Z0 =             ArmAes.PolynomialMultiplyWideningLower(X0, Y0);
+            Z1 = AdvSimd.Xor(ArmAes.PolynomialMultiplyWideningLower(X0, Y1),
+                             ArmAes.PolynomialMultiplyWideningLower(X1, Y0));
+            Z2 =             ArmAes.PolynomialMultiplyWideningUpper(X, Y);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Vector128<ulong> Reduce3Arm(Vector128<ulong> Z0, Vector128<ulong> Z1, Vector128<ulong> Z2)
+        {
+            if (!Org.BouncyCastle.Runtime.Intrinsics.Arm.AdvSimd.IsEnabled)
+                throw new PlatformNotSupportedException(nameof(Reduce3Arm));
+
+            var Zero = Vector128<ulong>.Zero;
+            Z0 = AdvSimd.Xor(Z0, AdvSimd.ExtractVector128(Zero, Z1, 1));
+            Z2 = AdvSimd.Xor(Z2, AdvSimd.ExtractVector128(Z1, Zero, 1));
+            return Reduce2(Z0, Z2);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Vector128<ulong> SquareArm(Vector128<ulong> X)
+        {
+            if (!Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+                throw new PlatformNotSupportedException(nameof(SquareArm));
+
+            var X0 = X.GetLower();
+            var Z0 = ArmAes.PolynomialMultiplyWideningLower(X0, X0);
+            var Z2 = ArmAes.PolynomialMultiplyWideningUpper(X, X);
+            return Reduce2(Z0, Z2);
+        }
+#endif
 #endif
 
         internal static void MultiplyP7(ref FieldElement x)

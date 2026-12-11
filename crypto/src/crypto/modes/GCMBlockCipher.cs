@@ -7,6 +7,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 #endif
+#if NET5_0_OR_GREATER
+using AdvSimd = System.Runtime.Intrinsics.Arm.AdvSimd;
+#endif
 
 #if NETCOREAPP3_0_OR_GREATER
 using Org.BouncyCastle.Crypto.Engines;
@@ -40,10 +43,26 @@ namespace Org.BouncyCastle.Crypto.Modes
         private static readonly Vector128<byte> ReverseBytesMask =
             Vector128.Create((byte)15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
 
-        private static bool IsFourWaySupported =>
+        private static bool IsFourWaySupported => IsFourWaySupportedX86 || IsFourWaySupportedArm;
+
+        private static bool IsFourWaySupportedX86 =>
             Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq.IsEnabled &&
             Org.BouncyCastle.Runtime.Intrinsics.X86.Ssse3.IsEnabled &&
             Org.BouncyCastle.Runtime.Intrinsics.Vector.IsPacked;
+
+        private static bool IsFourWaySupportedArm =>
+            Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled &&
+            Org.BouncyCastle.Runtime.Intrinsics.Arm.AdvSimd.IsEnabled &&
+            Org.BouncyCastle.Runtime.Intrinsics.Vector.IsPackedLittleEndian;
+#endif
+
+#if NET5_0_OR_GREATER
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector128<byte> ReverseBytesArm(Vector128<byte> x)
+        {
+            var t = AdvSimd.ReverseElement8(x.AsUInt64()).AsByte();
+            return AdvSimd.ExtractVector128(t, t, 8);
+        }
 #endif
 
         internal static IGcmMultiplier CreateGcmMultiplier()
@@ -235,12 +254,23 @@ namespace Org.BouncyCastle.Crypto.Modes
                 exp = null;
 
 #if NETCOREAPP3_0_OR_GREATER
-                if (IsFourWaySupported)
+                if (IsFourWaySupportedX86)
                 {
                     var H1 = GcmUtilities.Load(H);
                     var H2 = GcmUtilities.Square(H1);
                     var H3 = GcmUtilities.Multiply(H1, H2);
                     var H4 = GcmUtilities.Square(H2);
+
+                    HPow = new[]{ H4, H3, H2, H1 };
+                }
+#endif
+#if NET5_0_OR_GREATER
+                if (IsFourWaySupportedArm)
+                {
+                    var H1 = GcmUtilities.Load(H);
+                    var H2 = GcmUtilities.SquareArm(H1);
+                    var H3 = GcmUtilities.MultiplyArm(H1, H2);
+                    var H4 = GcmUtilities.SquareArm(H2);
 
                     HPow = new[]{ H4, H3, H2, H1 };
                 }
@@ -1318,8 +1348,20 @@ namespace Org.BouncyCastle.Crypto.Modes
 #if NETCOREAPP3_0_OR_GREATER
         private void DecryptBlocks4(ref ReadOnlySpan<byte> input, ref Span<byte> output, int limit)
         {
-            if (!IsFourWaySupported)
-                throw new PlatformNotSupportedException(nameof(DecryptBlocks4));
+#if NET5_0_OR_GREATER
+            if (IsFourWaySupportedArm)
+            {
+                DecryptBlocks4Arm(ref input, ref output, limit);
+                return;
+            }
+#endif
+            DecryptBlocks4X86(ref input, ref output, limit);
+        }
+
+        private void DecryptBlocks4X86(ref ReadOnlySpan<byte> input, ref Span<byte> output, int limit)
+        {
+            if (!IsFourWaySupportedX86)
+                throw new PlatformNotSupportedException(nameof(DecryptBlocks4X86));
             if (limit < BlockSize * 4)
                 throw new ArgumentOutOfRangeException(nameof(limit));
 
@@ -1391,6 +1433,90 @@ namespace Org.BouncyCastle.Crypto.Modes
             }
 
             S128 = Ssse3.Shuffle(S128, ReverseBytesMask);
+#if NET8_0_OR_GREATER
+            MemoryMarshal.Write(S.AsSpan(), in S128);
+#else
+            MemoryMarshal.Write(S.AsSpan(), ref S128);
+#endif
+        }
+#endif
+
+#if NET5_0_OR_GREATER
+        private void DecryptBlocks4Arm(ref ReadOnlySpan<byte> input, ref Span<byte> output, int limit)
+        {
+            if (!IsFourWaySupportedArm)
+                throw new PlatformNotSupportedException(nameof(DecryptBlocks4Arm));
+            if (limit < BlockSize * 4)
+                throw new ArgumentOutOfRangeException(nameof(limit));
+
+            var HPowBound = HPow[3];
+
+            Span<Vector128<byte>> counters = stackalloc Vector128<byte>[4];
+            var ctrBlocks = MemoryMarshal.AsBytes(counters);
+
+            Vector128<byte> S128 = MemoryMarshal.Read<Vector128<byte>>(S.AsSpan());
+            S128 = ReverseBytesArm(S128);
+
+            while (input.Length >= limit)
+            {
+                var inputBound = input[BlockSize * 4 - 1];
+                var outputBound = output[BlockSize * 4 - 1];
+
+                GetNextCtrBlocks4Arm(ctrBlocks);
+
+                var c0 = MemoryMarshal.Read<Vector128<byte>>(input);
+                var c1 = MemoryMarshal.Read<Vector128<byte>>(input[BlockSize..]);
+                var c2 = MemoryMarshal.Read<Vector128<byte>>(input[(BlockSize * 2)..]);
+                var c3 = MemoryMarshal.Read<Vector128<byte>>(input[(BlockSize * 3)..]);
+
+                var p0 = AdvSimd.Xor(c0, counters[0]);
+                var p1 = AdvSimd.Xor(c1, counters[1]);
+                var p2 = AdvSimd.Xor(c2, counters[2]);
+                var p3 = AdvSimd.Xor(c3, counters[3]);
+
+#if NET8_0_OR_GREATER
+                MemoryMarshal.Write(output, in p0);
+                MemoryMarshal.Write(output[BlockSize..], in p1);
+                MemoryMarshal.Write(output[(BlockSize * 2)..], in p2);
+                MemoryMarshal.Write(output[(BlockSize * 3)..], in p3);
+#else
+                MemoryMarshal.Write(output, ref p0);
+                MemoryMarshal.Write(output[BlockSize..], ref p1);
+                MemoryMarshal.Write(output[(BlockSize * 2)..], ref p2);
+                MemoryMarshal.Write(output[(BlockSize * 3)..], ref p3);
+#endif
+
+                input = input[(BlockSize * 4)..];
+                output = output[(BlockSize * 4)..];
+
+                var d0 = ReverseBytesArm(c0);
+                var d1 = ReverseBytesArm(c1);
+                var d2 = ReverseBytesArm(c2);
+                var d3 = ReverseBytesArm(c3);
+
+                d0 = AdvSimd.Xor(d0, S128);
+
+                GcmUtilities.MultiplyExtArm(d0.AsUInt64(), HPow[0], out var U0, out var U1, out var U2);
+                GcmUtilities.MultiplyExtArm(d1.AsUInt64(), HPow[1], out var V0, out var V1, out var V2);
+                GcmUtilities.MultiplyExtArm(d2.AsUInt64(), HPow[2], out var W0, out var W1, out var W2);
+                GcmUtilities.MultiplyExtArm(d3.AsUInt64(), HPow[3], out var X0, out var X1, out var X2);
+
+                U0 = AdvSimd.Xor(U0, V0);
+                U1 = AdvSimd.Xor(U1, V1);
+                U2 = AdvSimd.Xor(U2, V2);
+
+                U0 = AdvSimd.Xor(U0, W0);
+                U1 = AdvSimd.Xor(U1, W1);
+                U2 = AdvSimd.Xor(U2, W2);
+
+                U0 = AdvSimd.Xor(U0, X0);
+                U1 = AdvSimd.Xor(U1, X1);
+                U2 = AdvSimd.Xor(U2, X2);
+
+                S128 = GcmUtilities.Reduce3Arm(U0, U1, U2).AsByte();
+            }
+
+            S128 = ReverseBytesArm(S128);
 #if NET8_0_OR_GREATER
             MemoryMarshal.Write(S.AsSpan(), in S128);
 #else
@@ -1544,8 +1670,20 @@ namespace Org.BouncyCastle.Crypto.Modes
 #if NETCOREAPP3_0_OR_GREATER
         private void EncryptBlocks4(ref ReadOnlySpan<byte> input, ref Span<byte> output)
         {
-            if (!IsFourWaySupported)
-                throw new PlatformNotSupportedException(nameof(EncryptBlocks4));
+#if NET5_0_OR_GREATER
+            if (IsFourWaySupportedArm)
+            {
+                EncryptBlocks4Arm(ref input, ref output);
+                return;
+            }
+#endif
+            EncryptBlocks4X86(ref input, ref output);
+        }
+
+        private void EncryptBlocks4X86(ref ReadOnlySpan<byte> input, ref Span<byte> output)
+        {
+            if (!IsFourWaySupportedX86)
+                throw new PlatformNotSupportedException(nameof(EncryptBlocks4X86));
 
             var HPowBound = HPow[3];
 
@@ -1622,6 +1760,87 @@ namespace Org.BouncyCastle.Crypto.Modes
         }
 #endif
 
+#if NET5_0_OR_GREATER
+        private void EncryptBlocks4Arm(ref ReadOnlySpan<byte> input, ref Span<byte> output)
+        {
+            if (!IsFourWaySupportedArm)
+                throw new PlatformNotSupportedException(nameof(EncryptBlocks4Arm));
+
+            var HPowBound = HPow[3];
+
+            Span<Vector128<byte>> counters = stackalloc Vector128<byte>[4];
+            var ctrBlocks = MemoryMarshal.AsBytes(counters);
+
+            Vector128<byte> S128 = MemoryMarshal.Read<Vector128<byte>>(S.AsSpan());
+            S128 = ReverseBytesArm(S128);
+
+            while (input.Length >= BlockSize * 4)
+            {
+                var outputBound = output[BlockSize * 4 - 1];
+
+                GetNextCtrBlocks4Arm(ctrBlocks);
+
+                var p0 = MemoryMarshal.Read<Vector128<byte>>(input);
+                var p1 = MemoryMarshal.Read<Vector128<byte>>(input[BlockSize..]);
+                var p2 = MemoryMarshal.Read<Vector128<byte>>(input[(BlockSize * 2)..]);
+                var p3 = MemoryMarshal.Read<Vector128<byte>>(input[(BlockSize * 3)..]);
+
+                var c0 = AdvSimd.Xor(p0, counters[0]);
+                var c1 = AdvSimd.Xor(p1, counters[1]);
+                var c2 = AdvSimd.Xor(p2, counters[2]);
+                var c3 = AdvSimd.Xor(p3, counters[3]);
+
+#if NET8_0_OR_GREATER
+                MemoryMarshal.Write(output, in c0);
+                MemoryMarshal.Write(output[BlockSize..], in c1);
+                MemoryMarshal.Write(output[(BlockSize * 2)..], in c2);
+                MemoryMarshal.Write(output[(BlockSize * 3)..], in c3);
+#else
+                MemoryMarshal.Write(output, ref c0);
+                MemoryMarshal.Write(output[BlockSize..], ref c1);
+                MemoryMarshal.Write(output[(BlockSize * 2)..], ref c2);
+                MemoryMarshal.Write(output[(BlockSize * 3)..], ref c3);
+#endif
+
+                input = input[(BlockSize * 4)..];
+                output = output[(BlockSize * 4)..];
+
+                var d0 = ReverseBytesArm(c0);
+                var d1 = ReverseBytesArm(c1);
+                var d2 = ReverseBytesArm(c2);
+                var d3 = ReverseBytesArm(c3);
+
+                d0 = AdvSimd.Xor(d0, S128);
+
+                GcmUtilities.MultiplyExtArm(d0.AsUInt64(), HPow[0], out var U0, out var U1, out var U2);
+                GcmUtilities.MultiplyExtArm(d1.AsUInt64(), HPow[1], out var V0, out var V1, out var V2);
+                GcmUtilities.MultiplyExtArm(d2.AsUInt64(), HPow[2], out var W0, out var W1, out var W2);
+                GcmUtilities.MultiplyExtArm(d3.AsUInt64(), HPow[3], out var X0, out var X1, out var X2);
+
+                U0 = AdvSimd.Xor(U0, V0);
+                U1 = AdvSimd.Xor(U1, V1);
+                U2 = AdvSimd.Xor(U2, V2);
+
+                U0 = AdvSimd.Xor(U0, W0);
+                U1 = AdvSimd.Xor(U1, W1);
+                U2 = AdvSimd.Xor(U2, W2);
+
+                U0 = AdvSimd.Xor(U0, X0);
+                U1 = AdvSimd.Xor(U1, X1);
+                U2 = AdvSimd.Xor(U2, X2);
+
+                S128 = GcmUtilities.Reduce3Arm(U0, U1, U2).AsByte();
+            }
+
+            S128 = ReverseBytesArm(S128);
+#if NET8_0_OR_GREATER
+            MemoryMarshal.Write(S.AsSpan(), in S128);
+#else
+            MemoryMarshal.Write(S.AsSpan(), ref S128);
+#endif
+        }
+#endif
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void GetNextCtrBlock(Span<byte> block)
         {
@@ -1679,6 +1898,36 @@ namespace Org.BouncyCastle.Crypto.Modes
             Pack.UInt32_To_BE(counter4, counter, 12);
             cipher.ProcessBlock(counter, blocks[(BlockSize * 3)..]);
         }
+
+#if NET5_0_OR_GREATER
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void GetNextCtrBlocks4Arm(Span<byte> blocks)
+        {
+            if (!(AesEngine_Arm.IsSupported && cipher is AesEngine_Arm arm))
+            {
+                GetNextCtrBlocks4(blocks);
+                return;
+            }
+
+            uint counter0 = counter32;
+            uint counter1 = counter0 + 1U;
+            uint counter2 = counter0 + 2U;
+            uint counter3 = counter0 + 3U;
+            uint counter4 = counter0 + 4U;
+            counter32 = counter4;
+
+            counter.CopyTo(blocks);
+            counter.CopyTo(blocks[BlockSize..]);
+            counter.CopyTo(blocks[(BlockSize * 2)..]);
+            Pack.UInt32_To_BE(counter4, counter, 12);
+            Pack.UInt32_To_BE(counter1, blocks[12..]);
+            Pack.UInt32_To_BE(counter2, blocks[28..]);
+            Pack.UInt32_To_BE(counter3, blocks[44..]);
+            counter.CopyTo(blocks[(BlockSize * 3)..]);
+
+            arm.ProcessFourBlocks(blocks, blocks);
+        }
+#endif
 
         private void ProcessPartial(Span<byte> partialBlock, Span<byte> output)
         {
