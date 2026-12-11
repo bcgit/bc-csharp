@@ -23,13 +23,15 @@ namespace Org.BouncyCastle.Math.BinPoly.Scalar
         // Karatsuba cutoff (in machine words). Below this, the leaf multiply (the scalar
         // ImplMul) is called directly via ImplLeaf; above it, ImplKaratsuba recurses by
         // halving. Must be >= 2 for recursion termination (see X86.V128.Large for the
-        // rationale). Empirically tuned at 8 for an earlier table-based scalar leaf (probe
-        // with DOTNET_EnableHWIntrinsic=0) and not yet re-tuned for the CLMul leaf; full
-        // tuning history is in the project_binpoly_followups memory.
+        // rationale). Tuned for the CLMul leaf over 3-9 words (binary curves) and 193-901
+        // words (BIKE, HQC) on .NET 6 x64 (PCLMULQDQ disabled) and .NET Framework x64 and
+        // x86: cutoffs of 2-3 were 20-90% slower, 12-16 up to 40% slower on the large sizes,
+        // and 4-8 within about 10% of each other. 32-bit processes (Mul32-based leaf) had the
+        // same optimum, so there is no separate value for them.
         //
         // Exposed as 'internal' so Backend.CreateBinPolyMul can use it to pick Medium vs
         // Large at dispatch time.
-        internal const int KaratsubaCutoff = 8;
+        internal const int KaratsubaCutoff = 6;
 
         internal Large(int n, IReduce reduce)
             : base(n, reduce)
