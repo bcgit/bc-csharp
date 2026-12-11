@@ -185,6 +185,11 @@ namespace Org.BouncyCastle.Utilities
         [CLSCompliant(false)]
         public static uint Reverse(uint i)
         {
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.ArmBase.IsEnabled)
+                return System.Runtime.Intrinsics.Arm.ArmBase.ReverseElementBits(i);
+#endif
+
             i = Bits.BitPermuteStepSimple(i, 0x55555555U, 1);
             i = Bits.BitPermuteStepSimple(i, 0x33333333U, 2);
             i = Bits.BitPermuteStepSimple(i, 0x0F0F0F0FU, 4);

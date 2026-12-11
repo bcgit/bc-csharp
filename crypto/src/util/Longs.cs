@@ -179,6 +179,11 @@ namespace Org.BouncyCastle.Utilities
         [CLSCompliant(false)]
         public static ulong Reverse(ulong i)
         {
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.ArmBase.Arm64.IsEnabled)
+                return System.Runtime.Intrinsics.Arm.ArmBase.Arm64.ReverseElementBits(i);
+#endif
+
             i = Bits.BitPermuteStepSimple(i, 0x5555555555555555UL, 1);
             i = Bits.BitPermuteStepSimple(i, 0x3333333333333333UL, 2);
             i = Bits.BitPermuteStepSimple(i, 0x0F0F0F0F0F0F0F0FUL, 4);

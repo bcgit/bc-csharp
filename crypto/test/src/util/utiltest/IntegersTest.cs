@@ -85,6 +85,27 @@ namespace Org.BouncyCastle.Utilities.UtilTests
             }
         }
 
+        [Test]
+        public void Reverse()
+        {
+            for (int i = 0; i < 32; ++i)
+            {
+                Assert.AreEqual(1U << (31 - i), Integers.Reverse(1U << i));
+                Assert.AreEqual(~(1U << (31 - i)), Integers.Reverse(~(1U << i)));
+            }
+
+            Random random = new Random();
+
+            for (int round = 0; round < 1000; ++round)
+            {
+                uint x = ((uint)random.Next() << 16) ^ (uint)random.Next();
+                uint expected = SimpleReverse(x);
+
+                Assert.AreEqual(expected, Integers.Reverse(x));
+                Assert.AreEqual((int)expected, Integers.Reverse((int)x));
+            }
+        }
+
         private static int SimpleBitCount(int n, int lo, int hi)
         {
             int count = 0;
@@ -93,6 +114,16 @@ namespace Org.BouncyCastle.Utilities.UtilTests
                 count += (n >> i) & 1;
             }
             return count;
+        }
+
+        private static uint SimpleReverse(uint x)
+        {
+            uint z = 0U;
+            for (int i = 0; i < 32; ++i)
+            {
+                z |= ((x >> i) & 1U) << (31 - i);
+            }
+            return z;
         }
     }
 }
