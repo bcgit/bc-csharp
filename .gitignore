@@ -21,6 +21,7 @@ _Resharper*/
 .idea/
 .store/
 .vs/
+.vscode/
 BC_codesign.p12
 BC_password.txt
 CLAUDE.local.md
