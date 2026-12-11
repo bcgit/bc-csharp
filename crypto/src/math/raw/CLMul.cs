@@ -1,28 +1,54 @@
 ﻿using System;
+#if NETCOREAPP3_0_OR_GREATER
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+#endif
 
 using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Math.Raw
 {
     /// <summary>
-    /// Constant-time carryless multiplication (multiplication in <c>GF(2)[x]</c>) of machine words, for platforms
-    /// without a carryless-multiply instruction.
+    /// Constant-time carryless multiplication (multiplication in <c>GF(2)[x]</c>) of machine words.
     /// </summary>
     /// <remarks>
+    /// <para>May use a hardware carryless-multiply instruction where one is available (and useful), otherwise the
+    /// software method below.</para>
     /// <para>Each operand is split by bit position mod 4 into four classes, and pairs of classes are multiplied as
-    /// integers ("multiplication with holes", as in BearSSL's ghash_ctmul). In the product of two classes the useful
-    /// bits form a single class, and each one holds the parity of the number of bit pairs summing to its position. As
-    /// long as that number is below 16 it fits in the 3 unused bits above its position, so it cannot carry into the next
-    /// useful bit.</para>
-    /// <para>There are no secret-dependent branches or memory accesses; timing relies on integer multiplication being
-    /// constant-time. In a 32-bit process a 64x64-bit multiply is a runtime helper call, so 32x32 -> 64-bit multiplies
-    /// are used there instead.</para>
+    /// integers ("multiplication with holes"). In the product of two classes the useful bits form a single class, and
+    /// each one holds the parity of the number of bit pairs summing to its position. As long as that number is below
+    /// 16 it fits in the 3 unused bits above its position, so it cannot carry into the next useful bit. In a 32-bit
+    /// process a 64x64-bit multiply is a runtime helper call, so 32x32 -> 64-bit multiplies are used there
+    /// instead.</para>
+    /// <para>There are no secret-dependent branches or memory accesses; constant-time behaviour relies on the
+    /// underlying instruction (integer multiplication in the software method) being constant-time.</para>
     /// </remarks>
     internal static class CLMul
     {
         /// <summary>The full 128-bit carryless product of <paramref name="x"/> and <paramref name="y"/>.</summary>
         internal static void Mul64(ulong x, ulong y, out ulong zLo, out ulong zHi)
         {
+#if NETCOREAPP3_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq.IsEnabled)
+            {
+                var Z = System.Runtime.Intrinsics.X86.Pclmulqdq.CarrylessMultiply(
+                    Vector128.CreateScalar(x), Vector128.CreateScalar(y), 0x00);
+                zLo = Z.GetElement(0);
+                zHi = Z.GetElement(1);
+                return;
+            }
+#endif
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+            {
+                var Z = System.Runtime.Intrinsics.Arm.Aes.PolynomialMultiplyWideningLower(
+                    Vector64.Create(x), Vector64.Create(y));
+                zLo = Z.GetElement(0);
+                zHi = Z.GetElement(1);
+                return;
+            }
+#endif
+
             if (IntPtr.Size >= 8)
             {
                 zLo = Mul64Low(x, y);
@@ -51,6 +77,35 @@ namespace Org.BouncyCastle.Math.Raw
         internal static void Mul128(ulong x0, ulong x1, ulong y0, ulong y1,
             out ulong z0, out ulong z1, out ulong z2, out ulong z3)
         {
+#if NETCOREAPP3_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq.IsEnabled)
+            {
+                var X = Vector128.Create(x0, x1);
+                var Y = Vector128.Create(y0, y1);
+                var L = System.Runtime.Intrinsics.X86.Pclmulqdq.CarrylessMultiply(X, Y, 0x00);
+                var H = System.Runtime.Intrinsics.X86.Pclmulqdq.CarrylessMultiply(X, Y, 0x11);
+                var M = System.Runtime.Intrinsics.X86.Pclmulqdq.CarrylessMultiply(
+                    Vector128.CreateScalar(x0 ^ x1), Vector128.CreateScalar(y0 ^ y1), 0x00);
+
+                KaratsubaCombine(L, H, M, out z0, out z1, out z2, out z3);
+                return;
+            }
+#endif
+#if NET5_0_OR_GREATER
+            if (Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled)
+            {
+                var X = Vector128.Create(x0, x1);
+                var Y = Vector128.Create(y0, y1);
+                var L = System.Runtime.Intrinsics.Arm.Aes.PolynomialMultiplyWideningLower(X.GetLower(), Y.GetLower());
+                var H = System.Runtime.Intrinsics.Arm.Aes.PolynomialMultiplyWideningUpper(X, Y);
+                var M = System.Runtime.Intrinsics.Arm.Aes.PolynomialMultiplyWideningLower(
+                    Vector64.Create(x0 ^ x1), Vector64.Create(y0 ^ y1));
+
+                KaratsubaCombine(L, H, M, out z0, out z1, out z2, out z3);
+                return;
+            }
+#endif
+
             if (IntPtr.Size < 8)
             {
                 // Out of line: the .NET Framework JIT keeps locals passed as out arguments in memory, and here that
@@ -59,7 +114,8 @@ namespace Org.BouncyCastle.Math.Raw
                 return;
             }
 
-            // Karatsuba over 64-bit words; as Mul64, but the three products share the operand reversals.
+            // Karatsuba over 64-bit words; as Mul64's software path, but the three products share the operand
+            // reversals.
             ulong x0r = Longs.Reverse(x0), x1r = Longs.Reverse(x1);
             ulong y0r = Longs.Reverse(y0), y1r = Longs.Reverse(y1);
 
@@ -75,6 +131,27 @@ namespace Org.BouncyCastle.Math.Raw
             z2 = l1 ^ hm;
             z3 = h1;
         }
+
+#if NETCOREAPP3_0_OR_GREATER
+        /// <summary>
+        /// Combine the Karatsuba products <c>L = x0 * y0</c>, <c>H = x1 * y1</c> and <c>M = (x0 ^ x1) * (y0 ^ y1)</c>
+        /// into <c>z3:z2:z1:z0</c>.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void KaratsubaCombine(Vector128<ulong> L, Vector128<ulong> H, Vector128<ulong> M,
+            out ulong z0, out ulong z1, out ulong z2, out ulong z3)
+        {
+            ulong l0 = L.GetElement(0), h0 = L.GetElement(1);
+            ulong l1 = H.GetElement(0), h1 = H.GetElement(1);
+            ulong lm = M.GetElement(0) ^ l0 ^ l1;
+            ulong hm = M.GetElement(1) ^ h0 ^ h1;
+
+            z0 = l0;
+            z1 = h0 ^ lm;
+            z2 = l1 ^ hm;
+            z3 = h1;
+        }
+#endif
 
         private static void ImplMul128Narrow(ulong x0, ulong x1, ulong y0, ulong y1,
             out ulong z0, out ulong z1, out ulong z2, out ulong z3)

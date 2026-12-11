@@ -6,18 +6,16 @@ using System.Runtime.Intrinsics.X86;
 namespace Org.BouncyCastle.Crypto.Modes.Gcm
 {
     /// <summary>
-    /// A GCM multiplier that computes the carry-less product directly (using x86 PCLMULQDQ where available), without
-    /// precomputed tables or secret-dependent table lookups.
+    /// A GCM multiplier that computes the carry-less product directly (using a hardware carry-less multiply where
+    /// available), without precomputed tables or secret-dependent table lookups.
     /// </summary>
     [Obsolete("Will be removed")]
     public class BasicGcmMultiplier
         : IGcmMultiplier
     {
-#if NETCOREAPP3_0_OR_GREATER
-        internal static bool IsHardwareAccelerated => Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq.IsEnabled;
-#else
-        internal static bool IsHardwareAccelerated => false;
-#endif
+        internal static bool IsHardwareAccelerated =>
+            Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq.IsEnabled ||
+            Org.BouncyCastle.Runtime.Intrinsics.Arm.Aes.IsEnabled;
 
         private GcmUtilities.FieldElement H;
 

@@ -5,9 +5,7 @@ using Org.BouncyCastle.Math.Raw;
 namespace Org.BouncyCastle.Math.BinPoly.Scalar
 {
     /// <summary>
-    /// Scalar leaf multiply for the non-CLMUL fallback backend, used when PCLMUL is not
-    /// available (<c>net461</c> / <c>netstandard2.0</c>, or <c>netcoreapp3+</c> with
-    /// PCLMULQDQ disabled). Arbitrary-degree Karatsuba with the constant-time 1x1 multiply
+    /// Leaf multiply for the scalar backend: arbitrary-degree Karatsuba over the 1x1 multiply
     /// <see cref="CLMul.Mul64"/>.
     /// </summary>
     /// <remarks>

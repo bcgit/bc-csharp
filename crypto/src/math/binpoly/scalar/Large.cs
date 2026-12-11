@@ -4,9 +4,8 @@ namespace Org.BouncyCastle.Math.BinPoly.Scalar
 {
     /// <summary>
     /// Sealed <see cref="IBinPolyMul"/> impl selected (alongside <see cref="Medium"/>) on the
-    /// scalar backend when PCLMUL is not available (<c>net461</c> / <c>netstandard2.0</c>,
-    /// or <c>netcoreapp3+</c> with PCLMULQDQ disabled). Picked for sizes at or above
-    /// <see cref="KaratsubaCutoff"/>; smaller sizes route to <see cref="Medium"/> instead.
+    /// scalar backend. Picked for sizes at or above <see cref="KaratsubaCutoff"/>; smaller sizes
+    /// route to <see cref="Medium"/> instead.
     /// Implements multiplication via an in-class Karatsuba recursion whose leaf is the
     /// scalar <see cref="Kernels.ImplMul"/>. The class name reflects the dispatch criterion
     /// (large operand size); the algorithm inside is Karatsuba.

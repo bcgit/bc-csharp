@@ -74,62 +74,23 @@ namespace Org.BouncyCastle.Crypto.Modes.Gcm
 
         internal static void Multiply(ref FieldElement x, ref FieldElement y)
         {
-            ulong z0, z1, z2;
+            // n1 is the low word of each operand. The results are copied because the .NET Framework JIT keeps locals
+            // passed as out arguments in memory.
+            CLMul.Mul128(x.n1, x.n0, y.n1, y.n0, out ulong p0, out ulong p1, out ulong p2, out ulong p3);
+            ulong t0 = p3, t1 = p2, t2 = p1, t3 = p0;
 
-#if NETCOREAPP3_0_OR_GREATER
-            if (Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq.IsEnabled)
-            {
-                var X = Vector128.Create(x.n1, x.n0);
-                var Y = Vector128.Create(y.n1, y.n0);
+            Debug.Assert(t0 >> 63 == 0);
 
-                var Z0 = Pclmulqdq.CarrylessMultiply(X, Y, 0x00);
-                var Z1 = Sse2.Xor(
-                    Pclmulqdq.CarrylessMultiply(X, Y, 0x01),
-                    Pclmulqdq.CarrylessMultiply(X, Y, 0x10));
-                var Z2 = Pclmulqdq.CarrylessMultiply(X, Y, 0x11);
+            t1 ^= t3 ^ (t3 >>  1) ^ (t3 >>  2) ^ (t3 >>  7);
+            t2 ^=      (t3 << 63) ^ (t3 << 62) ^ (t3 << 57);
 
-                Z0 = Sse2.Xor(Z0, Sse2.ShiftLeftLogical128BitLane (Z1, 8));
-                Z2 = Sse2.Xor(Z2, Sse2.ShiftRightLogical128BitLane(Z1, 8));
+            ulong z0 = (t0 << 1) | (t1 >> 63);
+            ulong z1 = (t1 << 1) | (t2 >> 63);
+            ulong z2 = (t2 << 1);
 
-                ulong t3 = Z0.GetElement(0);
-                ulong t2 = Z0.GetElement(1);
-                ulong t1 = Z2.GetElement(0);
-                ulong t0 = Z2.GetElement(1);
-
-                Debug.Assert(t0 >> 63 == 0);
-
-                t1 ^= t3 ^ (t3 >>  1) ^ (t3 >>  2) ^ (t3 >>  7);
-                t2 ^=      (t3 << 63) ^ (t3 << 62) ^ (t3 << 57);
-
-                z0 = (t0 << 1) | (t1 >> 63);
-                z1 = (t1 << 1) | (t2 >> 63);
-                z2 = (t2 << 1);
-
-                z0 ^= z2 ^ (z2 >>  1) ^ (z2 >>  2) ^ (z2 >>  7);
-//              z1 ^=      (z2 << 63) ^ (z2 << 62) ^ (z2 << 57);
-                z1 ^=                   (t2 << 63) ^ (t2 << 58);
-            }
-            else
-#endif
-            {
-                // Same as the PCLMULQDQ path above (n1 is the low word of each operand). The results are copied
-                // because the .NET Framework JIT keeps locals passed as out arguments in memory.
-                CLMul.Mul128(x.n1, x.n0, y.n1, y.n0, out ulong p0, out ulong p1, out ulong p2, out ulong p3);
-                ulong t0 = p3, t1 = p2, t2 = p1, t3 = p0;
-
-                Debug.Assert(t0 >> 63 == 0);
-
-                t1 ^= t3 ^ (t3 >>  1) ^ (t3 >>  2) ^ (t3 >>  7);
-                t2 ^=      (t3 << 63) ^ (t3 << 62) ^ (t3 << 57);
-
-                z0 = (t0 << 1) | (t1 >> 63);
-                z1 = (t1 << 1) | (t2 >> 63);
-                z2 = (t2 << 1);
-
-                z0 ^= z2 ^ (z2 >>  1) ^ (z2 >>  2) ^ (z2 >>  7);
-//              z1 ^=      (z2 << 63) ^ (z2 << 62) ^ (z2 << 57);
-                z1 ^=                   (t2 << 63) ^ (t2 << 58);
-            }
+            z0 ^= z2 ^ (z2 >>  1) ^ (z2 >>  2) ^ (z2 >>  7);
+//          z1 ^=      (z2 << 63) ^ (z2 << 62) ^ (z2 << 57);
+            z1 ^=                   (t2 << 63) ^ (t2 << 58);
 
             x.n0 = z0;
             x.n1 = z1;
