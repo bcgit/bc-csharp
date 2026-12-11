@@ -8,13 +8,12 @@ namespace Org.BouncyCastle.Math.BinPoly.Scalar
     /// or <c>netcoreapp3+</c> with PCLMULQDQ disabled). Picked for sizes at or above
     /// <see cref="KaratsubaCutoff"/>; smaller sizes route to <see cref="Medium"/> instead.
     /// Implements multiplication via an in-class Karatsuba recursion whose leaf is the
-    /// scalar 16-entry-table <see cref="Kernels.ImplMul"/>. The class name reflects the
-    /// dispatch criterion (large operand size); the algorithm inside is Karatsuba.
+    /// scalar <see cref="Kernels.ImplMul"/>. The class name reflects the dispatch criterion
+    /// (large operand size); the algorithm inside is Karatsuba.
     /// </summary>
     /// <remarks>
     /// <para>There is no scalar analogue of the X86.V128 size-N or block kernels — the
-    /// scalar leaf is always <see cref="Kernels.ImplMul"/>. The cache-timing side channel
-    /// inherent to the scalar fallback is documented on <see cref="BinPolyMulBase"/>.</para>
+    /// scalar leaf is always <see cref="Kernels.ImplMul"/>.</para>
     /// <para>The recursion's scratch buffer is allocated per <see cref="Multiply"/> call and
     /// threaded through as a parameter, so instances are safe to use concurrently.</para>
     /// </remarks>
@@ -22,11 +21,11 @@ namespace Org.BouncyCastle.Math.BinPoly.Scalar
         : BinPolyMulBase
     {
         // Karatsuba cutoff (in machine words). Below this, the leaf multiply (the scalar
-        // 16-entry-table ImplMul) is called directly via ImplLeaf; above it, ImplKaratsuba
-        // recurses by halving. Must be >= 2 for recursion termination (see X86.V128.Large
-        // for the rationale). Empirically tuned at 8 for the table-based scalar leaf (probe
-        // with DOTNET_EnableHWIntrinsic=0); full tuning history is in the
-        // project_binpoly_followups memory.
+        // ImplMul) is called directly via ImplLeaf; above it, ImplKaratsuba recurses by
+        // halving. Must be >= 2 for recursion termination (see X86.V128.Large for the
+        // rationale). Empirically tuned at 8 for an earlier table-based scalar leaf (probe
+        // with DOTNET_EnableHWIntrinsic=0) and not yet re-tuned for the CLMul leaf; full
+        // tuning history is in the project_binpoly_followups memory.
         //
         // Exposed as 'internal' so Backend.CreateBinPolyMul can use it to pick Medium vs
         // Large at dispatch time.
@@ -92,7 +91,7 @@ namespace Org.BouncyCastle.Math.BinPoly.Scalar
         /// <summary>
         /// Leaf dispatch for the Karatsuba recursion base case
         /// (<c>len &lt; KaratsubaCutoff</c>). No scalar-specific size kernels — every leaf
-        /// length funnels through the table-based <see cref="Kernels.ImplMul"/>.
+        /// length funnels through <see cref="Kernels.ImplMul"/>.
         /// </summary>
         private static void ImplLeaf(int len, ulong[] x, int xOff, ulong[] y, int yOff,
             ulong[] zz, int zzOff)
@@ -118,7 +117,7 @@ namespace Org.BouncyCastle.Math.BinPoly.Scalar
         /// <c>scratch.Slice(zMidOffset, 2m)</c> slot), so the <c>zMid</c> sub-call must
         /// write every output limb. All current leaves do (size-general schoolbook
         /// clears its output range before accumulating; per-size kernels write every
-        /// lane; scalar table-based <c>ImplMul</c>'s diagonal phase writes every
+        /// lane; scalar <c>ImplMul</c>'s diagonal phase writes every
         /// limb-pair). A future leaf optimisation that elides a slack-only limb would
         /// break this — it would have to either restrict the contract to "writes all
         /// limbs" or add per-frame defensive zeroing here.</para>

@@ -20,19 +20,18 @@ namespace Org.BouncyCastle.Math.BinPoly
     /// <para>The leaf multiply (below the Karatsuba recursion cutoff) is arbitrary-degree
     /// Karatsuba in both backends: over <c>Vector128&lt;ulong&gt;</c> limbs via <c>PCLMULQDQ</c> when
     /// available (gated by the project wrapper at
-    /// <see cref="Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq"/>), otherwise over words with a
-    /// 16-entry-table 1x1 multiply.</para>
-    /// <para>The scalar fallback's 16-entry table is small (128 bytes, single cache line on x86)
-    /// but is indexed by 4 bits of one operand, so the fallback has a known cache-timing side
-    /// channel. If the caller's threat model includes cache-timing attackers, deployment must
-    /// ensure PCLMULQDQ is available.</para>
+    /// <see cref="Org.BouncyCastle.Runtime.Intrinsics.X86.Pclmulqdq"/>), otherwise over words with the
+    /// 1x1 multiply from <see cref="Org.BouncyCastle.Math.Raw.CLMul"/>.</para>
+    /// <para>Both backends are constant-time in both operands: no secret-dependent branches or memory
+    /// accesses. The scalar fallback relies on integer multiplication being constant-time (see
+    /// <see cref="Org.BouncyCastle.Math.Raw.CLMul"/>).</para>
     /// <para>The implementation is split across several partial files: <c>BinPolyMulBase.cs</c>
     /// holds the shared state and reducer plumbing (<see cref="IReduce"/>, <see cref="Pos"/>,
     /// <see cref="DebugAssertReducePreconditions(int, ulong[], int)"/>); <c>BinPolyMulBase.Binomial.cs</c>,
     /// <c>BinPolyMulBase.Trinomial.cs</c> and <c>BinPolyMulBase.Pentanomial.cs</c> contain
     /// the three reducer families. Leaf-multiply kernels live in per-backend static
     /// containers: <c>X86.V128.Kernels</c> (CLMUL, split across <c>x86/v128/Kernels.Small.cs</c>
-    /// and <c>x86/v128/Kernels.Medium.cs</c>) and <c>Scalar.Kernels</c> (table-based, in
+    /// and <c>x86/v128/Kernels.Medium.cs</c>) and <c>Scalar.Kernels</c> (masked integer multiplies, in
     /// <c>scalar/Kernels.cs</c>).</para>
     /// </remarks>
     internal abstract partial class BinPolyMulBase

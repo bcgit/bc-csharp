@@ -32,6 +32,10 @@
         /// Compute <c>z = x * y mod r(x)</c>. <c>x</c> may alias <c>z</c>; <c>y</c> must not
         /// alias <c>z</c>. See the interface remarks for the full aliasing contract.
         /// </summary>
+        /// <remarks>
+        /// Constant-time in both <c>x</c> and <c>y</c> on every backend, so the operand order has no side-channel
+        /// significance.
+        /// </remarks>
         void Multiply(ulong[] x, int xOff, ulong[] y, int yOff, ulong[] z, int zOff);
 
         /// <summary>

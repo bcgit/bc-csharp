@@ -10,7 +10,6 @@ using System.Runtime.Intrinsics.X86;
 
 using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Math.Raw;
-using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Modes.Gcm
 {
@@ -113,39 +112,23 @@ namespace Org.BouncyCastle.Crypto.Modes.Gcm
             else
 #endif
             {
-                /*
-                 * "Three-way recursion" as described in "Batch binary Edwards", Daniel J. Bernstein.
-                 *
-                 * Without access to the high part of a 64x64 product x * y, we use a bit reversal to calculate it:
-                 *     rev(x) * rev(y) == rev((x * y) << 1) 
-                 */
+                // Same as the PCLMULQDQ path above (n1 is the low word of each operand). The results are copied
+                // because the .NET Framework JIT keeps locals passed as out arguments in memory.
+                CLMul.Mul128(x.n1, x.n0, y.n1, y.n0, out ulong p0, out ulong p1, out ulong p2, out ulong p3);
+                ulong t0 = p3, t1 = p2, t2 = p1, t3 = p0;
 
-                ulong x0 = x.n0, x1 = x.n1;
-                ulong y0 = y.n0, y1 = y.n1;
-                ulong x0r = Longs.Reverse(x0), x1r = Longs.Reverse(x1);
-                ulong y0r = Longs.Reverse(y0), y1r = Longs.Reverse(y1);
-                ulong z3;
+                Debug.Assert(t0 >> 63 == 0);
 
-                ulong h0 = Longs.Reverse(ImplMul64(x0r, y0r));
-                ulong h1 = ImplMul64(x0, y0) << 1;
-                ulong h2 = Longs.Reverse(ImplMul64(x1r, y1r));
-                ulong h3 = ImplMul64(x1, y1) << 1;
-                ulong h4 = Longs.Reverse(ImplMul64(x0r ^ x1r, y0r ^ y1r));
-                ulong h5 = ImplMul64(x0 ^ x1, y0 ^ y1) << 1;
+                t1 ^= t3 ^ (t3 >>  1) ^ (t3 >>  2) ^ (t3 >>  7);
+                t2 ^=      (t3 << 63) ^ (t3 << 62) ^ (t3 << 57);
 
-                z0 = h0;
-                z1 = h1 ^ h0 ^ h2 ^ h4;
-                z2 = h2 ^ h1 ^ h3 ^ h5;
-                z3 = h3;
-
-                Debug.Assert(z3 << 63 == 0);
-
-                z1 ^= z3 ^ (z3 >>  1) ^ (z3 >>  2) ^ (z3 >>  7);
-//              z2 ^=      (z3 << 63) ^ (z3 << 62) ^ (z3 << 57);
-                z2 ^=                   (z3 << 62) ^ (z3 << 57);
+                z0 = (t0 << 1) | (t1 >> 63);
+                z1 = (t1 << 1) | (t2 >> 63);
+                z2 = (t2 << 1);
 
                 z0 ^= z2 ^ (z2 >>  1) ^ (z2 >>  2) ^ (z2 >>  7);
-                z1 ^=      (z2 << 63) ^ (z2 << 62) ^ (z2 << 57);
+//              z1 ^=      (z2 << 63) ^ (z2 << 62) ^ (z2 << 57);
+                z1 ^=                   (t2 << 63) ^ (t2 << 58);
             }
 
             x.n0 = z0;
@@ -377,30 +360,5 @@ namespace Org.BouncyCastle.Crypto.Modes.Gcm
             }
         }
 #endif
-
-        private static ulong ImplMul64(ulong x, ulong y)
-        {
-            ulong x0 = x & 0x1111111111111111UL;
-            ulong x1 = x & 0x2222222222222222UL;
-            ulong x2 = x & 0x4444444444444444UL;
-            ulong x3 = x & 0x8888888888888888UL;
-
-            ulong y0 = y & 0x1111111111111111UL;
-            ulong y1 = y & 0x2222222222222222UL;
-            ulong y2 = y & 0x4444444444444444UL;
-            ulong y3 = y & 0x8888888888888888UL;
-
-            ulong z0 = (x0 * y0) ^ (x1 * y3) ^ (x2 * y2) ^ (x3 * y1);
-            ulong z1 = (x0 * y1) ^ (x1 * y0) ^ (x2 * y3) ^ (x3 * y2);
-            ulong z2 = (x0 * y2) ^ (x1 * y1) ^ (x2 * y0) ^ (x3 * y3);
-            ulong z3 = (x0 * y3) ^ (x1 * y2) ^ (x2 * y1) ^ (x3 * y0);
-
-            z0 &= 0x1111111111111111UL;
-            z1 &= 0x2222222222222222UL;
-            z2 &= 0x4444444444444444UL;
-            z3 &= 0x8888888888888888UL;
-
-            return z0 | z1 | z2 | z3;
-        }
     }
 }

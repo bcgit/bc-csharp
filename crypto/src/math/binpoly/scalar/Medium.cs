@@ -4,8 +4,7 @@
     /// Sealed <see cref="IBinPolyMul"/> impl selected on the scalar backend for sizes below
     /// <see cref="Large.KaratsubaCutoff"/>: small enough that the schoolbook leaf beats a
     /// Karatsuba descent. Multiply is a single call to <see cref="Kernels.ImplMul"/>
-    /// followed by the reduction. The algorithm inside is the table-based scalar
-    /// schoolbook.
+    /// followed by the reduction. The algorithm inside is the scalar schoolbook.
     /// </summary>
     internal sealed class Medium
         : BinPolyMulBase
