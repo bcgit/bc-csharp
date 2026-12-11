@@ -287,8 +287,10 @@ namespace Org.BouncyCastle.Pqc.Crypto.Hqc
             Utils.FromByteArrayToUInt64Array(u64, ct, 0, N_BYTE);
             Utils.FromByteArrayToUInt64Array(v64, ct, N_BYTE, N1N2_BYTE);
 
-            // cKemPrimeU64 is tmpLong
-            m_gf2x.Mul(cKemPrimeV64, u64, cKemPrimeU64);
+            // cKemPrimeU64 is tmpLong. The secret y goes second, matching bc-java, whose GF(2)[X] multiply is
+            // constant-time only in its second operand. Here it is constant-time in both (see IBinPolyMul.Multiply), so
+            // the order does not currently matter.
+            m_gf2x.Mul(u64, cKemPrimeV64, cKemPrimeU64);
             VectTruncate(cKemPrimeU64);
             // cKemPrimeU64 ^= v over the codeword limbs
             Nat.XorTo64(N1N2_BYTE_64, v64.Array, v64.Offset, cKemPrimeU64.Array, cKemPrimeU64.Offset);
