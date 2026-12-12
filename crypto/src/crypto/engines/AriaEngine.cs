@@ -198,22 +198,73 @@ namespace Org.BouncyCastle.Crypto.Engines
             byte x0 = z[0], x1 = z[1], x2 = z[2], x3 = z[3], x4 = z[4], x5 = z[5], x6 = z[6], x7 = z[7], x8 = z[8],
                 x9 = z[9], x10 = z[10], x11 = z[11], x12 = z[12], x13 = z[13], x14 = z[14], x15 = z[15];
 
-            z[0] = (byte)(x3 ^ x4 ^ x6 ^ x8 ^ x9 ^ x13 ^ x14);
-            z[1] = (byte)(x2 ^ x5 ^ x7 ^ x8 ^ x9 ^ x12 ^ x15);
-            z[2] = (byte)(x1 ^ x4 ^ x6 ^ x10 ^ x11 ^ x12 ^ x15);
-            z[3] = (byte)(x0 ^ x5 ^ x7 ^ x10 ^ x11 ^ x13 ^ x14);
-            z[4] = (byte)(x0 ^ x2 ^ x5 ^ x8 ^ x11 ^ x14 ^ x15);
-            z[5] = (byte)(x1 ^ x3 ^ x4 ^ x9 ^ x10 ^ x14 ^ x15);
-            z[6] = (byte)(x0 ^ x2 ^ x7 ^ x9 ^ x10 ^ x12 ^ x13);
-            z[7] = (byte)(x1 ^ x3 ^ x6 ^ x8 ^ x11 ^ x12 ^ x13);
-            z[8] = (byte)(x0 ^ x1 ^ x4 ^ x7 ^ x10 ^ x13 ^ x15);
-            z[9] = (byte)(x0 ^ x1 ^ x5 ^ x6 ^ x11 ^ x12 ^ x14);
-            z[10] = (byte)(x2 ^ x3 ^ x5 ^ x6 ^ x8 ^ x13 ^ x15);
-            z[11] = (byte)(x2 ^ x3 ^ x4 ^ x7 ^ x9 ^ x12 ^ x14);
-            z[12] = (byte)(x1 ^ x2 ^ x6 ^ x7 ^ x9 ^ x11 ^ x12);
-            z[13] = (byte)(x0 ^ x3 ^ x6 ^ x7 ^ x8 ^ x10 ^ x13);
-            z[14] = (byte)(x0 ^ x3 ^ x4 ^ x5 ^ x9 ^ x11 ^ x14);
-            z[15] = (byte)(x1 ^ x2 ^ x4 ^ x5 ^ x8 ^ x10 ^ x15);
+            // 48 XORs, depth 4 (was 96 XORs, depth 6); bit-plane 0 of the ARIA diffusion SLP from
+            // https://github.com/verifyhash/cipher-linear-xor-circuits (doi:10.5281/zenodo.25088654)
+            int t0 = x0 ^ x11;
+            int t1 = x3 ^ x13;
+            int t2 = x4 ^ x9;
+            int t3 = x2 ^ x12;
+            int t4 = x8 ^ t1;
+            int t5 = x1 ^ x6;
+            int t6 = x7 ^ t3;
+            int t7 = x5 ^ t0;
+            int t8 = x14 ^ t2;
+            int t9 = x10 ^ x15;
+            int t10 = x11 ^ t5;
+            int t11 = x9 ^ t6;
+            int t12 = t10 ^ t11;
+            int t13 = x6 ^ t4;
+            int t14 = t8 ^ t13;
+            int t15 = x14 ^ t7;
+            int t16 = x4 ^ t9;
+            int t17 = x3 ^ t8;
+            int t18 = t6 ^ t17;
+            int t19 = t7 ^ t17;
+            int t20 = x12 ^ t10;
+            int t21 = t16 ^ t20;
+            int t22 = t4 ^ t20;
+            int t23 = x2 ^ x15;
+            int t24 = x7 ^ x10;
+            int t25 = x5 ^ x8;
+            int t26 = x0 ^ x13;
+            int t27 = x1 ^ t16;
+            int t28 = x15 ^ t25;
+            int t29 = t11 ^ t28;
+            int t30 = x13 ^ t24;
+            int t31 = t15 ^ t30;
+            int t32 = x8 ^ t23;
+            int t33 = t15 ^ t32;
+            int t34 = x1 ^ t9;
+            int t35 = t17 ^ t34;
+            int t36 = x10 ^ t26;
+            int t37 = t11 ^ t36;
+            int t38 = x7 ^ t26;
+            int t39 = t27 ^ t38;
+            int t40 = x12 ^ t5;
+            int t41 = t15 ^ t40;
+            int t42 = x5 ^ t23;
+            int t43 = t13 ^ t42;
+            int t44 = x0 ^ t24;
+            int t45 = t13 ^ t44;
+            int t46 = x2 ^ t25;
+            int t47 = t27 ^ t46;
+
+            z[0] = (byte)t14;
+            z[1] = (byte)t29;
+            z[2] = (byte)t21;
+            z[3] = (byte)t31;
+            z[4] = (byte)t33;
+            z[5] = (byte)t35;
+            z[6] = (byte)t37;
+            z[7] = (byte)t22;
+            z[8] = (byte)t39;
+            z[9] = (byte)t41;
+            z[10] = (byte)t43;
+            z[11] = (byte)t18;
+            z[12] = (byte)t12;
+            z[13] = (byte)t45;
+            z[14] = (byte)t19;
+            z[15] = (byte)t47;
         }
 
         /// <summary>Apply the even round function FE to a block.</summary>

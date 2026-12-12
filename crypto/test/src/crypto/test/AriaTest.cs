@@ -134,13 +134,79 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.AreEqual(Name + ": Okay", resultText);
         }
 
+        [Test]
+        public void TestDiffusionLayer()
+        {
+            new MyAriaEngine().CheckDiffusionLayer();
+        }
+
         private class MyAriaEngine
             : AriaEngine
         {
+            // Byte equations of the diffusion layer A from RFC 5794 Section 2.4.3
+            private static readonly int[][] DiffusionTerms = {
+                new int[]{ 3, 4, 6, 8, 9, 13, 14 },
+                new int[]{ 2, 5, 7, 8, 9, 12, 15 },
+                new int[]{ 1, 4, 6, 10, 11, 12, 15 },
+                new int[]{ 0, 5, 7, 10, 11, 13, 14 },
+                new int[]{ 0, 2, 5, 8, 11, 14, 15 },
+                new int[]{ 1, 3, 4, 9, 10, 14, 15 },
+                new int[]{ 0, 2, 7, 9, 10, 12, 13 },
+                new int[]{ 1, 3, 6, 8, 11, 12, 13 },
+                new int[]{ 0, 1, 4, 7, 10, 13, 15 },
+                new int[]{ 0, 1, 5, 6, 11, 12, 14 },
+                new int[]{ 2, 3, 5, 6, 8, 13, 15 },
+                new int[]{ 2, 3, 4, 7, 9, 12, 14 },
+                new int[]{ 1, 2, 6, 7, 9, 11, 12 },
+                new int[]{ 0, 3, 6, 7, 8, 10, 13 },
+                new int[]{ 0, 3, 4, 5, 9, 11, 14 },
+                new int[]{ 1, 2, 4, 5, 8, 10, 15 },
+            };
+
             public void CheckImplementation()
             {
                 CheckInvolution();
                 CheckSBoxes();
+            }
+
+            public void CheckDiffusionLayer()
+            {
+                byte[] x = new byte[16];
+
+                // All 128 unit vectors
+                for (int bit = 0; bit < 128; ++bit)
+                {
+                    Array.Clear(x, 0, 16);
+                    x[bit >> 3] = (byte)(1 << (bit & 7));
+                    CheckDiffusionLayer(x);
+                }
+
+                for (int i = 0; i < 1000; ++i)
+                {
+                    R.NextBytes(x);
+                    CheckDiffusionLayer(x);
+                }
+            }
+
+            private static void CheckDiffusionLayer(byte[] x)
+            {
+                byte[] expected = new byte[16];
+                for (int j = 0; j < 16; ++j)
+                {
+                    int t = 0;
+                    foreach (int k in DiffusionTerms[j])
+                    {
+                        t ^= x[k];
+                    }
+                    expected[j] = (byte)t;
+                }
+
+                byte[] y = Arrays.Clone(x);
+                A(y);
+                Assert.IsTrue(Arrays.AreEqual(expected, y));
+
+                A(y);
+                Assert.IsTrue(Arrays.AreEqual(x, y));
             }
 
             private void CheckInvolution()
