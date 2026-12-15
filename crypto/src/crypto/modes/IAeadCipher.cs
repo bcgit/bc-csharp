@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Org.BouncyCastle.Crypto.Parameters;
 
@@ -99,6 +99,10 @@ namespace Org.BouncyCastle.Crypto.Modes
 #endif
 
         /// <summary>Return the Message Authentication Code (MAC) generated or verified by the cipher.</summary>
+        /// <remarks>
+        /// After a <c>DoFinal</c> that throws <see cref="InvalidCipherTextException"/>, the result is not a valid
+        /// MAC and must not be used; depending on the implementation it may be <c>null</c> or all zeros.
+        /// </remarks>
         /// <returns>A byte array containing the MAC Block.</returns>
         byte[] GetMac();
 

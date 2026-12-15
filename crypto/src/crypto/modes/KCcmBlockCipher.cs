@@ -410,6 +410,7 @@ namespace Org.BouncyCastle.Crypto.Modes
                 if (!Arrays.FixedTimeEquals(mac, recoveredMac))
                 {
                     Arrays.ZeroMemory(output, outOff, dataLen);
+                    Arrays.ZeroMemory(mac);
                     throw new InvalidCipherTextException("mac check failed");
                 }
 
@@ -496,6 +497,7 @@ namespace Org.BouncyCastle.Crypto.Modes
                 if (!Arrays.FixedTimeEquals(mac, recoveredMac))
                 {
                     Arrays.ZeroMemory(plaintext);
+                    Arrays.ZeroMemory(mac);
                     throw new InvalidCipherTextException("mac check failed");
                 }
 

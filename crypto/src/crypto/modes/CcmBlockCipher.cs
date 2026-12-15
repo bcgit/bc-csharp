@@ -456,7 +456,10 @@ namespace Org.BouncyCastle.Crypto.Modes
                     CalculateMac(plain, 0, outputLen, calculatedMacBlock);
 
                     if (!Arrays.FixedTimeEquals(macBlock, calculatedMacBlock))
+                    {
+                        Arrays.ZeroMemory(macBlock);
                         throw new InvalidCipherTextException("mac check in CCM failed");
+                    }
 
                     Array.Copy(plain, 0, output, outOff, outputLen);
                 }
@@ -583,7 +586,10 @@ namespace Org.BouncyCastle.Crypto.Modes
                     CalculateMac(plain, calculatedMacBlock);
 
                     if (!Arrays.FixedTimeEquals(macBlock, calculatedMacBlock))
+                    {
+                        Arrays.ZeroMemory(macBlock);
                         throw new InvalidCipherTextException("mac check in CCM failed");
+                    }
 
                     plain.CopyTo(output);
                 }

@@ -7,6 +7,7 @@ using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Utilities;
 
 namespace Org.BouncyCastle.Crypto.Tests
 {
@@ -52,6 +53,13 @@ namespace Org.BouncyCastle.Crypto.Tests
             yield return new Case("Sparkle",
                 () => new SparkleEngine(SparkleEngine.SparkleParameters.SCHWAEMM128_128), 16, 16, 16);
             yield return new Case("Grain128AEAD", () => new Grain128AeadEngine(), 16, 12, 8, ivOnly: true);
+            yield return new Case("CCM", () => new CcmBlockCipher(AesUtilities.CreateEngine()), 16, 12, 16);
+            yield return new Case("KCCM", () => new KCcmBlockCipher(new Dstu7624Engine(128)), 16, 16, 16);
+#pragma warning disable CS0618 // Type or member is obsolete
+            yield return new Case("Ascon",
+                () => new AsconEngine(AsconEngine.AsconParameters.ascon128), 16, 16, 16);
+#pragma warning restore CS0618 // Type or member is obsolete
+            yield return new Case("AsconAead128", () => new AsconAead128(), 16, 16, 16);
         }
 
         [TestCaseSource(nameof(Cases))]
@@ -61,7 +69,7 @@ namespace Org.BouncyCastle.Crypto.Tests
             byte[] forged = RandomBytes(32 + c.MacSize);
 
             byte[] mac = DecryptExpectingFailure(c, key, nonce, forged, useSpan: false);
-            AssertNotAValidTag(c, key, nonce, forged, mac);
+            AssertClearedMac(c, mac);
         }
 
 #if NET6_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -72,7 +80,7 @@ namespace Org.BouncyCastle.Crypto.Tests
             byte[] forged = RandomBytes(32 + c.MacSize);
 
             byte[] mac = DecryptExpectingFailure(c, key, nonce, forged, useSpan: true);
-            AssertNotAValidTag(c, key, nonce, forged, mac);
+            AssertClearedMac(c, mac);
         }
 #endif
 
@@ -95,22 +103,15 @@ namespace Org.BouncyCastle.Crypto.Tests
             return cipher.GetMac();
         }
 
-        private static void AssertNotAValidTag(Case c, byte[] key, byte[] nonce, byte[] forged, byte[] mac)
+        // Checking for null or zeros, rather than retrying GetMac()'s result as the tag, also covers modes that
+        // encrypt the tag on the wire (CCM, KCCM), where the internal tag differs from the transmitted one.
+        private static void AssertClearedMac(Case c, byte[] mac)
         {
             if (mac == null)
                 return;
 
             Assert.AreEqual(c.MacSize, mac.Length, c.Name);
-
-            // put what GetMac() returned in place of the tag: the result must still be rejected
-            byte[] retagged = (byte[])forged.Clone();
-            Array.Copy(mac, 0, retagged, retagged.Length - c.MacSize, c.MacSize);
-
-            IAeadCipher cipher = c.Create();
-            cipher.Init(false, Parameters(c, key, nonce));
-            byte[] output = new byte[cipher.GetOutputSize(retagged.Length) + 64];
-            int len = cipher.ProcessBytes(retagged, 0, retagged.Length, output, 0);
-            Assert.Throws<InvalidCipherTextException>(() => cipher.DoFinal(output, len), c.Name);
+            Assert.IsTrue(Arrays.AreAllZeroes(mac, 0, mac.Length), c.Name + ": GetMac() not cleared");
         }
 
         private static ICipherParameters Parameters(Case c, byte[] key, byte[] nonce)
