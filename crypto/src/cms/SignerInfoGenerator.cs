@@ -7,7 +7,7 @@ namespace Org.BouncyCastle.Cms
     /// <summary>
     /// Pre-configured CMS <c>SignerInfo</c> for signed-data creation. Build with
     /// <see cref="SignerInfoGeneratorBuilder"/>, then pass to
-    /// <see cref="CmsSignedDataGenerator.AddSignerInfoGenerator"/>.
+    /// <see cref="CmsSignedGenerator.AddSignerInfoGenerator"/>.
     /// </summary>
     public class SignerInfoGenerator
     {

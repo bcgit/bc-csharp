@@ -495,18 +495,6 @@ namespace Org.BouncyCastle.Cms
                 new DerObjectIdentifier(digestOID), signedAttrGen, unsignedAttrGen, null);
         }
 
-        /// <summary>
-        /// Adds a signer using a pre-configured <see cref="SignerInfoGenerator"/>.
-        /// </summary>
-        /// <param name="signerInfoGenerator">The signer configuration to add.</param>
-        public void AddSignerInfoGenerator(SignerInfoGenerator signerInfoGenerator)
-        {
-            signerInfs.Add(
-                new SignerInf(this, signerInfoGenerator.SignatureFactory, signerInfoGenerator.SignerID,
-                    signerInfoGenerator.SignedAttributeTableGenerator,
-                    signerInfoGenerator.UnsignedAttributeTableGenerator, baseSignedTable: null));
-        }
-
         private void DoAddSigner(AsymmetricKeyParameter privateKey, SignerIdentifier signerIdentifier,
             DerObjectIdentifier encryptionOid, DerObjectIdentifier digestOid, CmsAttributeTableGenerator signedAttrGen,
             CmsAttributeTableGenerator unsignedAttrGen, Asn1.Cms.AttributeTable baseSignedTable)
@@ -587,7 +575,7 @@ namespace Org.BouncyCastle.Cms
 
             var digestAlgorithmsBuilder = new DigestAlgorithmsBuilder(DigestAlgorithmFinder);
 
-            var signerInfos = new List<SignerInfo>(_signers.Count + signerInfs.Count);
+            var signerInfos = new List<SignerInfo>(_signers.Count + signerInfs.Count + m_signerInfoGenerators.Count);
 
             m_digests.Clear(); // clear the current preserved digest state
 
@@ -617,6 +605,37 @@ namespace Org.BouncyCastle.Cms
                     // TODO[cms] Avoid inconsistency b/w digestAlgorithms and signer digest algorithms?
                     digestAlgorithmsBuilder.Add(signerInfo.DigestAlgorithm);
 
+                    signerInfos.Add(signerInfo);
+                }
+                catch (IOException e)
+                {
+                    throw new CmsException("encoding error.", e);
+                }
+                catch (InvalidKeyException e)
+                {
+                    throw new CmsException("key inappropriate for signature.", e);
+                }
+                catch (SignatureException e)
+                {
+                    throw new CmsException("error creating signature.", e);
+                }
+                catch (CertificateEncodingException e)
+                {
+                    throw new CmsException("error creating sid.", e);
+                }
+            }
+
+            foreach (var signerInfoGenerator in m_signerInfoGenerators)
+            {
+                SignerInf signerInf = new SignerInf(this, signerInfoGenerator.SignatureFactory,
+                    signerInfoGenerator.SignerID, signerInfoGenerator.SignedAttributeTableGenerator,
+                    signerInfoGenerator.UnsignedAttributeTableGenerator, baseSignedTable: null);
+
+                try
+                {
+                    var signerInfo = signerInf.ToSignerInfo(encapContentType, content);
+
+                    digestAlgorithmsBuilder.Add(signerInfo.DigestAlgorithm);
                     signerInfos.Add(signerInfo);
                 }
                 catch (IOException e)
@@ -702,6 +721,35 @@ namespace Org.BouncyCastle.Cms
 
             foreach (SignerInf signerInf in signerInfs)
             {
+                try
+                {
+                    var signerInfo = signerInf.ToSignerInfo(contentType, content);
+                    signerInformations.Add(new SignerInformation(signerInfo, contentType, content, null));
+                }
+                catch (IOException e)
+                {
+                    throw new CmsException("encoding error.", e);
+                }
+                catch (InvalidKeyException e)
+                {
+                    throw new CmsException("key inappropriate for signature.", e);
+                }
+                catch (SignatureException e)
+                {
+                    throw new CmsException("error creating signature.", e);
+                }
+                catch (CertificateEncodingException e)
+                {
+                    throw new CmsException("error creating sid.", e);
+                }
+            }
+
+            foreach (var signerInfoGenerator in m_signerInfoGenerators)
+            {
+                SignerInf signerInf = new SignerInf(this, signerInfoGenerator.SignatureFactory,
+                    signerInfoGenerator.SignerID, signerInfoGenerator.SignedAttributeTableGenerator,
+                    signerInfoGenerator.UnsignedAttributeTableGenerator, baseSignedTable: null);
+
                 try
                 {
                     var signerInfo = signerInf.ToSignerInfo(contentType, content);
