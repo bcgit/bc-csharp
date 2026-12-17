@@ -11,7 +11,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
     {
         /// <summary>
         /// The length RFC 8391 sec. 4.1.2 fixes PRF's second argument at - the 32 bytes of an
-        /// <see cref="XmssAddress"/> encoding, and the width <see cref="ExpandSecretKeySeed"/> writes an index in.
+        /// <see cref="XmssAddress"/> encoding, and the width <see cref="ExpandSecretKeySeed"/> writes an index in, or
+        /// copies an address in after SEED, depending on how the key derives its chains' keys.
         /// </summary>
         private const int PrfIndexSize = 32;
 
@@ -19,7 +20,10 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         private readonly WotsPlusParameters m_params;
         /// <summary>Randomization functions.</summary>
         private readonly KeyedHashFunctions m_khf;
-        /// <summary>WOTS+ secret key seed.</summary>
+        /// <summary>
+        /// The secret the one-time key's chains are derived from: the key's own seed PRF(SK_SEED, ADRS) for a legacy
+        /// key, SK_SEED itself for an SP 800-208 one - see <see cref="ImportSecretKey"/>.
+        /// </summary>
         private readonly byte[] m_secretKeySeed;
         /// <summary>WOTS+ public seed.</summary>
         private readonly byte[] m_publicSeed;
@@ -32,7 +36,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         {
             m_params = parameters;
             int n = parameters.TreeDigestSize;
-            m_khf = new KeyedHashFunctions(parameters.TreeDigest, n);
+            m_khf = new KeyedHashFunctions(parameters.TreeDigest, n, parameters.HashPrefixSize);
             m_secretKeySeed = new byte[n];
             m_publicSeed = new byte[n];
         }
@@ -78,14 +82,14 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             byte[][] signature = new byte[m_params.Len][];
             // One set of working buffers serves the len chains: every one of them is written before it is read
             // on each chain, and none of them is what Chain returns.
-            byte[] indexBuffer = new byte[PrfIndexSize];
+            byte[] keyInput = NewKeyInput();
             byte[] startHash = new byte[n];
             byte[] key = new byte[n];
             byte[] tmpMasked = new byte[n];
             for (int i = 0; i < m_params.Len; i++)
             {
                 Pack.UInt32_To_BE((uint)i, address, XmssAddress.ChainAddressOffset);
-                ExpandSecretKeySeed(i, indexBuffer, startHash);
+                ExpandSecretKeySeed(i, address, keyInput, startHash);
                 signature[i] = Chain(startHash, 0, baseWMessage[i], address, key, tmpMasked);
             }
             // tmpMasked holds a secret chain element XORed with a public mask
@@ -234,38 +238,110 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             return res;
         }
 
-        /// <summary>Derive WOTS+ secret key for specific index as in XMSS ref impl Andreas Huelsing.</summary>
+        /// <summary>
+        /// Import the one-time key at an OTS hash address of the XMSS key whose secret seed is
+        /// <paramref name="secretSeed"/>, along with the public seed - the key <see cref="Sign"/> and
+        /// <see cref="GetPublicKey"/> then work with.
+        /// </summary>
         /// <remarks>
-        /// The chain address, hash address and key-and-mask of the caller's encoding are cleared in place before
-        /// the PRF, which is what lets one encoding serve a whole leaf walk.
+        /// <para>
+        /// How a one-time key's len secret values are derived is the one thing about a key that its public key and
+        /// signatures do not show, and keys bc-java 1.87 and earlier generated do it differently from SP 800-208, so
+        /// this goes by <see cref="WotsPlusParameters.HasLegacyKeyDerivation"/>:
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description>legacy: the key is reduced to a seed of its own, PRF(SK_SEED, ADRS) with ADRS's chain
+        /// address, hash address and key-and-mask zero, and the secret value of chain i is PRF(that seed,
+        /// toByte(i, 32)). This instance holds the key's seed.</description></item>
+        /// <item><description>SP 800-208 sec. 6.2 (Algorithm 10'): the secret value of chain i is
+        /// PRF_keygen(SK_SEED, SEED || ADRS), ADRS with its chain address i and its hash address and key-and-mask
+        /// zero - what the XMSS reference implementation computes, for every parameter set. There is no per-key seed
+        /// in between, so this instance holds SK_SEED, and each chain's value is derived under the address
+        /// <see cref="Sign"/> or <see cref="GetPublicKey"/> is given: every caller passes the same encoding to it as
+        /// to this.</description></item>
+        /// </list>
+        /// <para>
+        /// The chain address, hash address and key-and-mask of the caller's encoding are cleared in place, which is
+        /// what lets one encoding serve a whole leaf walk: <see cref="GetPublicKey"/> and <see cref="Sign"/> leave the
+        /// last chain's words in the encoding they are handed, and the next leaf's one-time key is derived from that
+        /// same encoding.
+        /// </para>
         /// </remarks>
-        /// <param name="secretSeed">the XMSS private key's secret seed, SK_SEED of RFC 8391 sec. 4.1.3 - not the
-        /// derived seed this instance holds. Every caller hands the result straight to
-        /// <see cref="ImportKeys"/>.</param>
-        /// <param name="address">the 32-byte encoding of the OTS hash address this one-time key is at.</param>
-        /// <returns>WOTS+ secret key at index.</returns>
-        internal byte[] GetWotsPlusSecretKey(byte[] secretSeed, byte[] address)
+        /// <param name="secretSeed">the XMSS private key's secret seed, SK_SEED of RFC 8391 sec. 4.1.3 (S_XMSS of
+        /// SP 800-208 sec. 6.2).</param>
+        /// <param name="address">the 32-byte encoding of the OTS hash address this one-time key is at. The caller
+        /// owns it and has set the OTS address word; only that, the layer address and the tree address name the
+        /// key.</param>
+        /// <param name="publicSeed">the XMSS key's public seed, SEED.</param>
+        internal void ImportSecretKey(byte[] secretSeed, byte[] address, byte[] publicSeed)
         {
             Pack.UInt32_To_BE(0U, address, XmssAddress.ChainAddressOffset);
             Pack.UInt32_To_BE(0U, address, XmssAddress.HashAddressOffset);
             Pack.UInt32_To_BE(0U, address, XmssAddress.KeyAndMaskOffset);
-            return m_khf.Prf(secretSeed, address);
+            if (m_params.HasLegacyKeyDerivation)
+            {
+                byte[] keySeed = m_khf.Prf(secretSeed, address);
+                ImportKeys(keySeed, publicSeed);
+                // the instance keeps its own copy; this one would otherwise outlive the call
+                Arrays.ZeroMemory(keySeed);
+            }
+            else
+            {
+                ImportKeys(secretSeed, publicSeed);
+            }
         }
 
-        /// <summary>Derive private key at index from secret key seed.</summary>
+        /// <summary>
+        /// The working buffer <see cref="ExpandSecretKeySeed"/> derives a chain's secret value from, one per
+        /// <see cref="Sign"/> or <see cref="GetPublicKey"/> call: toByte(i, 32) for a legacy key, SEED || ADRS for an
+        /// SP 800-208 one, with SEED written once here since it is the same for every chain. Neither holds anything
+        /// secret.
+        /// </summary>
+        private byte[] NewKeyInput()
+        {
+            if (m_params.HasLegacyKeyDerivation)
+                return new byte[PrfIndexSize];
+
+            int n = m_params.TreeDigestSize;
+            byte[] keyInput = new byte[n + PrfIndexSize];
+            Array.Copy(m_publicSeed, 0, keyInput, 0, n);
+            return keyInput;
+        }
+
+        /// <summary>
+        /// Derive the secret value of chain <paramref name="index"/> of the imported one-time key; see
+        /// <see cref="ImportSecretKey"/> for the two derivations.
+        /// </summary>
         /// <param name="index">Index.</param>
-        /// <param name="indexBuffer">a PrfIndexSize-byte buffer the caller owns, which this writes
-        /// toByte(index, 32) into. It reaches only the last eight bytes, so one buffer serves every index of a
+        /// <param name="address">the one-time key's address, its chain address word set to index; read and never
+        /// written.</param>
+        /// <param name="keyInput">a buffer from <see cref="NewKeyInput"/>, which this writes the rest of the
+        /// derivation's input into. Every chain writes the same bytes of it, so one buffer serves every index of a
         /// key.</param>
-        /// <param name="output">an n-byte buffer the private key at index is written into.</param>
-        private void ExpandSecretKeySeed(int index, byte[] indexBuffer, byte[] output)
+        /// <param name="output">an n-byte buffer the secret value is written into.</param>
+        private void ExpandSecretKeySeed(int index, byte[] address, byte[] keyInput, byte[] output)
         {
             if (index < 0 || index >= m_params.Len)
                 throw new ArgumentException("index out of bounds");
 
-            // toByte(index, 32) of RFC 8391 sec. 2.4, written in place
-            Pack.UInt64_To_BE_Low((ulong)index, indexBuffer, PrfIndexSize - 8, 8);
-            m_khf.Prf(m_secretKeySeed, indexBuffer, output);
+            if (m_params.HasLegacyKeyDerivation)
+            {
+                // toByte(index, 32) of RFC 8391 sec. 2.4, written in place
+                Pack.UInt64_To_BE_Low((ulong)index, keyInput, PrfIndexSize - 8, 8);
+                m_khf.Prf(m_secretKeySeed, keyInput, output);
+            }
+            else
+            {
+                // SEED || ADRS, ADRS with chain address index and hash address and key-and-mask zero. The caller's
+                // encoding carries the chain address already, but its other two words hold what the previous chain's
+                // steps left there, so it is copied in and all three are set.
+                int n = m_params.TreeDigestSize;
+                Array.Copy(address, 0, keyInput, n, PrfIndexSize);
+                Pack.UInt32_To_BE((uint)index, keyInput, n + XmssAddress.ChainAddressOffset);
+                Pack.UInt32_To_BE(0U, keyInput, n + XmssAddress.HashAddressOffset);
+                Pack.UInt32_To_BE(0U, keyInput, n + XmssAddress.KeyAndMaskOffset);
+                m_khf.PrfKeygen(m_secretKeySeed, keyInput, output);
+            }
         }
 
         internal WotsPlusParameters Params => m_params;
@@ -289,14 +365,14 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             int n = m_params.TreeDigestSize;
             byte[][] publicKey = new byte[m_params.Len][];
             /* derive public key from secretKeySeed */
-            byte[] indexBuffer = new byte[PrfIndexSize];
+            byte[] keyInput = NewKeyInput();
             byte[] startHash = new byte[n];
             byte[] key = new byte[n];
             byte[] tmpMasked = new byte[n];
             for (int i = 0; i < m_params.Len; i++)
             {
                 Pack.UInt32_To_BE((uint)i, address, XmssAddress.ChainAddressOffset);
-                ExpandSecretKeySeed(i, indexBuffer, startHash);
+                ExpandSecretKeySeed(i, address, keyInput, startHash);
                 publicKey[i] = Chain(startHash, 0, WotsPlusParameters.WinternitzParameter - 1, address, key,
                     tmpMasked);
             }

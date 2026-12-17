@@ -168,7 +168,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             {
                 WotsPlus wotsPlus = new WotsPlus(new WotsPlusParameters(p.TreeDigestOid, p.TreeDigestSize));
                 byte[] otsAddress = XmssAddress.OtsHashAddress(0, 0, index);
-                wotsPlus.ImportKeys(wotsPlus.GetWotsPlusSecretKey(secretSeed, otsAddress), publicSeed);
+                wotsPlus.ImportSecretKey(secretSeed, otsAddress, publicSeed);
 
                 XmssSignature sig = new XmssSignature.Builder(p)
                     .WithIndex(index)

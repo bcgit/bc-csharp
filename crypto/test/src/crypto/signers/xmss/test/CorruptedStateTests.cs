@@ -251,8 +251,9 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
                 Assert.Fail("unknown corruption: " + drop);
             }
 
-            Bds rebuilt = new Bds(state.TreeHeight, state.K, state.MaxIndex, state.Index, state.IsUsed, state.Root,
-                state.LiveAuthenticationPath, retain, state.LiveStack, state.LiveTreeHashInstances, keep);
+            Bds rebuilt = new Bds(!state.IsLegacy, state.TreeHeight, state.K, state.MaxIndex, state.Index,
+                state.IsUsed, state.Root, state.LiveAuthenticationPath, retain, state.LiveStack,
+                state.LiveTreeHashInstances, keep);
 
             return new XmssPrivateKeyParameters.Builder(parameters)
                 .WithPrivateKey(Arrays.Concatenate(head, BdsStateCodec.Encode(rebuilt, publicSeed))).Build();

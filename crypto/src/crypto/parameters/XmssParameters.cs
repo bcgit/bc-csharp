@@ -18,6 +18,12 @@ namespace Org.BouncyCastle.Crypto.Parameters
         /// </summary>
         public const int MaxHeight = 30;
 
+        /// <summary>
+        /// The n of the SP 800-208 SHA-256/192 and SHAKE256/192 sets, the only ones bc-java 1.87 and earlier prefixed
+        /// differently from SP 800-208; see <see cref="HasLegacyHashPrefix"/>.
+        /// </summary>
+        private const int LegacyPrefixDigestSize = 24;
+
         private static readonly Dictionary<int, XmssParameters> ParamsLookupTable = CreateLookupTable();
 
         private readonly int m_parameterSetOid;
@@ -28,6 +34,7 @@ namespace Org.BouncyCastle.Crypto.Parameters
         private readonly string m_treeDigest;
         private readonly int m_treeDigestSize;
         private readonly int m_len;
+        private readonly bool m_legacy;
 
         private static Dictionary<int, XmssParameters> CreateLookupTable()
         {
@@ -108,7 +115,76 @@ namespace Org.BouncyCastle.Crypto.Parameters
             DefaultXmssOid oid = DefaultXmssOid.Lookup(m_treeDigest, m_treeDigestSize, WinternitzParameterValue,
                 m_len, height);
             m_parameterSetOid = (oid != null) ? oid.Oid : 0;
+            m_legacy = false;
         }
+
+        /// <summary>
+        /// The same parameter set as a key bc-java 1.87 and earlier generated used it, or not, for
+        /// <see cref="WithLegacy"/>.
+        /// </summary>
+        private XmssParameters(XmssParameters parameters, bool legacy)
+        {
+            m_parameterSetOid = parameters.m_parameterSetOid;
+            m_height = parameters.m_height;
+            m_k = parameters.m_k;
+            m_treeDigestOid = parameters.m_treeDigestOid;
+            m_treeDigest = parameters.m_treeDigest;
+            m_treeDigestSize = parameters.m_treeDigestSize;
+            m_len = parameters.m_len;
+            m_legacy = legacy;
+        }
+
+        /// <summary>
+        /// This parameter set as a stored key was generated under it: as bc-java 1.87 and earlier implemented it if
+        /// <paramref name="legacy"/> is set, as SP 800-208 specifies otherwise.
+        /// </summary>
+        /// <remarks>
+        /// Internal: the only legacy parameter sets are those of keys those releases wrote, which reach here through
+        /// <see cref="XmssPrivateKeyParameters"/> when such a key is decoded, so that it goes on signing under the
+        /// public key it was published with. A new key is never given one.
+        /// </remarks>
+        internal XmssParameters WithLegacy(bool legacy) =>
+            (legacy == m_legacy) ? this : new XmssParameters(this, legacy);
+
+        /// <summary>
+        /// Whether these are the parameters of a key bc-java 1.87 and earlier generated, which derives its WOTS+
+        /// private keys as PRF(PRF(SK_SEED, ADRS), toByte(i, 32)) rather than as the PRF_keygen(SK_SEED, SEED || ADRS)
+        /// SP 800-208 sec. 6.2 requires.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// That derivation is the key holder's business alone - it shows in neither the public key nor a signature,
+        /// and changes nothing about verification - but the key's tree was built from it, so a key decoded from
+        /// those releases' encodings (traversal state version 1) goes on using it. At n = 24 such a key also hashes
+        /// with a legacy prefix: see <see cref="HasLegacyHashPrefix"/>.
+        /// </para>
+        /// <para>
+        /// A new key is always generated the SP 800-208 way (for the RFC 8391 parameter sets SP 800-208 does not
+        /// approve, with the same construction, as the XMSS reference implementation does), and
+        /// <see cref="LookupByOid(int)"/> and the constructors always give parameters that are not legacy.
+        /// </para>
+        /// </remarks>
+        public bool HasLegacyKeyDerivation => m_legacy;
+
+        /// <summary>
+        /// Whether this is an SP 800-208 n = 24 parameter set as bc-java 1.85 to 1.87 implemented it, its keyed hash
+        /// functions F, H, H_msg and PRF prefixed with toByte(x, 24) rather than the toByte(x, 4) SP 800-208 sec. 5.2
+        /// and 5.4 specify.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Signatures made that way verify under no other implementation, and under this one only with a public key
+        /// carrying the same legacy parameter set. Only the parameters of a private key those releases wrote are
+        /// legacy: decoding one keeps the hashing its tree was built with, so the key goes on signing under the public
+        /// key it was published with.
+        /// </para>
+        /// <para>
+        /// Always false for a parameter set whose n is not 24, where the prefix has always been toByte(x, n) as
+        /// RFC 8391 sec. 5.1 and SP 800-208 sec. 5.1 and 5.3 specify - though such a key can still be a legacy one in
+        /// how it derives its WOTS+ private keys: see <see cref="HasLegacyKeyDerivation"/>.
+        /// </para>
+        /// </remarks>
+        public bool HasLegacyHashPrefix => m_legacy && m_treeDigestSize == LegacyPrefixDigestSize;
 
         private int DetermineMinK()
         {

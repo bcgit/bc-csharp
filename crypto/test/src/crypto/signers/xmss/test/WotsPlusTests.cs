@@ -166,20 +166,45 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
 
         /// <summary>
         /// The one-time secret key is derived from the seed and the OTS hash address, so two leaves of the same
-        /// tree must not share it.
+        /// tree must not share it - whichever of the two derivations the key uses, that of bc-java 1.87 and earlier
+        /// or that of SP 800-208.
         /// </summary>
         [Test]
         public void TestSecretKeyIsPerAddress()
         {
             byte[] secretKeySeed = new byte[N];
+            byte[] publicSeed = new byte[N];
             Arrays.Fill(secretKeySeed, 0x05);
+            Arrays.Fill(publicSeed, 0x0a);
 
-            WotsPlus wotsPlus = NewWotsPlus();
+            foreach (bool legacy in new bool[]{ false, true })
+            {
+                WotsPlus wotsPlus = new WotsPlus(new WotsPlusParameters(NistObjectIdentifiers.IdSha256, N, legacy));
 
-            byte[] first = wotsPlus.GetWotsPlusSecretKey(secretKeySeed, XmssAddress.OtsHashAddress(0, 0L, 0));
-            byte[] second = wotsPlus.GetWotsPlusSecretKey(secretKeySeed, XmssAddress.OtsHashAddress(0, 0L, 1));
+                byte[][] first = SecretValues(wotsPlus, secretKeySeed, publicSeed, 0);
+                byte[][] second = SecretValues(wotsPlus, secretKeySeed, publicSeed, 1);
 
-            Assert.IsFalse(Arrays.AreEqual(first, second), "two leaves share a WOTS+ secret key");
+                for (int i = 0; i != first.Length; i++)
+                {
+                    Assert.IsFalse(Arrays.AreEqual(first[i], second[i]), "two leaves share a WOTS+ secret value");
+                }
+            }
+        }
+
+        /// <summary>
+        /// The first len1 secret values of the one-time key at the given leaf, read off a signature of the all-zero
+        /// digest: every base-w digit of it is zero, so those blocks take no chain steps and are the secret values
+        /// themselves.
+        /// </summary>
+        internal static byte[][] SecretValues(WotsPlus wotsPlus, byte[] secretKeySeed, byte[] publicSeed, int leaf)
+        {
+            byte[] address = XmssAddress.OtsHashAddress(0, 0L, leaf);
+            wotsPlus.ImportSecretKey(secretKeySeed, address, publicSeed);
+
+            byte[][] signature = wotsPlus.Sign(new byte[wotsPlus.Params.TreeDigestSize], address);
+            byte[][] values = new byte[wotsPlus.Params.Len1][];
+            Array.Copy(signature, 0, values, 0, values.Length);
+            return values;
         }
 
         [Test]

@@ -40,6 +40,14 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
 
         private int m_maxIndex;
 
+        /// <summary>
+        /// Whether the tree this state walks belongs to a key generated the SP 800-208 way rather than one bc-java
+        /// 1.87 and earlier generated - see <see cref="XmssEngine.IsLegacy(Bds)"/>. Set from the parameter set a state
+        /// is built for, carried through every copy, and written to and read from the encoding as its version, so a
+        /// state that reaches a key always says how the key's one-time keys are derived and, at n = 24, hashed.
+        /// </summary>
+        private readonly bool m_sp800208;
+
         /// <summary>Place holder BDS for when state is exhausted.</summary>
         /// <param name="parameters">tree parameters</param>
         /// <param name="maxIndex">the maximum index of the state.</param>
@@ -87,6 +95,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         private Bds(WotsPlus wotsPlus, int treeHeight, int k, int maxIndex)
         {
             m_wotsPlus = wotsPlus;
+            m_sp800208 = !wotsPlus.Params.HasLegacyKeyDerivation;
             m_treeHeight = treeHeight;
             m_maxIndex = maxIndex;
             m_k = k;
@@ -115,11 +124,12 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         /// a time out of the encoding and has the only reference to it. The constructors that carry a state on
         /// from another one still copy, because there the other one goes on being used.
         /// </remarks>
-        internal Bds(int treeHeight, int k, int maxIndex, int index, bool used, XmssNode root,
+        internal Bds(bool sp800208, int treeHeight, int k, int maxIndex, int index, bool used, XmssNode root,
             List<XmssNode> authenticationPath, SortedDictionary<int, List<XmssNode>> retain, List<XmssNode> stack,
             List<BdsTreeHash> treeHashInstances, SortedDictionary<int, XmssNode> keep)
         {
             m_wotsPlus = null;
+            m_sp800208 = sp800208;
             m_treeHeight = treeHeight;
             m_k = k;
             m_maxIndex = maxIndex;
@@ -142,6 +152,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         private Bds(Bds last, WotsPlus wotsPlus, int maxIndex, bool used)
         {
             m_wotsPlus = wotsPlus;
+            m_sp800208 = last.m_sp800208;
             m_treeHeight = last.m_treeHeight;
             m_k = last.m_k;
             m_root = last.m_root;
@@ -175,13 +186,13 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         }
 
         private Bds(Bds last, DerObjectIdentifier digest, int digestSize)
-            : this(last, NewWotsPlus(digest, digestSize), last.m_maxIndex, last.m_used)
+            : this(last, NewWotsPlus(digest, digestSize, last.m_sp800208), last.m_maxIndex, last.m_used)
         {
             Validate();
         }
 
         private Bds(Bds last, int maxIndex, DerObjectIdentifier digest, int digestSize)
-            : this(last, NewWotsPlus(digest, digestSize), maxIndex, last.m_used)
+            : this(last, NewWotsPlus(digest, digestSize, last.m_sp800208), maxIndex, last.m_used)
         {
             Validate();
         }
@@ -190,18 +201,25 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         /// The WOTS+ instance for a parameter set; the same instance Java's <c>XMSSEngine.newWOTSPlus</c> makes.
         /// </summary>
         private static WotsPlus NewWotsPlus(XmssParameters parameters) =>
-            new WotsPlus(new WotsPlusParameters(parameters.TreeDigestOid, parameters.TreeDigestSize));
+            new WotsPlus(XmssEngine.NewWotsPlusParameters(parameters));
 
         /// <summary>
         /// The WOTS+ instance the two constructors that rebuild a state around a named digest make - a decoded
         /// state carries no WOTS+ parameters of its own, so they cannot take last's. An explicit size is needed for
         /// the digests whose output length is not fixed by their name.
         /// </summary>
-        private static WotsPlus NewWotsPlus(DerObjectIdentifier digest, int digestSize)
+        /// <remarks>
+        /// Whether the parameters are legacy ones is what the state records rather than what the caller names: a
+        /// state is only good for the tree it was built over, and <see cref="Validate(XmssParameters)"/> is what says
+        /// whether that is the tree of the key it is being put in.
+        /// </remarks>
+        private static WotsPlus NewWotsPlus(DerObjectIdentifier digest, int digestSize, bool sp800208)
         {
-            return new WotsPlus(digestSize > 0
-                ? new WotsPlusParameters(digest, digestSize)
-                : new WotsPlusParameters(digest));
+            if (digestSize <= 0)
+            {
+                digestSize = XmssDigestUtilities.GetDigestSize(digest);
+            }
+            return new WotsPlus(new WotsPlusParameters(digest, digestSize, !sp800208));
         }
 
         private static List<XmssNode> CloneAuthenticationPath(List<XmssNode> authenticationPath) =>
@@ -287,16 +305,13 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             {
                 /* generate leaf - the one word of the OTS encoding a leaf is named by, stepped through the walk's
                  * own copy of it. What the previous leaf's chains left in the three words below it is cleared by
-                 * GetWotsPlusSecretKey, which says so. */
+                 * ImportSecretKey, which says so. */
                 Pack.UInt32_To_BE((uint)indexLeaf, leafAddress, XmssAddress.OtsAddressOffset);
                 /*
                  * import WOTSPlusSecretKey as its needed to calculate the public
                  * key on the fly
                  */
-                byte[] wotsPlusSecretKey = m_wotsPlus.GetWotsPlusSecretKey(secretSeed, leafAddress);
-                m_wotsPlus.ImportKeys(wotsPlusSecretKey, publicSeed);
-                // the instance keeps its own copy; this one would otherwise outlive the walk
-                Arrays.ZeroMemory(wotsPlusSecretKey);
+                m_wotsPlus.ImportSecretKey(secretSeed, leafAddress, publicSeed);
                 WotsPlusPublicKeyParameters wotsPlusPublicKey = m_wotsPlus.GetPublicKey(leafAddress);
                 Pack.UInt32_To_BE((uint)indexLeaf, lTreeAddress, XmssAddress.LTreeAddressOffset);
                 XmssNode node = XmssNodeUtilities.LTree(m_wotsPlus, wotsPlusPublicKey, lTreeAddress, nodeKey,
@@ -389,10 +404,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
                  * import WOTSPlusSecretKey as its needed to calculate the public
                  * key on the fly
                  */
-                byte[] wotsPlusSecretKey = m_wotsPlus.GetWotsPlusSecretKey(secretSeed, leafAddress);
-                m_wotsPlus.ImportKeys(wotsPlusSecretKey, publicSeed);
-                // the instance keeps its own copy; this one would otherwise outlive the walk
-                Arrays.ZeroMemory(wotsPlusSecretKey);
+                m_wotsPlus.ImportSecretKey(secretSeed, leafAddress, publicSeed);
                 WotsPlusPublicKeyParameters wotsPlusPublicKey = m_wotsPlus.GetPublicKey(leafAddress);
                 Pack.UInt32_To_BE((uint)m_index, lTreeAddress, XmssAddress.LTreeAddressOffset);
                 XmssNode node = XmssNodeUtilities.LTree(m_wotsPlus, wotsPlusPublicKey, lTreeAddress, nodeKey,
@@ -545,8 +557,15 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         internal void Validate(XmssParameters parameters)
         {
             Validate();
-            if (m_treeHeight != parameters.Height || m_k != parameters.K)
+            // how the key was generated as well as the shape: a state built over a tree whose one-time keys were
+            // derived, or hashed, the other way has the right heights and sizes throughout, and every authentication
+            // path it hands out is for a tree that is not the key's - each signature would fail to verify and spend a
+            // one-time key doing so
+            if (m_treeHeight != parameters.Height || m_k != parameters.K
+                || m_sp800208 == parameters.HasLegacyKeyDerivation)
+            {
                 throw new InvalidOperationException("BDS state does not match XMSS parameters");
+            }
 
             int digestSize = parameters.TreeDigestSize;
             ValidateNode(m_root, digestSize, m_treeHeight, m_treeHeight);
@@ -668,6 +687,12 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         internal int MaxIndex => m_maxIndex;
 
         internal int K => m_k;
+
+        /// <summary>
+        /// Whether this is the state of a key bc-java 1.87 and earlier generated; see
+        /// <see cref="XmssEngine.IsLegacy(Bds)"/>.
+        /// </summary>
+        internal bool IsLegacy => !m_sp800208;
 
         /*
          * The state's own five collections, by reference rather than as a copy of each. BdsStateCodec.WriteBds is

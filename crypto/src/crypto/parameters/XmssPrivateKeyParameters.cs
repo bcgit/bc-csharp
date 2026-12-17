@@ -36,91 +36,177 @@ namespace Org.BouncyCastle.Crypto.Parameters
         private volatile bool m_destroyed;
 
         private XmssPrivateKeyParameters(Builder builder)
-            : base(true, builder.m_params)
+            : this(new Contents(builder))
         {
-            m_params = builder.m_params;
-            int n = m_params.TreeDigestSize;
-            byte[] privateKey = builder.m_privateKey;
-            if (privateKey != null)
-            {
-                /* import */
-                XmssPrivateKeyCodec codec = XmssPrivateKeyCodec.Decode(privateKey, XmssPrivateKeyCodec.XmssIndexSize,
-                    m_params.Height, n);
+        }
 
-                // the codec answers in the width the XMSS^MT index needs; this family's is an int everywhere else in
-                // the class, and the index check the codec has already made bounds it by 2^30, so nothing is lost
-                // narrowing it here
-                int index = (int)codec.Index;
-                m_secretKeySeed = codec.SecretKeySeed;
-                m_secretKeyPrf = codec.SecretKeyPrf;
-                m_publicSeed = codec.PublicSeed;
-                m_root = codec.Root;
-                byte[] bdsStateBinary = codec.BdsState;
-                try
-                {
-                    Bds bdsImport = XmssEngine.GetBdsFromEncoding(bdsStateBinary, m_publicSeed);
-                    // a decoded state carries no WOTS+ instance until it is given the digest its key names; nothing
-                    // is done with it before this
-                    m_bdsState = bdsImport.WithWotsDigest(m_params.TreeDigestOid, m_params.TreeDigestSize);
-                    m_bdsState.Validate(m_params, index);
-                    m_bdsState.ValidateRoot(m_root);
-                }
-                catch (IOException e)
-                {
-                    throw new ArgumentException(e.Message, e);
-                }
-                catch (InvalidOperationException e)
-                {
-                    throw new ArgumentException(e.Message, e);
-                }
-            }
-            else
+        private XmssPrivateKeyParameters(Contents contents)
+            : base(true, contents.m_params)
+        {
+            m_params = contents.m_params;
+            m_secretKeySeed = contents.m_secretKeySeed;
+            m_secretKeyPrf = contents.m_secretKeyPrf;
+            m_publicSeed = contents.m_publicSeed;
+            m_root = contents.m_root;
+            m_bdsState = contents.m_bdsState;
+        }
+
+        /// <summary>
+        /// The fields a key is built with, worked out from its builder ahead of the base constructor, which is handed
+        /// the key's parameter set.
+        /// </summary>
+        /// <remarks>
+        /// That parameter set is not always the one the builder was given. The traversal state says how the key's tree
+        /// was built, and the key has to go on building it that way: a key whose state does not record that it was
+        /// generated the SP 800-208 way was written by bc-java 1.87 or earlier, and its public key was computed from
+        /// their WOTS+ key derivation and, at n = 24, their hash prefix. Only the decoded state can say which, so the
+        /// state is worked out first.
+        /// </remarks>
+        private sealed class Contents
+        {
+            internal readonly XmssParameters m_params;
+            internal readonly byte[] m_secretKeySeed;
+            internal readonly byte[] m_secretKeyPrf;
+            internal readonly byte[] m_publicSeed;
+            internal readonly byte[] m_root;
+            internal readonly Bds m_bdsState;
+
+            internal Contents(Builder builder)
             {
-                /* set */
-                // copies of the builder's arrays rather than the arrays themselves: a builder can build more than one
-                // key, and keys sharing their secret arrays would share a Destroy() - one key's would wipe the seeds
-                // the other goes on signing with, spending its indices on signatures that do not verify
-                byte[] tmpSecretKeySeed = builder.m_secretKeySeed;
-                m_secretKeySeed = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpSecretKeySeed, n, "secretKeySeed"));
-                byte[] tmpSecretKeyPrf = builder.m_secretKeyPrf;
-                m_secretKeyPrf = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpSecretKeyPrf, n, "secretKeyPRF"));
-                byte[] tmpPublicSeed = builder.m_publicSeed;
-                m_publicSeed = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpPublicSeed, n, "publicSeed"));
-                byte[] tmpRoot = builder.m_root;
-                m_root = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpRoot, n, "root"));
-                Bds tmpBdsState = builder.m_bdsState;
-                if (tmpBdsState != null)
+                XmssParameters parameters = builder.m_params;
+                int n = parameters.TreeDigestSize;
+                byte[] privateKey = builder.m_privateKey;
+                if (privateKey != null)
                 {
-                    // likewise the traversal state, which a signature marks in place: a state handed to the builder
-                    // is copied for each key built, and only a state built for this one key is adopted, once
-                    if (builder.m_bdsStateOwned)
+                    /* import */
+                    XmssPrivateKeyCodec codec = XmssPrivateKeyCodec.Decode(privateKey,
+                        XmssPrivateKeyCodec.XmssIndexSize, parameters.Height, n);
+
+                    // the codec answers in the width the XMSS^MT index needs; this family's is an int everywhere else
+                    // in the class, and the index check the codec has already made bounds it by 2^30, so nothing is
+                    // lost narrowing it here
+                    int index = (int)codec.Index;
+                    m_secretKeySeed = codec.SecretKeySeed;
+                    m_secretKeyPrf = codec.SecretKeyPrf;
+                    m_publicSeed = codec.PublicSeed;
+                    m_root = codec.Root;
+                    byte[] bdsStateBinary = codec.BdsState;
+                    try
                     {
-                        m_bdsState = tmpBdsState;
-                        builder.m_bdsStateOwned = false;
+                        Bds bdsImport = XmssEngine.GetBdsFromEncoding(bdsStateBinary, m_publicSeed);
+                        // the stored state says how the key's tree was built, and the key goes on building it that way
+                        // whatever parameter set it was asked for under
+                        m_params = parameters.WithLegacy(XmssEngine.IsLegacy(bdsImport));
+                        // a decoded state carries no WOTS+ instance until it is given the digest its key names;
+                        // nothing is done with it before this
+                        m_bdsState = bdsImport.WithWotsDigest(m_params.TreeDigestOid, m_params.TreeDigestSize);
+                        m_bdsState.Validate(m_params, index);
+                        m_bdsState.ValidateRoot(m_root);
                     }
-                    else
+                    catch (IOException e)
                     {
-                        m_bdsState = tmpBdsState.WithMaxIndex(tmpBdsState.MaxIndex, m_params.TreeDigestOid,
-                            m_params.TreeDigestSize);
+                        throw new ArgumentException(e.Message, e);
+                    }
+                    catch (InvalidOperationException e)
+                    {
+                        throw new ArgumentException(e.Message, e);
                     }
                 }
                 else
                 {
-                    m_bdsState = XmssEngine.CreateBds(m_params, tmpPublicSeed, tmpSecretKeySeed, builder.m_index);
-                }
-                if (builder.m_maxIndex >= 0 && builder.m_maxIndex != m_bdsState.MaxIndex)
-                    throw new ArgumentException("maxIndex set but not reflected in state");
+                    /* set */
+                    // copies of the builder's arrays rather than the arrays themselves: a builder can build more than
+                    // one key, and keys sharing their secret arrays would share a Destroy() - one key's would wipe the
+                    // seeds the other goes on signing with, spending its indices on signatures that do not verify
+                    byte[] tmpSecretKeySeed = builder.m_secretKeySeed;
+                    m_secretKeySeed = Arrays.Clone(
+                        XmssEngine.ValidateOrAllocate(tmpSecretKeySeed, n, "secretKeySeed"));
+                    byte[] tmpSecretKeyPrf = builder.m_secretKeyPrf;
+                    m_secretKeyPrf = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpSecretKeyPrf, n, "secretKeyPRF"));
+                    byte[] tmpPublicSeed = builder.m_publicSeed;
+                    m_publicSeed = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpPublicSeed, n, "publicSeed"));
+                    byte[] tmpRoot = builder.m_root;
+                    m_root = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpRoot, n, "root"));
+                    Bds tmpBdsState = builder.m_bdsState;
+                    if (tmpBdsState != null)
+                    {
+                        // a state handed in says how the key it belongs to was generated, as a decoded one does above,
+                        // and the parameter set follows it
+                        m_params = parameters.WithLegacy(XmssEngine.IsLegacy(tmpBdsState));
+                        // likewise the traversal state, which a signature marks in place: a state handed to the
+                        // builder is copied for each key built, and only a state built for this one key is adopted,
+                        // once
+                        if (builder.m_bdsStateOwned)
+                        {
+                            m_bdsState = tmpBdsState;
+                            builder.m_bdsStateOwned = false;
+                        }
+                        else
+                        {
+                            m_bdsState = tmpBdsState.WithMaxIndex(tmpBdsState.MaxIndex, m_params.TreeDigestOid,
+                                m_params.TreeDigestSize);
+                        }
+                    }
+                    else
+                    {
+                        m_params = parameters;
+                        m_bdsState = XmssEngine.CreateBds(m_params, tmpPublicSeed, tmpSecretKeySeed, builder.m_index);
 
+                        // A key built from its seeds alone has no record of how it was generated, and one bc-java
+                        // 1.87 or earlier generated has to go on deriving its one-time keys the way they did. Its root
+                        // says which it is: a tree built the legacy way that arrives at the root the key declares,
+                        // where the SP 800-208 one does not, is a key of those releases. A key declaring no root, or
+                        // a root neither tree has, is taken as given, and refused below.
+                        if (!m_params.HasLegacyKeyDerivation && tmpRoot != null
+                            && !Arrays.AreAllZeroes(tmpRoot, 0, tmpRoot.Length) && !HasRoot(m_bdsState, tmpRoot))
+                        {
+                            XmssParameters legacyParams = m_params.WithLegacy(true);
+                            Bds legacyState = XmssEngine.CreateBds(legacyParams, tmpPublicSeed, tmpSecretKeySeed,
+                                builder.m_index);
+
+                            if (HasRoot(legacyState, tmpRoot))
+                            {
+                                XmssEngine.ClearSecrets(m_bdsState);
+                                m_params = legacyParams;
+                                m_bdsState = legacyState;
+                            }
+                            else
+                            {
+                                XmssEngine.ClearSecrets(legacyState);
+                            }
+                        }
+                    }
+                    if (builder.m_maxIndex >= 0 && builder.m_maxIndex != m_bdsState.MaxIndex)
+                        throw new ArgumentException("maxIndex set but not reflected in state");
+
+                    try
+                    {
+                        m_bdsState.Validate(m_params, builder.m_index);
+                        // a state built here from the seeds carries the root they compute, so a wrong root is refused
+                        // whichever way the state arrived; only the placeholder of a spent key has no root to compare
+                        m_bdsState.ValidateRoot(builder.m_root);
+                    }
+                    catch (InvalidOperationException e)
+                    {
+                        throw new ArgumentException(e.Message, e);
+                    }
+                }
+            }
+
+            /// <summary>
+            /// Whether a traversal state has the root a key declares; a state with no root, an exhausted key's, has
+            /// nothing to disagree with.
+            /// </summary>
+            private static bool HasRoot(Bds state, byte[] root)
+            {
                 try
                 {
-                    m_bdsState.Validate(m_params, builder.m_index);
-                    // a state built here from the seeds carries the root they compute, so a wrong root is refused
-                    // whichever way the state arrived; only the placeholder of a spent key has no root to compare
-                    m_bdsState.ValidateRoot(builder.m_root);
+                    state.ValidateRoot(root);
+                    return true;
                 }
-                catch (InvalidOperationException e)
+                catch (InvalidOperationException)
                 {
-                    throw new ArgumentException(e.Message, e);
+                    return false;
                 }
             }
         }

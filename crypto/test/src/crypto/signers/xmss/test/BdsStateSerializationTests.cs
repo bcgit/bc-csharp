@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Utilities;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
 
@@ -30,8 +31,64 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
     [TestFixture]
     public class BdsStateSerializationTests
     {
-        private const string Sha256H4I5Root = "f2874d44455b127025c0aa718567ee143c959b2ad5a00961112c640413a7fe65";
+        // bc-java 70ece0fdc: version 2, SP 800-208 key derivation and n = 24 prefix
+        private const string Sha256H4I5Root = "41211de963e10d318681c4f658b34c6051d8d0f4f211a4da1d94a0eb1884feb4";
         private const string Sha256H4I5Encoding =
+            "424453000000000200000004000000020000000f000000050001000000040000002041211de963e10d318681c4f658b3" +
+            "4c6051d8d0f4f211a4da1d94a0eb1884feb4000000040000000000000020b80fe362471efd89777136cac66bee3d56bb" +
+            "da10e6b2b84ed6dcd6259744c64d00000001000000207ca7ac28e5cbb3fc3dc2ae7c6d2481bad54689322e378ade95c5" +
+            "8b85773adc1a0000000200000020ca61ae13a3fe6972d63d6b183790c55e7378e530478fd8cbf9b9b20f31521e6e0000" +
+            "00030000002024a1831cfed416b8a2b69cea0d4caa5be592d952849e9d9e180f2d762667af6d00000001000000020000" +
+            "00010000000200000020f32497f709004a4c01cc15118cc7973a55316d4def397a03691eb987f4b645d6000000000000" +
+            "00020000000000000000000000070101010000000000000020683b08e4879122e4100d67cb1766f85680d6971e8f4b0b" +
+            "2a5cf2787c7b7d2ccf00000001000000000000000b01000100000000000000200d4a497ad915d230a84e2faa6e7df6f0" +
+            "750221cf6e38f740cfc90a8c792ec1ab00000002000000000000000000000020d7aa9146fde02eeb472496ee54c77434" +
+            "2294b7299aea368c1b27cee586bf18670000000200000002000000207aa918454eed51a85040478c4395503d3a524808" +
+            "50d0aa6abbe697ad0ec0798ded3cd4f2515d2ed16a684af9be5ee9912bad9da9465aef925a3c2e3b9d3ef920";
+        private const string Sha256H4I5NextEncoding =
+            "424453000000000200000004000000020000000f000000060001000000040000002041211de963e10d318681c4f658b3" +
+            "4c6051d8d0f4f211a4da1d94a0eb1884feb4000000040000000000000020683b08e4879122e4100d67cb1766f85680d6" +
+            "971e8f4b0b2a5cf2787c7b7d2ccf0000000100000020479d578194f45a8feb9a1ea725df3e8d227ec8fa5f98813ff66b" +
+            "bd1ab3d654d50000000200000020ca61ae13a3fe6972d63d6b183790c55e7378e530478fd8cbf9b9b20f31521e6e0000" +
+            "00030000002024a1831cfed416b8a2b69cea0d4caa5be592d952849e9d9e180f2d762667af6d00000001000000020000" +
+            "00010000000200000020f32497f709004a4c01cc15118cc7973a55316d4def397a03691eb987f4b645d6000000000000" +
+            "0002000000000000000000000009010101000000000000002076d15cbd8dc1187da9c505763a12b4655fd910dcc8d331" +
+            "e5e8f1504751c0095c00000001000000000000000b01000100000000000000200d4a497ad915d230a84e2faa6e7df6f0" +
+            "750221cf6e38f740cfc90a8c792ec1ab000000010000000200000002000000207aa918454eed51a85040478c4395503d" +
+            "3a52480850d0aa6abbe697ad0ec0798d5af593722bdc896faa9b03346bee7d871975bbae1ee30bdc5530b4c31feb64d3";
+
+        private const string Shake256192H6I11Root = "f2e3fab45556bc9feb766b4f64f08650665061dce64f7a7c";
+        private const string Shake256192H6I11Encoding =
+            "424453000000000200000006000000020000003f0000000b00010000000600000018f2e3fab45556bc9feb766b4f64f0" +
+            "8650665061dce64f7a7c000000060000000000000018798fc698125e470806ec9b0c3d07d790910e9d9a380e204a0000" +
+            "000100000018b6fd5a6cb74f3901aef1432dc65ee22f5b8a032264ad6ac8000000020000001872e736965cb8334d63da" +
+            "73eb6228d7f6c81e07c304e10d2a000000030000001886f14f62623185a2c291351286cbf96b64435de91f97fb1a0000" +
+            "000400000018ab448232e3b794f64c37b9e67690605d97be7bb95e095a480000000500000018c4c36b1d0b11eb7920c5" +
+            "de23aa8ac212db991cfccc004bc6000000010000000400000001000000040000001828992375692a8b0c4cce9572f773" +
+            "fcf07eae9ec20021a407000000000000000400000000000000000000000d01010100000000000000181b1cabd77f726a" +
+            "a1c28d8e9f48a6d427c7510b2a6586621a00000001000000000000000f0101010000000100000018ebca8b91f0eee8c1" +
+            "77851a3dd1dc832b613f9fcb63daacb700000002000000000000001701010100000002000000187dfe428de572568d62" +
+            "a03aeb2b906ff05813c8033034b591000000030000000300000000000101000000030000001820812fed49b7ba361e22" +
+            "dbb8d77ab913163ea188c168b39b00000002000000010000000100000018825224c7f8b2f5490371860ac67e101ced11" +
+            "78fb676c2e100000000300000003000000183529b922fa8ce41b4bc87ee842e8422d6b9268f0b08e64b44c692a97ff93" +
+            "3654d3154000005e9c288a767497537f8cda28ad6b3f48019809";
+        private const string Shake256192H6I11NextEncoding =
+            "424453000000000200000006000000020000003f0000000c00010000000600000018f2e3fab45556bc9feb766b4f64f0" +
+            "8650665061dce64f7a7c0000000600000000000000181b1cabd77f726aa1c28d8e9f48a6d427c7510b2a6586621a0000" +
+            "000100000018ebca8b91f0eee8c177851a3dd1dc832b613f9fcb63daacb7000000020000001898cea634277bf5656493" +
+            "cf66cd6240bd8b927d1d1fed547e000000030000001886f14f62623185a2c291351286cbf96b64435de91f97fb1a0000" +
+            "000400000018ab448232e3b794f64c37b9e67690605d97be7bb95e095a480000000500000018c4c36b1d0b11eb7920c5" +
+            "de23aa8ac212db991cfccc004bc6000000010000000400000001000000040000001828992375692a8b0c4cce9572f773" +
+            "fcf07eae9ec20021a407000000000000000400000000000000000000000f01010100000000000000188ac5ddbe70afab" +
+            "34cb8a319bf25683b2b5775a1a91b14783000000010000000000000013010001000000000000001847117d13bb599adb" +
+            "2989a75a68bc22f45d07dd191bb681f900000002000000000000001701010100000002000000187dfe428de572568d62" +
+            "a03aeb2b906ff05813c8033034b591000000030000000300000000000101000000030000001820812fed49b7ba361e22" +
+            "dbb8d77ab913163ea188c168b39b000000010000000300000003000000183529b922fa8ce41b4bc87ee842e8422d6b92" +
+            "68f0b08e64b40851a846bede43f1b89e324517b309f7420d66b97f4fd09d3791fb57b59d4384";
+
+        // bc-java e40316b: version 1, the key derivation and n = 24 prefix of bc-java 1.87 and earlier
+        private const string LegacySha256H4I5Root = "f2874d44455b127025c0aa718567ee143c959b2ad5a00961112c640413a7fe65";
+        private const string LegacySha256H4I5Encoding =
             "424453000000000100000004000000020000000f0000000500010000000400000020f2874d44455b127025c0aa718567" +
             "ee143c959b2ad5a00961112c640413a7fe65000000040000000000000020610bcaf9592b89a2d55fb947f9f06c0a24b3" +
             "286c4bfc73dba08276313dfa593f0000000100000020398c477863caa47c4b045b42c096bec7c8229f6871f81d0ced40" +
@@ -43,7 +100,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             "112f3e61d3b75eee9cc9e7c5d548d6ec0000000200000000000000000000002011175c3fe4a9f319f00326e508a235d1" +
             "a0e066914022ff9a374adeed813252500000000200000002000000206c877b82c30728f125761f212d1d0bcad0a34b29" +
             "1387a0fbcf65dfa8afb364793f848125987212758e4126833bb7bc58cc274461209c4eae9c0fd41b61115e56";
-        private const string Sha256H4I5NextEncoding =
+        private const string LegacySha256H4I5NextEncoding =
             "424453000000000100000004000000020000000f0000000600010000000400000020f2874d44455b127025c0aa718567" +
             "ee143c959b2ad5a00961112c640413a7fe65000000040000000000000020819d31ed4fa017a6f9eefd3a4ec0613ffc3b" +
             "8df85e79fabb7861c8698e63c25e00000001000000200515e40d7379f2afad0e8a45921faeb0d0f9d361c2753f43015f" +
@@ -55,8 +112,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             "112f3e61d3b75eee9cc9e7c5d548d6ec000000010000000200000002000000206c877b82c30728f125761f212d1d0bca" +
             "d0a34b291387a0fbcf65dfa8afb36479e451f682cba134c50ce7ef2d41d1c930d7e86f8617ad7cd13e28efaf747203ee";
 
-        private const string Shake256192H6I11Root = "ebfc3ed9ad05f2d41287dfcd5e7b161ebeae58d55a58da6f";
-        private const string Shake256192H6I11Encoding =
+        private const string LegacyShake256192H6I11Root = "ebfc3ed9ad05f2d41287dfcd5e7b161ebeae58d55a58da6f";
+        private const string LegacyShake256192H6I11Encoding =
             "424453000000000100000006000000020000003f0000000b00010000000600000018ebfc3ed9ad05f2d41287dfcd5e7b" +
             "161ebeae58d55a58da6f0000000600000000000000180adb5ea1ec22e1dfc8240b89bc609457598dd3b54aa845e20000" +
             "000100000018a191f9498538c3b589c33a0a861e330c8c653462703b42ac0000000200000018541e52b4642ff257e183" +
@@ -70,7 +127,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             "fe9ded712fd5daed14dcad9087dc000000020000000100000001000000186bd6adb18bd7032a894664d77bd397c7a7a0" +
             "528b537152fa00000003000000030000001855f5ef98318cc93c3ad518ad10a3dfdee4c8a1bb29f512814be2f947be16" +
             "d8a007a4ae62b2a188d93398d75094c532c1a25c48e6b7b85f18";
-        private const string Shake256192H6I11NextEncoding =
+        private const string LegacyShake256192H6I11NextEncoding =
             "424453000000000100000006000000020000003f0000000c00010000000600000018ebfc3ed9ad05f2d41287dfcd5e7b" +
             "161ebeae58d55a58da6f000000060000000000000018917a9c8d181f50d746024074f34317bec7eab2b3f4812e670000" +
             "000100000018169f83989bef87a1b20116f2b892e5e6f80c213250da7b410000000200000018dd6fcf55725b9f83f6ea" +
@@ -84,8 +141,9 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             "fe9ded712fd5daed14dcad9087dc0000000100000003000000030000001855f5ef98318cc93c3ad518ad10a3dfdee4c8" +
             "a1bb29f51281ee307ef3470d0b85d49521e489c7896909342cb1af6c4457b16b7ddbb1560c73";
 
-        private const string Sha256H8I125Root = "a7e3097b99c15486257883f848d20f4d7068b1fe79b3be5d388ad407bad5c1f1";
-        private const string Sha256H8I125Encoding =
+        private const string LegacySha256H8I125Root =
+            "a7e3097b99c15486257883f848d20f4d7068b1fe79b3be5d388ad407bad5c1f1";
+        private const string LegacySha256H8I125Encoding =
             "42445300000000010000000800000002000000ff0000007d00010000000800000020a7e3097b99c15486257883f848d2" +
             "0f4d7068b1fe79b3be5d388ad407bad5c1f10000000800000000000000201716efe2c451270fb2cf5e93ca65fa57e2cb" +
             "582ef35a29c845cf27239b341067000000010000002024a874f393388aa552abfb4178876b0599362bc5e4cf6f18b7a8" +
@@ -108,7 +166,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             "0000002007e832cb8d084b40827a0638a6181a7a987d02a52ad341b24dfaf49bd65b9599000000060000000600000020" +
             "f0b182c18e53e9744547cea840b40ec8a583b688bab7d3d8caade9de37edb18439dd9a5d84c164027d20f0c03414267c" +
             "d8de38c4db16caedb3da354c17fe9690";
-        private const string Sha256H8I125NextEncoding =
+        private const string LegacySha256H8I125NextEncoding =
             "42445300000000010000000800000002000000ff0000007e00010000000800000020a7e3097b99c15486257883f848d2" +
             "0f4d7068b1fe79b3be5d388ad407bad5c1f100000008000000000000002044d27e1bea7db6dea18e58f171fc6d5467b4" +
             "cd33ef0b3f8f3f6435dbf897f4da0000000100000020e1c5cefbecd2def388e64ec174376fbe3ce0388ad39ea44564b2" +
@@ -131,8 +189,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             "00000020f0b182c18e53e9744547cea840b40ec8a583b688bab7d3d8caade9de37edb1840c4082bad0f5abcad618694a" +
             "00bfd0fc66953cb884e1efda308f3bc550a92baf";
 
-        private const string Sha256H7I21Root = "318b7e492064b91da9965c7dbd154b19c924c75e4da0440faecafe1fd2cf0bf6";
-        private const string Sha256H7I21Encoding =
+        private const string LegacySha256H7I21Root = "318b7e492064b91da9965c7dbd154b19c924c75e4da0440faecafe1fd2cf0bf6";
+        private const string LegacySha256H7I21Encoding =
             "424453000000000100000007000000030000007f0000001500010000000700000020318b7e492064b91da9965c7dbd15" +
             "4b19c924c75e4da0440faecafe1fd2cf0bf60000000700000000000000201585a7693a28bf94d1be4a5ab8abe2bca110" +
             "c764671161424e6001b0091945c200000001000000203a13b5ffb8444420ed3129d549b8128b19313fc769b81d6ebeb3" +
@@ -153,7 +211,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             "00208554365826d74ffbf2d43c885042e05c403de56c1e11658a0aaddc5602a83ca8000000040000000400000020315a" +
             "a66fc8635e2a2945d100f5f50cfc9c7cf2ca2b1127b17f6dcbd4d22e6d489b2956b97584cde27f4f7d275e5b31184ab1" +
             "cfc7c354a4230957257d7cd0a178";
-        private const string Sha256H7I21NextEncoding =
+        private const string LegacySha256H7I21NextEncoding =
             "424453000000000100000007000000030000007f0000001600010000000700000020318b7e492064b91da9965c7dbd15" +
             "4b19c924c75e4da0440faecafe1fd2cf0bf60000000700000000000000209060f1a28478bd6db1dcd4e505578ec8c86e" +
             "f7d00bdd5b1a2c45abd0c06036760000000100000020dfbee072d17d2125ee77cbee01f278814ef8fcabac7c59473d7c" +
@@ -189,15 +247,33 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         }
 
         /// <summary>
+        /// The state of a key bc-java 1.87 and earlier generated is built, encoded (as version 1) and advanced as
+        /// those releases did: a stored key of theirs goes on walking the tree its public key was computed from.
+        /// </summary>
+        [Test]
+        public void EncodingMatchesJava_Legacy_Sha256()
+        {
+            CheckAgainstJava(new XmssParameters(4, NistObjectIdentifiers.IdSha256).WithLegacy(true), 5,
+                LegacySha256H4I5Root, LegacySha256H4I5Encoding, LegacySha256H4I5NextEncoding);
+        }
+
+        [Test]
+        public void EncodingMatchesJava_Legacy_Shake256_192()
+        {
+            CheckAgainstJava(new XmssParameters(6, NistObjectIdentifiers.IdShake256Len, 24).WithLegacy(true), 11,
+                LegacyShake256192H6I11Root, LegacyShake256192H6I11Encoding, LegacyShake256192H6I11NextEncoding);
+        }
+
+        /// <summary>
         /// A height 8 state at index 125 holds three nodes on its stack, so the order the stack is written in is
         /// part of what is compared.
         /// </summary>
         [Test]
         [Explicit] // slow: ~18s
-        public void EncodingMatchesJava_Sha256_StackOrder()
+        public void EncodingMatchesJava_Legacy_Sha256_StackOrder()
         {
-            CheckAgainstJava(new XmssParameters(8, NistObjectIdentifiers.IdSha256), 125, Sha256H8I125Root,
-                Sha256H8I125Encoding, Sha256H8I125NextEncoding);
+            CheckAgainstJava(new XmssParameters(8, NistObjectIdentifiers.IdSha256).WithLegacy(true), 125,
+                LegacySha256H8I125Root, LegacySha256H8I125Encoding, LegacySha256H8I125NextEncoding);
         }
 
         /// <summary>
@@ -205,10 +281,10 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         /// one of them, so the order of both maps and of a retain queue is part of what is compared.
         /// </summary>
         [Test]
-        public void EncodingMatchesJava_Sha256_KeepAndRetainOrder()
+        public void EncodingMatchesJava_Legacy_Sha256_KeepAndRetainOrder()
         {
-            CheckAgainstJava(new XmssParameters(7, NistObjectIdentifiers.IdSha256), 21, Sha256H7I21Root,
-                Sha256H7I21Encoding, Sha256H7I21NextEncoding);
+            CheckAgainstJava(new XmssParameters(7, NistObjectIdentifiers.IdSha256).WithLegacy(true), 21,
+                LegacySha256H7I21Root, LegacySha256H7I21Encoding, LegacySha256H7I21NextEncoding);
         }
 
         /// <summary>
@@ -218,24 +294,70 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         [Test]
         public void JavaEncodingDecodesAndAdvances()
         {
+            CheckDecodesAndAdvances(new XmssParameters(4, NistObjectIdentifiers.IdSha256), Sha256H4I5Encoding,
+                Sha256H4I5Root, Sha256H4I5NextEncoding, false);
+        }
+
+        /// <summary>
+        /// A version 1 encoding, written by bc-java 1.87 and earlier, decodes as the state of a legacy key: it is
+        /// refused under the parameter set as SP 800-208 specifies it, whose one-time keys its tree was not built from,
+        /// and advances, under the legacy parameter set, to the state those releases advanced it to.
+        /// </summary>
+        [Test]
+        public void JavaLegacyEncodingDecodesAndAdvances()
+        {
+            CheckDecodesAndAdvances(new XmssParameters(4, NistObjectIdentifiers.IdSha256), LegacySha256H4I5Encoding,
+                LegacySha256H4I5Root, LegacySha256H4I5NextEncoding, true);
+        }
+
+        /// <summary>
+        /// A version this codec does not know is refused, rather than read as one of the two it does: the version is
+        /// what says how the key's one-time keys are derived.
+        /// </summary>
+        [Test]
+        public void UnknownStateVersionRefused()
+        {
             XmssParameters p = new XmssParameters(4, NistObjectIdentifiers.IdSha256);
             byte[] publicSeed = Seed(p, 0x00);
             byte[] encoding = Hex.Decode(Sha256H4I5Encoding);
+            byte[] body = Arrays.CopyOfRange(encoding, 0, encoding.Length - 32);
+
+            foreach (uint version in new uint[]{ 0, 3, 0x80000001 })
+            {
+                byte[] modified = Arrays.Clone(body);
+                Pack.UInt32_To_BE(version, modified, 4);
+                IOException e = Assert.Throws<IOException>(
+                    () => BdsStateCodec.DecodeBds(WithChecksum(modified, publicSeed), publicSeed));
+                Assert.AreEqual("unsupported BDS state version", e.Message);
+            }
+        }
+
+        private static void CheckDecodesAndAdvances(XmssParameters p, string encodingHex, string rootHex,
+            string nextEncodingHex, bool legacy)
+        {
+            byte[] publicSeed = Seed(p, 0x00);
+            byte[] encoding = Hex.Decode(encodingHex);
 
             Bds decoded = BdsStateCodec.DecodeBds(encoding, publicSeed);
 
+            Assert.AreEqual(legacy, decoded.IsLegacy);
             Assert.AreEqual(5, decoded.Index);
             Assert.AreEqual(15, decoded.MaxIndex);
             Assert.IsTrue(Arrays.AreEqual(encoding, BdsStateCodec.Encode(decoded, publicSeed)));
 
-            decoded.Validate(p, 5);
-            decoded.ValidateRoot(Hex.Decode(Sha256H4I5Root));
+            // the state's record and the parameter set have to agree
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(
+                () => decoded.Validate(p.WithLegacy(!legacy), 5));
+            Assert.AreEqual("BDS state does not match XMSS parameters", e.Message);
 
-            Bds next = decoded.WithWotsDigest(p.TreeDigestOid, p.TreeDigestSize)
+            XmssParameters keyParams = p.WithLegacy(legacy);
+            decoded.Validate(keyParams, 5);
+            decoded.ValidateRoot(Hex.Decode(rootHex));
+
+            Bds next = decoded.WithWotsDigest(keyParams.TreeDigestOid, keyParams.TreeDigestSize)
                 .GetNextState(publicSeed, Seed(p, 0x80), new byte[32]);
 
-            Assert.IsTrue(
-                Arrays.AreEqual(Hex.Decode(Sha256H4I5NextEncoding), BdsStateCodec.Encode(next, publicSeed)));
+            Assert.IsTrue(Arrays.AreEqual(Hex.Decode(nextEncodingHex), BdsStateCodec.Encode(next, publicSeed)));
         }
 
         [Test]
@@ -243,7 +365,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters p = new XmssParameters(4, NistObjectIdentifiers.IdSha256);
             byte[] publicSeed = Seed(p, 0x00);
-            byte[] encoding = Hex.Decode(Sha256H4I5Encoding);
+            byte[] encoding = Hex.Decode(LegacySha256H4I5Encoding);
 
             Bds state = (Bds)XmssUtilities.Deserialize(encoding, typeof(Bds), publicSeed);
 
@@ -273,7 +395,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters p = new XmssParameters(4, NistObjectIdentifiers.IdSha256);
             byte[] publicSeed = Seed(p, 0x00);
-            byte[] encoding = Hex.Decode(Sha256H4I5Encoding);
+            byte[] encoding = Hex.Decode(LegacySha256H4I5Encoding);
             int bodyLength = encoding.Length - 32;
 
             for (int len = 0; len < encoding.Length; len++)
@@ -303,7 +425,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters p = new XmssParameters(4, NistObjectIdentifiers.IdSha256);
             byte[] publicSeed = Seed(p, 0x00);
-            byte[] encoding = Hex.Decode(Sha256H4I5Encoding);
+            byte[] encoding = Hex.Decode(LegacySha256H4I5Encoding);
             byte[] body = Arrays.CopyOfRange(encoding, 0, encoding.Length - 32);
 
             byte[] trailing = WithChecksum(Arrays.Append(body, 0x00), publicSeed);

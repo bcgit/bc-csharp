@@ -29,7 +29,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters xmssParams = new XmssParameters(10, new Sha256Digest());
             Xmss xmss = new Xmss(xmssParams, new XmssHarnessTests.NullPrng());
-            xmss.GenerateKeys();
+            xmss.GenerateLegacyKeys();
             string[] expectedAuthPath = {
                 "e0e81477f50e2b8719d1d9a3c1a55d5460711b88eb4f2c8df8d17d38832de9d4",
                 "251142aa2cdb5a9d81a0c7a98e2c3c95bf96e73c68c78d467186eeac1dffce38",
@@ -61,7 +61,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters xmssParams = new XmssParameters(10, new Sha256Digest());
             Xmss xmss = new Xmss(xmssParams, new XmssHarnessTests.NullPrng());
-            xmss.GenerateKeys();
+            xmss.GenerateLegacyKeys();
             byte[] privateKey = xmss.ExportPrivateKey().GetEncoded();
             byte[] publicKey = xmss.ExportPublicKey().GetEncoded();
             string expectedPrivateKey =
@@ -83,7 +83,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters xmssParams = new XmssParameters(10, new Sha512Digest());
             Xmss xmss = new Xmss(xmssParams, new XmssHarnessTests.NullPrng());
-            xmss.GenerateKeys();
+            xmss.GenerateLegacyKeys();
             byte[] privateKey = xmss.ExportPrivateKey().GetEncoded();
             byte[] publicKey = xmss.ExportPublicKey().GetEncoded();
             string expectedPrivateKey =
@@ -113,7 +113,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters parameters = new XmssParameters(10, new Sha256Digest());
             Xmss xmss = new Xmss(parameters, new XmssHarnessTests.NullPrng());
-            xmss.GenerateKeys();
+            xmss.GenerateLegacyKeys();
             byte[] message = new byte[1024];
             byte[] sig1 = xmss.Sign(message);
             byte[] sig2 = xmss.Sign(message);
@@ -154,7 +154,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             int height = 4;
             XmssParameters parameters = new XmssParameters(height, new Sha256Digest());
             Xmss xmss = new Xmss(parameters, new XmssHarnessTests.NullPrng());
-            xmss.GenerateKeys();
+            xmss.GenerateLegacyKeys();
             for (int i = 0; i < (1 << height); i++)
             {
                 byte[] signature = xmss.Sign(new byte[1024]);
@@ -200,7 +200,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             int height = 10;
             XmssParameters parameters = new XmssParameters(height, new Sha256Digest());
             Xmss xmss = new Xmss(parameters, new XmssHarnessTests.NullPrng());
-            xmss.GenerateKeys();
+            xmss.GenerateLegacyKeys();
             int compared = 0;
             for (int i = 0; i < (1 << height); i++)
             {
@@ -222,7 +222,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             XmssParameters parameters = new XmssParameters(10, new Sha512Digest());
             Xmss xmss = new Xmss(parameters, new XmssHarnessTests.NullPrng());
-            xmss.GenerateKeys();
+            xmss.GenerateLegacyKeys();
             byte[] message = new byte[1024];
             byte[] sig1 = xmss.Sign(message);
             byte[] sig2 = xmss.Sign(message);

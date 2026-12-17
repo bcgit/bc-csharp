@@ -30,7 +30,11 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
     public class PrivateKeyEncodingLayoutTests
     {
         private const int BdsStateMagic = 0x42445300;
-        private const int StateVersion = 1;
+        /// <summary>
+        /// The version of the state of a key generated now; version 1 is that of a key bc-java 1.87 and earlier
+        /// generated, which only a key read from their encodings carries.
+        /// </summary>
+        private const int StateVersion = 2;
         private const int ChecksumSize = 32;
 
         /// <summary>index(4) || secretKeySeed(n) || secretKeyPRF(n) || publicSeed(n) || root(n) || BDS state.</summary>

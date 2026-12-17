@@ -31,8 +31,12 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             new WotsPlusParameters(treeDigestOid, digestSize).Len;
 
         /// <summary>Generate an XMSS key pair (RFC 8391 sec. 4.1.7).</summary>
+        /// <exception cref="ArgumentException">if <paramref name="parameters"/> are those of a key bc-java 1.87 and
+        /// earlier generated: see <see cref="XmssParameters.HasLegacyKeyDerivation"/>.</exception>
         internal static AsymmetricCipherKeyPair GenerateKeyPair(XmssParameters parameters, SecureRandom prng)
         {
+            CheckNotLegacy(parameters.HasLegacyKeyDerivation);
+
             int n = parameters.TreeDigestSize;
             byte[] secretKeySeed = SecureRandom.GetNextBytes(prng, n);
             byte[] secretKeyPrf = SecureRandom.GetNextBytes(prng, n);
@@ -341,8 +345,46 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         internal static WotsPlus NewWotsPlus(XmssParameters parameters) =>
             new WotsPlus(NewWotsPlusParameters(parameters));
 
+        /// <remarks>
+        /// A verifier built from these hashes as the parameter set does: with the SP 800-208 prefix, or for the legacy
+        /// parameter set of an n = 24 key decoded from a bc-java 1.85 to 1.87 encoding, with the toByte(x, 24) prefix
+        /// that key signs with. A public key decoded on its own always has the SP 800-208 parameter set, so a
+        /// signature made the legacy way does not verify under it.
+        /// </remarks>
         internal static WotsPlusParameters NewWotsPlusParameters(XmssParameters parameters) =>
-            new WotsPlusParameters(parameters.TreeDigestOid, parameters.TreeDigestSize);
+            new WotsPlusParameters(parameters.TreeDigestOid, parameters.TreeDigestSize,
+                parameters.HasLegacyKeyDerivation);
+
+        /// <summary>
+        /// Whether a traversal state belongs to a key bc-java 1.87 and earlier generated, as one in the encoding those
+        /// releases wrote does: version 1 of the binary form. The state of every key generated since records that it
+        /// is not.
+        /// </summary>
+        /// <remarks>
+        /// A legacy key derives its WOTS+ private keys as PRF(PRF(SK_SEED, ADRS), toByte(i, 32)) rather than the
+        /// PRF_keygen(SK_SEED, SEED || ADRS) of SP 800-208 sec. 6.2, and at n = 24 prefixes its keyed hash functions
+        /// with toByte(x, 24) rather than the toByte(x, 4) of SP 800-208 sec. 5.2 and 5.4. A private key decoding one
+        /// has to go on doing both: its tree, and so its public key, was computed that way, and nothing in a public
+        /// key says which way it was. The private key class asks this of the state it has just decoded to choose its
+        /// parameter set, and <see cref="Bds.Validate(XmssParameters)"/> refuses a state whose record disagrees with
+        /// the parameter set it is put under.
+        /// </remarks>
+        internal static bool IsLegacy(Bds bdsState) => bdsState.IsLegacy;
+
+        /// <summary>
+        /// Refuse to generate a new key under a legacy parameter set. Those exist only so that keys bc-java 1.87 and
+        /// earlier wrote go on signing; a parameter set taken off such a key and handed back to a key pair generator
+        /// would otherwise make another key of the kind SP 800-208 does not allow, and at n = 24 one nothing else can
+        /// verify.
+        /// </summary>
+        private static void CheckNotLegacy(bool legacy)
+        {
+            if (legacy)
+            {
+                throw new ArgumentException("cannot generate a key with legacy parameters: use the parameter set from "
+                    + "LookupByOid or a constructor");
+            }
+        }
 
         /// <summary>Signs the n-byte messageDigest with the one-time key at the given OTS hash address.</summary>
         /// <remarks>
@@ -357,9 +399,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
                 throw new ArgumentException("size of messageDigest needs to be equal to size of digest");
 
             /* (re)initialize WOTS+ instance */
-            byte[] wotsSecretKey = wotsPlus.GetWotsPlusSecretKey(secretKeySeed, otsAddress);
-            wotsPlus.ImportKeys(wotsSecretKey, publicSeed);
-            Arrays.ZeroMemory(wotsSecretKey);
+            wotsPlus.ImportSecretKey(secretKeySeed, otsAddress, publicSeed);
 
             /* create WOTS+ signature */
             return wotsPlus.Sign(messageDigest, otsAddress);

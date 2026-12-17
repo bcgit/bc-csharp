@@ -36,7 +36,21 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         internal const int BdsStateMagic = 0x42445300;
         internal const int BdsStateMapMagic = 0x42444d00;
 
+        /// <summary>
+        /// The version the state of a key bc-java 1.87 and earlier generated is written in, and the only one those
+        /// releases write: the layout is the same in both versions, and the version says how the key the state
+        /// belongs to was generated.
+        /// </summary>
         private const int StateVersion = 1;
+
+        /// <summary>
+        /// The version of the state of every key generated since: its WOTS+ private keys derived with PRF_keygen as
+        /// SP 800-208 sec. 6.2 specifies and, at n = 24, its keyed hash functions prefixed with the toByte(x, 4) of
+        /// SP 800-208 sec. 5.2 and 5.4. A key whose state is version 1 goes on deriving and hashing the way those
+        /// releases did; see <see cref="XmssEngine.IsLegacy(Bds)"/>. A release that knows only version 1 refuses this
+        /// one as unsupported rather than signing with one-time keys the key's tree was not built from.
+        /// </summary>
+        private const int Sp800208StateVersion = 2;
         private const int MaxEncodedStateSize = 4 * 1024 * 1024;
         private const int MaxDigestSize = 64;
         private const int MaxNodes = 4096;
@@ -50,8 +64,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         {
             Writer dataOut = new Writer();
             dataOut.WriteInt(BdsStateMagic);
-            dataOut.WriteInt(StateVersion);
-            WriteBds(dataOut, state);
+            dataOut.WriteInt(GetStateVersion(!state.IsLegacy));
+            WriteBds(dataOut, state, !state.IsLegacy);
             return CheckedEncoding(WithChecksum(dataOut, publicSeed));
         }
 
@@ -59,13 +73,18 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         {
             CheckEncodingSize(encoding);
             Reader dataIn = new Reader(encoding, CheckedBodyLength(encoding, publicSeed));
-            ReadHeader(dataIn, BdsStateMagic);
-            Bds state = ReadBds(dataIn, new NodeBudget());
+            bool sp800208 = ReadHeader(dataIn, BdsStateMagic);
+            Bds state = ReadBds(dataIn, new NodeBudget(), sp800208);
             CheckFinished(dataIn);
             return state;
         }
 
-        private static void WriteBds(Writer dataOut, Bds state)
+        /// <param name="dataOut">the writer.</param>
+        /// <param name="state">the state.</param>
+        /// <param name="sp800208">what the header written ahead of the state says of its key, which a layer of an
+        /// XMSS^MT state map has to agree with: the version is the map's, and the layers are read back under it.
+        /// </param>
+        private static void WriteBds(Writer dataOut, Bds state, bool sp800208)
         {
             try
             {
@@ -75,6 +94,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             {
                 throw InvalidState(e);
             }
+            if (state.IsLegacy == sp800208)
+                throw new IOException("inconsistent version in BDS state");
 
             int treeHeight = state.TreeHeight;
             dataOut.WriteInt(treeHeight);
@@ -133,7 +154,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             }
         }
 
-        private static Bds ReadBds(Reader dataIn, NodeBudget nodeBudget)
+        private static Bds ReadBds(Reader dataIn, NodeBudget nodeBudget, bool sp800208)
         {
             int treeHeight = dataIn.ReadInt();
             int k = dataIn.ReadInt();
@@ -236,8 +257,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
 
             try
             {
-                return new Bds(treeHeight, k, maxIndex, index, used, root, authenticationPath, retain, stack,
-                    treeHashes, keep);
+                return new Bds(sp800208, treeHeight, k, maxIndex, index, used, root, authenticationPath, retain,
+                    stack, treeHashes, keep);
             }
             catch (InvalidOperationException e)
             {
@@ -373,12 +394,23 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             return bodyLength;
         }
 
-        private static void ReadHeader(Reader dataIn, int expectedMagic)
+        private static int GetStateVersion(bool sp800208) => sp800208 ? Sp800208StateVersion : StateVersion;
+
+        /// <summary>
+        /// Read the magic and the version, answering with whether the version is that of a key generated the
+        /// SP 800-208 way.
+        /// </summary>
+        private static bool ReadHeader(Reader dataIn, int expectedMagic)
         {
             if (dataIn.ReadInt() != expectedMagic)
                 throw new IOException("unexpected BDS state magic");
-            if (dataIn.ReadInt() != StateVersion)
-                throw new IOException("unsupported BDS state version");
+
+            int version = dataIn.ReadInt();
+            if (version == StateVersion)
+                return false;
+            if (version == Sp800208StateVersion)
+                return true;
+            throw new IOException("unsupported BDS state version");
         }
 
         private static bool ReadBoolean(Reader dataIn)

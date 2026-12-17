@@ -4,7 +4,6 @@ using NUnit.Framework;
 
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Crypto.Digests;
-using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
@@ -183,8 +182,15 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             byte[] sig = XmssHarnessTests.Sign(signer, Message);
             Assert.AreEqual(Expected(label, "sig"), Sha256(sig), label + ": signature");
 
+            // a legacy n = 24 signature verifies only under a public key carrying the key's own legacy parameter set,
+            // not under one decoded on its own
+            bool n24 = parameters.TreeDigestSize == 24;
             XmssSigner verifier = new XmssSigner();
             verifier.Init(false, kp.Public);
+            Assert.AreEqual(!n24, XmssHarnessTests.Verify(verifier, Message, sig), label + ": verified by default");
+            XmssPublicKeyParameters pub = (XmssPublicKeyParameters)kp.Public;
+            verifier.Init(false, new XmssPublicKeyParameters.Builder(((XmssPrivateKeyParameters)kp.Private).Parameters)
+                .WithRoot(pub.GetRoot()).WithPublicSeed(pub.GetPublicSeed()).Build());
             Assert.IsTrue(XmssHarnessTests.Verify(verifier, Message, sig), label + ": signature did not verify");
         }
 
@@ -212,11 +218,13 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             return Hex.ToHexString(output);
         }
 
+        // the recorded answers are those of the implementation bc-java removed, which generated keys as bc-java 1.87
+        // and earlier did, so the keys are generated that way: they pin what stored keys still depend on
         private static AsymmetricCipherKeyPair XmssKey(XmssParameters parameters, byte[] seed)
         {
-            XmssKeyPairGenerator gen = new XmssKeyPairGenerator();
-            gen.Init(new XmssKeyGenerationParameters(FixedRandom(seed), parameters));
-            return gen.GenerateKeyPair();
+            XmssHarnessTests.Xmss xmss = new XmssHarnessTests.Xmss(parameters, FixedRandom(seed));
+            xmss.GenerateLegacyKeys();
+            return new AsymmetricCipherKeyPair(xmss.ExportPublicKey(), xmss.ExportPrivateKey());
         }
 
         private static IDigest Digest(int n)

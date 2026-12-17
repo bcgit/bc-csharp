@@ -61,6 +61,33 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
                 m_publicKey = (XmssPublicKeyParameters)kp.Public;
             }
 
+            /// <summary>
+            /// Generate a key as bc-java 1.87 and earlier did, its WOTS+ private keys derived as
+            /// PRF(PRF(SK_SEED, ADRS), toByte(i, 32)) and, at n = 24, hashed with the toByte(x, 24) prefix.
+            /// </summary>
+            /// <remarks>
+            /// The seeds are drawn as <see cref="XmssKeyPairGenerator"/> draws them, so known answers recorded from
+            /// those releases go on pinning the derivation the keys they stored depend on. The public key is given the
+            /// parameter set itself, as one decoded on its own would be.
+            /// </remarks>
+            internal void GenerateLegacyKeys()
+            {
+                XmssParameters legacy = m_params.WithLegacy(true);
+                int n = m_params.TreeDigestSize;
+                byte[] secretKeySeed = SecureRandom.GetNextBytes(m_prng, n);
+                byte[] secretKeyPrf = SecureRandom.GetNextBytes(m_prng, n);
+                byte[] publicSeed = SecureRandom.GetNextBytes(m_prng, n);
+
+                Bds bdsState = new Bds(legacy, publicSeed, secretKeySeed, XmssAddress.OtsHashAddress(0, 0L, 0));
+                byte[] root = bdsState.Root.GetValue();
+
+                m_privateKey = new XmssPrivateKeyParameters.Builder(legacy).WithSecretKeySeed(secretKeySeed)
+                    .WithSecretKeyPrf(secretKeyPrf).WithPublicSeed(publicSeed).WithRoot(root)
+                    .WithBdsState(bdsState).Build();
+                m_publicKey = new XmssPublicKeyParameters.Builder(m_params).WithRoot(root).WithPublicSeed(publicSeed)
+                    .Build();
+            }
+
             internal void ImportState(XmssPrivateKeyParameters privateKey, XmssPublicKeyParameters publicKey)
             {
                 CheckMatch(privateKey.GetRoot(), publicKey.GetRoot(), privateKey.GetPublicSeed(),

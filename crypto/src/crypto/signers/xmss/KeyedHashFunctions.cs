@@ -6,14 +6,23 @@ using Org.BouncyCastle.Utilities;
 namespace Org.BouncyCastle.Crypto.Signers.Xmss
 {
     /// <summary>
-    /// Crypto functions for XMSS: the keyed hash functions F, H, H_msg and PRF of RFC 8391 sec. 4.1.2.
+    /// Crypto functions for XMSS: the keyed hash functions F, H, H_msg and PRF of RFC 8391 sec. 4.1.2, and the
+    /// PRF_keygen SP 800-208 sec. 5 adds for deriving WOTS+ private keys (sec. 6.2).
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Each of them hashes <c>toByte(i, n) || key || in</c> under its own domain separator i, and that
-    /// concatenation carries no length prefix - so it is unambiguous only because every argument has the fixed
+    /// Each of them hashes <c>toByte(i, len) || key || in</c> under its own domain separator i, where len is n for
+    /// the RFC 8391 parameter sets and for SP 800-208's SHA-256 and SHAKE256/256 ones (sec. 5.1 and 5.3), but 4 for
+    /// its two n = 24 families, SHA-256/192 and SHAKE256/192 (sec. 5.2 and 5.4). A key bc-java 1.87 and earlier
+    /// generated hashes toByte(i, 24) there instead, and such a key is still built with that legacy prefix so that it
+    /// goes on signing under the public key it was published with; <see cref="WotsPlusParameters.HashPrefixSize"/> is
+    /// where the choice is made.
+    /// </para>
+    /// <para>
+    /// That concatenation carries no length prefix - so it is unambiguous only because every argument has the fixed
     /// length RFC 8391 sec. 4.1.2 gives it: F an n-byte key and an n-byte string, H an n-byte key and a 2n-byte
-    /// string, H_msg a 3n-byte key and a message of any length, PRF an n-byte key and a 32-byte index.
+    /// string, H_msg a 3n-byte key and a message of any length, PRF an n-byte key and a 32-byte index, PRF_keygen an
+    /// n-byte key and the n + 32 bytes of SEED || ADRS (SP 800-208 sec. 6.2).
     /// </para>
     /// <para>
     /// Those lengths are guaranteed by the call sites rather than checked here. A new call site has to keep that
@@ -32,14 +41,15 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
         private const int MaxTreeDigestSize = 64;
 
         /// <summary>
-        /// toByte(i, n) for the four domain separators: each is n - 1 zero bytes followed by i, so one table
-        /// serves every n, toByte(i, n) being the last n bytes of toByte(i, MaxTreeDigestSize). Only ever read.
+        /// toByte(i, len) for the five domain separators: each is len - 1 zero bytes followed by i, so one table
+        /// serves every prefix length, toByte(i, len) being the last len bytes of toByte(i, MaxTreeDigestSize). Only
+        /// ever read.
         /// </summary>
         private static readonly byte[][] ToByte = CreateToByte();
 
         private static byte[][] CreateToByte()
         {
-            byte[][] toByte = new byte[4][];
+            byte[][] toByte = new byte[5][];
             for (int i = 0; i != toByte.Length; i++)
             {
                 toByte[i] = new byte[MaxTreeDigestSize];
@@ -50,11 +60,17 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
 
         private readonly IDigest m_digest;
         private readonly int m_digestSize;
+        private readonly int m_prefixSize;
 
-        internal KeyedHashFunctions(DerObjectIdentifier treeDigest, int digestSize)
+        /// <param name="treeDigest">the tree digest.</param>
+        /// <param name="digestSize">the security parameter n, in bytes.</param>
+        /// <param name="prefixSize">the length of the toByte(i, len) domain separator prefix, in bytes: see
+        /// <see cref="WotsPlusParameters.HashPrefixSize"/>.</param>
+        internal KeyedHashFunctions(DerObjectIdentifier treeDigest, int digestSize, int prefixSize)
         {
             m_digest = XmssDigestUtilities.GetDigest(treeDigest);
             m_digestSize = digestSize;
+            m_prefixSize = prefixSize;
         }
 
         private byte[] CoreDigest(int fixedValue, byte[] key, byte[] index)
@@ -66,8 +82,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
 
         private void CoreDigest(int fixedValue, byte[] key, byte[] index, byte[] output, int outOff)
         {
-            /* fill first n byte of out buffer */
-            m_digest.BlockUpdate(ToByte[fixedValue], MaxTreeDigestSize - m_digestSize, m_digestSize);
+            /* the domain separator, toByte(fixedValue, prefixSize) */
+            m_digest.BlockUpdate(ToByte[fixedValue], MaxTreeDigestSize - m_prefixSize, m_prefixSize);
             /* add key */
             m_digest.BlockUpdate(key, 0, key.Length);
             /* add index */
@@ -103,5 +119,11 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
 
         internal void Prf(byte[] key, byte[] address, byte[] output, int outOff) =>
             CoreDigest(3, key, address, output, outOff);
+
+        /// <summary>
+        /// PRF_keygen(KEY, M) of SP 800-208 sec. 5, domain separator 4 under the same prefix as the four functions
+        /// above, for the WOTS+ private key derivation of sec. 6.2.
+        /// </summary>
+        internal void PrfKeygen(byte[] key, byte[] input, byte[] output) => CoreDigest(4, key, input, output, 0);
     }
 }

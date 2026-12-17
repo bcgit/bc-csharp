@@ -76,10 +76,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss
             byte[] nodeKey = new byte[n];
             byte[] nodeMask = new byte[2 * n];
             /* calculate leaf node */
-            byte[] wotsPlusSecretKey = wotsPlus.GetWotsPlusSecretKey(secretSeed, otsAddress);
-            wotsPlus.ImportKeys(wotsPlusSecretKey, publicSeed);
-            // the instance keeps its own copy; this one would otherwise outlive the walk
-            Arrays.ZeroMemory(wotsPlusSecretKey);
+            wotsPlus.ImportSecretKey(secretSeed, otsAddress, publicSeed);
             WotsPlusPublicKeyParameters wotsPlusPublicKey = wotsPlus.GetPublicKey(otsAddress);
             XmssNode node = XmssNodeUtilities.LTree(wotsPlus, wotsPlusPublicKey, lTreeAddress, nodeKey, nodeMask);
 
