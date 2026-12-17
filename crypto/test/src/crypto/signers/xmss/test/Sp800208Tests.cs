@@ -180,6 +180,10 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         {
             byte[] addr = Arrays.Clone(address);
             wotsPlus.ImportSecretKey(secretKeySeed, addr, publicSeed);
+            // what the steps of a previous chain leave in the address: the derivation has to set both words to zero
+            // itself, which a fresh address would not show
+            Pack.UInt32_To_BE(0xFFFFFFFFU, addr, XmssAddress.HashAddressOffset);
+            Pack.UInt32_To_BE(1U, addr, XmssAddress.KeyAndMaskOffset);
 
             byte[][] signature = wotsPlus.Sign(new byte[wotsPlus.Params.TreeDigestSize], addr);
             byte[][] values = new byte[wotsPlus.Params.Len1][];
@@ -244,10 +248,14 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             return Arrays.CopyOfRange(full, 0, n);
         }
 
-        private static byte[] Fill(int length, int value)
+        /// <summary>Bytes counting up from <paramref name="start"/>, so that reordered input shows.</summary>
+        private static byte[] Fill(int length, int start)
         {
             byte[] bytes = new byte[length];
-            Arrays.Fill(bytes, (byte)value);
+            for (int i = 0; i != length; i++)
+            {
+                bytes[i] = (byte)(start + i);
+            }
             return bytes;
         }
     }

@@ -20,7 +20,8 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
     /// The three methods of the Java fixture of this name are all about XMSS^MT state maps, and two of them about
     /// state Java object serialization wrote, which is not ported (see <see cref="XmssUtilities.Deserialize"/>).
     /// The XMSS^MT one arrives with the state map; what is here is the XMSS half of the codec, checked against
-    /// encodings bc-java e40316b produced for the same seeds.
+    /// encodings bc-java produced for the same seeds: e40316b for version 1, the legacy derivation, and 70ece0fdc
+    /// for version 2.
     /// </para>
     /// <para>
     /// The Java vectors were made with <c>new BDS(params, publicSeed, secretSeed, new byte[32], index)</c>, the

@@ -128,6 +128,7 @@ namespace Org.BouncyCastle.Crypto.Parameters
                     byte[] tmpRoot = builder.m_root;
                     m_root = Arrays.Clone(XmssEngine.ValidateOrAllocate(tmpRoot, n, "root"));
                     Bds tmpBdsState = builder.m_bdsState;
+                    bool builtHere = false;
                     if (tmpBdsState != null)
                     {
                         // a state handed in says how the key it belongs to was generated, as a decoded one does above,
@@ -149,6 +150,7 @@ namespace Org.BouncyCastle.Crypto.Parameters
                     }
                     else
                     {
+                        builtHere = true;
                         m_params = parameters;
                         m_bdsState = XmssEngine.CreateBds(m_params, tmpPublicSeed, tmpSecretKeySeed, builder.m_index);
 
@@ -176,11 +178,11 @@ namespace Org.BouncyCastle.Crypto.Parameters
                             }
                         }
                     }
-                    if (builder.m_maxIndex >= 0 && builder.m_maxIndex != m_bdsState.MaxIndex)
-                        throw new ArgumentException("maxIndex set but not reflected in state");
-
                     try
                     {
+                        if (builder.m_maxIndex >= 0 && builder.m_maxIndex != m_bdsState.MaxIndex)
+                            throw new ArgumentException("maxIndex set but not reflected in state");
+
                         m_bdsState.Validate(m_params, builder.m_index);
                         // a state built here from the seeds carries the root they compute, so a wrong root is refused
                         // whichever way the state arrived; only the placeholder of a spent key has no root to compare
@@ -188,9 +190,30 @@ namespace Org.BouncyCastle.Crypto.Parameters
                     }
                     catch (InvalidOperationException e)
                     {
+                        ClearRefused(builtHere);
                         throw new ArgumentException(e.Message, e);
                     }
+                    catch (ArgumentException)
+                    {
+                        ClearRefused(builtHere);
+                        throw;
+                    }
                 }
+            }
+
+            /// <summary>
+            /// Wipe what a refused key would otherwise leave to the garbage collector: the copies of the builder's
+            /// secrets taken above and, for a state built here from them, the WOTS+ instance holding SK_SEED. A state
+            /// the builder supplied stays as it was; its secrets are the caller's.
+            /// </summary>
+            private void ClearRefused(bool builtHere)
+            {
+                if (builtHere)
+                {
+                    XmssEngine.ClearSecrets(m_bdsState);
+                }
+                Arrays.ZeroMemory(m_secretKeySeed);
+                Arrays.ZeroMemory(m_secretKeyPrf);
             }
 
             /// <summary>

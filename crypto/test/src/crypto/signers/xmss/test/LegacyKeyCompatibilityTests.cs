@@ -21,9 +21,10 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
     /// <remarks>
     /// The XMSS half of bc-java's <c>LegacyKeyCompatibilityTests</c>. Of the releases there, only 1.87 writes the
     /// binary state encoding (version 1); 1.84 and 1.85 keep the state as a Java serialized object, which this port
-    /// does not read, so a stored 1.85 key is checked only through its signatures and its seeds. The key files are
-    /// PKCS#8 and X.509, which the key factories read once they arrive; here the raw key is taken out of them by hand,
-    /// the parameter set's four byte identifier ahead of it.
+    /// does not read, so their stored keys are checked through their signatures and their seeds. The key files are
+    /// PKCS#8 and X.509, which the key factories read once they arrive; here the raw key is taken out of them by hand.
+    /// 1.85 and 1.87 write it as the parameter set's four byte identifier ahead of the key; 1.84 writes the older
+    /// <c>PQCObjectIdentifiers</c> form, an ASN.1 SEQUENCE, and has no n = 24 sets.
     /// </remarks>
     [TestFixture]
     public class LegacyKeyCompatibilityTests
@@ -32,8 +33,11 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
 
         private static readonly byte[] Message = Strings.ToByteArray("XMSS legacy key compatibility");
 
+        private static readonly string[] Releases = { "1.84", "1.85", "1.87" };
         /// <summary>The releases with n = 24 sets, which arrived in 1.85.</summary>
-        private static readonly string[] Releases = { "1.85", "1.87" };
+        private static readonly string[] N24Releases = { "1.85", "1.87" };
+        /// <summary>The release writing the older ASN.1 key form.</summary>
+        private const string Asn1KeyRelease = "1.84";
         /// <summary>The releases whose stored state this port reads.</summary>
         private static readonly string[] BinaryStateReleases = { "1.87" };
         private static readonly string[] N32Sets = { "XMSS-SHA2_10_256" };
@@ -61,7 +65,7 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         [Test]
         public void TestN24Keys()
         {
-            foreach (string release in Releases)
+            foreach (string release in N24Releases)
             {
                 foreach (string set in N24Sets)
                 {
@@ -77,25 +81,32 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
             }
         }
 
-        /// <summary>
-        /// The same keys rebuilt from their seeds and root alone, with no stored state to say what they are: the root
-        /// tells them apart, and they sign as the releases that wrote them did.
-        /// </summary>
-        [Test]
-        [Explicit] // slow: two height 10 trees per key
-        public void TestKeysRebuiltFromSeeds()
+        private static System.Collections.Generic.IEnumerable<TestCaseData> RebuiltKeys()
         {
             foreach (string release in Releases)
             {
                 foreach (string set in N32Sets)
                 {
-                    CheckRebuiltKey(release, set);
-                }
-                foreach (string set in N24Sets)
-                {
-                    CheckRebuiltKey(release, set);
+                    yield return new TestCaseData(release, set);
                 }
             }
+            foreach (string release in N24Releases)
+            {
+                foreach (string set in N24Sets)
+                {
+                    yield return new TestCaseData(release, set);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The same keys rebuilt from their seeds and root alone, with no stored state to say what they are: the root
+        /// tells them apart, and they sign as the releases that wrote them did. Each builds two height 10 trees.
+        /// </summary>
+        [TestCaseSource(nameof(RebuiltKeys))]
+        public void TestKeysRebuiltFromSeeds(string release, string set)
+        {
+            CheckRebuiltKey(release, set);
         }
 
         /// <summary>
@@ -143,26 +154,46 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         }
 
         /// <summary>
-        /// The key's seeds and root, read out of the raw key by position - index(4) || SK_SEED(n) || SK_PRF(n) ||
-        /// SEED(n) || root(n) - so that a key whose stored state this port does not read can still be rebuilt.
+        /// The key's seeds and root, read out of the raw key - index(4) || SK_SEED(n) || SK_PRF(n) || SEED(n) ||
+        /// root(n), or the same fields of 1.84's SEQUENCE - so that a key whose stored state this port does not read
+        /// can still be rebuilt.
         /// </summary>
         private static void CheckRebuiltKey(string release, string set)
         {
             string label = release + "/" + set;
 
-            byte[] body = ReadPrivateKeyBody(release, set);
-            XmssParameters parameters = XmssParameters.LookupByOid((int)Pack.BE_To_UInt32(body, 0));
+            XmssParameters parameters = XmssParameters.LookupByOid(ReadOid(release, set));
             int n = parameters.TreeDigestSize;
-            int off = 4;
-            int index = (int)Pack.BE_To_UInt32(body, off);
-            off += 4;
-            byte[] secretKeySeed = Arrays.CopyOfRange(body, off, off + n);
-            off += n;
-            byte[] secretKeyPrf = Arrays.CopyOfRange(body, off, off + n);
-            off += n;
-            byte[] publicSeed = Arrays.CopyOfRange(body, off, off + n);
-            off += n;
-            byte[] root = Arrays.CopyOfRange(body, off, off + n);
+            int index;
+            byte[] secretKeySeed, secretKeyPrf, publicSeed, root;
+            if (release == Asn1KeyRelease)
+            {
+                // SEQUENCE { version 0, SEQUENCE { index, SK_SEED, SK_PRF, SEED, root }, [0] state }
+                Asn1Sequence key = Asn1Sequence.GetInstance(ReadPrivateKeyBody(release, set));
+                Assert.AreEqual(0, DerInteger.GetInstance(key[0]).IntValueExact, label + ": version");
+                Asn1Sequence fields = Asn1Sequence.GetInstance(key[1]);
+                index = DerInteger.GetInstance(fields[0]).IntValueExact;
+                secretKeySeed = Asn1OctetString.GetInstance(fields[1]).GetOctets();
+                secretKeyPrf = Asn1OctetString.GetInstance(fields[2]).GetOctets();
+                publicSeed = Asn1OctetString.GetInstance(fields[3]).GetOctets();
+                root = Asn1OctetString.GetInstance(fields[4]).GetOctets();
+            }
+            else
+            {
+                byte[] body = ReadPrivateKeyBody(release, set);
+                Assert.AreEqual(parameters.ParameterSetOid, (int)Pack.BE_To_UInt32(body, 0), label + ": identifier");
+                int off = 4;
+                index = (int)Pack.BE_To_UInt32(body, off);
+                off += 4;
+                secretKeySeed = Arrays.CopyOfRange(body, off, off + n);
+                off += n;
+                secretKeyPrf = Arrays.CopyOfRange(body, off, off + n);
+                off += n;
+                publicSeed = Arrays.CopyOfRange(body, off, off + n);
+                off += n;
+                root = Arrays.CopyOfRange(body, off, off + n);
+            }
+            Assert.AreEqual(2, index, label + ": index");
 
             XmssPrivateKeyParameters rebuilt = new XmssPrivateKeyParameters.Builder(parameters)
                 .WithIndex(index).WithSecretKeySeed(secretKeySeed).WithSecretKeyPrf(secretKeyPrf)
@@ -174,22 +205,34 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
 
         /// <summary>
         /// The body of the PKCS#8 encoding: an OCTET STRING holding the parameter set's identifier and then the key as
-        /// <see cref="XmssPrivateKeyParameters.GetEncoded"/> writes it.
+        /// <see cref="XmssPrivateKeyParameters.GetEncoded"/> writes it, or, for 1.84, the key's ASN.1 SEQUENCE.
         /// </summary>
         private static byte[] ReadPrivateKeyBody(string release, string set)
         {
             PrivateKeyInfo info = PrivateKeyInfo.GetInstance(Read(release, set, "priv.der"));
+            if (release == Asn1KeyRelease)
+                return info.PrivateKey.GetOctets();
             return Asn1OctetString.GetInstance(info.ParsePrivateKey()).GetOctets();
         }
 
+        /// <summary>The parameter set's identifier, the first four bytes of the public key.</summary>
         private static int ReadOid(string release, string set) =>
-            (int)Pack.BE_To_UInt32(ReadPrivateKeyBody(release, set), 0);
+            (int)Pack.BE_To_UInt32(ReadPublicKeyBody(release, set), 0);
 
-        /// <summary>The public key out of the X.509 encoding: identifier || root || public seed.</summary>
-        private static XmssPublicKeyParameters ReadPublicKey(string release, string set, XmssParameters parameters)
+        /// <summary>
+        /// The public key's bytes in the X.509 encoding: identifier || root || public seed, which 1.84 wraps in an
+        /// OCTET STRING.
+        /// </summary>
+        private static byte[] ReadPublicKeyBody(string release, string set)
         {
             SubjectPublicKeyInfo info = SubjectPublicKeyInfo.GetInstance(Read(release, set, "pub.der"));
             byte[] body = info.PublicKey.GetOctets();
+            return release == Asn1KeyRelease ? Asn1OctetString.GetInstance(body).GetOctets() : body;
+        }
+
+        private static XmssPublicKeyParameters ReadPublicKey(string release, string set, XmssParameters parameters)
+        {
+            byte[] body = ReadPublicKeyBody(release, set);
             int n = parameters.TreeDigestSize;
             Assert.AreEqual(4 + 2 * n, body.Length);
             Assert.AreEqual(parameters.ParameterSetOid, (int)Pack.BE_To_UInt32(body, 0));

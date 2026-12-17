@@ -47,15 +47,15 @@ namespace Org.BouncyCastle.Crypto.Signers.Xmss.Tests
         }
 
         /// <remarks>
-        /// One height 10 key per case, so the default run takes SHA2_10_256 and the two n = 24 sets, whose prefix is
-        /// where SP 800-208 departs from RFC 8391; the other four are slower and run on request.
+        /// One height 10 key per case; every parameter set runs by default, since the SP 800-208 key derivation
+        /// changes all of them and not only the n = 24 ones.
         /// </remarks>
         [TestCase(0x01)]
-        [TestCase(0x04, Explicit = true, Reason = "slow: ~35s")]
-        [TestCase(0x07, Explicit = true, Reason = "slow: ~19s")]
-        [TestCase(0x0a, Explicit = true, Reason = "slow: ~75s")]
+        [TestCase(0x04)]
+        [TestCase(0x07)]
+        [TestCase(0x0a)]
         [TestCase(0x0d)]
-        [TestCase(0x10, Explicit = true, Reason = "slow: ~19s")]
+        [TestCase(0x10)]
         [TestCase(0x13)]
         public void TestReferenceKnownAnswer(int oid)
         {
