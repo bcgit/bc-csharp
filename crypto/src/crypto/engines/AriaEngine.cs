@@ -287,9 +287,89 @@ namespace Org.BouncyCastle.Crypto.Engines
         /// <param name="RK">The round key.</param>
         protected static void FE(byte[] D, byte[] RK)
         {
-            Xor(D, RK);
-            SL2(D);
-            A(D);
+            // Xor(D, RK), SL2(D), A(D), with the key and S-box applied to each input as A loads it
+            _ = D[15]; // a single bounds check covers every access
+            _ = RK[15];
+            int x0 = SB3_sbox[D[0] ^ RK[0]];
+            int x11 = SB2_sbox[D[11] ^ RK[11]];
+            int t0 = x0 ^ x11;
+            int x5 = SB4_sbox[D[5] ^ RK[5]];
+            int t7 = x5 ^ t0;
+            int x4 = SB3_sbox[D[4] ^ RK[4]];
+            int x9 = SB4_sbox[D[9] ^ RK[9]];
+            int t2 = x4 ^ x9;
+            int x14 = SB1_sbox[D[14] ^ RK[14]];
+            int t8 = x14 ^ t2;
+            int x3 = SB2_sbox[D[3] ^ RK[3]];
+            int t17 = x3 ^ t8;
+            int t19 = t7 ^ t17;
+            D[14] = (byte)t19;
+            int t15 = x14 ^ t7;
+            int x2 = SB1_sbox[D[2] ^ RK[2]];
+            int x12 = SB3_sbox[D[12] ^ RK[12]];
+            int t3 = x2 ^ x12;
+            int x7 = SB2_sbox[D[7] ^ RK[7]];
+            int t6 = x7 ^ t3;
+            int t11 = x9 ^ t6;
+            int t18 = t6 ^ t17;
+            D[11] = (byte)t18;
+            int x1 = SB4_sbox[D[1] ^ RK[1]];
+            int x6 = SB1_sbox[D[6] ^ RK[6]];
+            int t5 = x1 ^ x6;
+            int t10 = x11 ^ t5;
+            int t40 = x12 ^ t5;
+            int t41 = t15 ^ t40;
+            D[9] = (byte)t41;
+            int t20 = x12 ^ t10;
+            int t12 = t10 ^ t11;
+            D[12] = (byte)t12;
+            int x10 = SB1_sbox[D[10] ^ RK[10]];
+            int x15 = SB2_sbox[D[15] ^ RK[15]];
+            int t9 = x10 ^ x15;
+            int t34 = x1 ^ t9;
+            int t35 = t17 ^ t34;
+            D[5] = (byte)t35;
+            int t16 = x4 ^ t9;
+            int x8 = SB3_sbox[D[8] ^ RK[8]];
+            int t25 = x5 ^ x8;
+            int t23 = x2 ^ x15;
+            int t42 = x5 ^ t23;
+            int t32 = x8 ^ t23;
+            int t33 = t15 ^ t32;
+            D[4] = (byte)t33;
+            int t46 = x2 ^ t25;
+            int t28 = x15 ^ t25;
+            int t29 = t11 ^ t28;
+            D[1] = (byte)t29;
+            int t27 = x1 ^ t16;
+            int t21 = t16 ^ t20;
+            D[2] = (byte)t21;
+            int t47 = t27 ^ t46;
+            D[15] = (byte)t47;
+            int x13 = SB4_sbox[D[13] ^ RK[13]];
+            int t1 = x3 ^ x13;
+            int t4 = x8 ^ t1;
+            int t24 = x7 ^ x10;
+            int t30 = x13 ^ t24;
+            int t31 = t15 ^ t30;
+            D[3] = (byte)t31;
+            int t22 = t4 ^ t20;
+            D[7] = (byte)t22;
+            int t26 = x0 ^ x13;
+            int t38 = x7 ^ t26;
+            int t39 = t27 ^ t38;
+            D[8] = (byte)t39;
+            int t36 = x10 ^ t26;
+            int t37 = t11 ^ t36;
+            D[6] = (byte)t37;
+            int t13 = x6 ^ t4;
+            int t43 = t13 ^ t42;
+            D[10] = (byte)t43;
+            int t44 = x0 ^ t24;
+            int t45 = t13 ^ t44;
+            D[13] = (byte)t45;
+            int t14 = t8 ^ t13;
+            D[0] = (byte)t14;
         }
 
         /// <summary>Apply the odd round function FO to a block.</summary>
@@ -297,9 +377,89 @@ namespace Org.BouncyCastle.Crypto.Engines
         /// <param name="RK">The round key.</param>
         protected static void FO(byte[] D, byte[] RK)
         {
-            Xor(D, RK);
-            SL1(D);
-            A(D);
+            // Xor(D, RK), SL1(D), A(D), with the key and S-box applied to each input as A loads it
+            _ = D[15]; // a single bounds check covers every access
+            _ = RK[15];
+            int x0 = SB1_sbox[D[0] ^ RK[0]];
+            int x11 = SB4_sbox[D[11] ^ RK[11]];
+            int t0 = x0 ^ x11;
+            int x5 = SB2_sbox[D[5] ^ RK[5]];
+            int t7 = x5 ^ t0;
+            int x4 = SB1_sbox[D[4] ^ RK[4]];
+            int x9 = SB2_sbox[D[9] ^ RK[9]];
+            int t2 = x4 ^ x9;
+            int x14 = SB3_sbox[D[14] ^ RK[14]];
+            int t8 = x14 ^ t2;
+            int x3 = SB4_sbox[D[3] ^ RK[3]];
+            int t17 = x3 ^ t8;
+            int t19 = t7 ^ t17;
+            D[14] = (byte)t19;
+            int t15 = x14 ^ t7;
+            int x2 = SB3_sbox[D[2] ^ RK[2]];
+            int x12 = SB1_sbox[D[12] ^ RK[12]];
+            int t3 = x2 ^ x12;
+            int x7 = SB4_sbox[D[7] ^ RK[7]];
+            int t6 = x7 ^ t3;
+            int t11 = x9 ^ t6;
+            int t18 = t6 ^ t17;
+            D[11] = (byte)t18;
+            int x1 = SB2_sbox[D[1] ^ RK[1]];
+            int x6 = SB3_sbox[D[6] ^ RK[6]];
+            int t5 = x1 ^ x6;
+            int t10 = x11 ^ t5;
+            int t40 = x12 ^ t5;
+            int t41 = t15 ^ t40;
+            D[9] = (byte)t41;
+            int t20 = x12 ^ t10;
+            int t12 = t10 ^ t11;
+            D[12] = (byte)t12;
+            int x10 = SB3_sbox[D[10] ^ RK[10]];
+            int x15 = SB4_sbox[D[15] ^ RK[15]];
+            int t9 = x10 ^ x15;
+            int t34 = x1 ^ t9;
+            int t35 = t17 ^ t34;
+            D[5] = (byte)t35;
+            int t16 = x4 ^ t9;
+            int x8 = SB1_sbox[D[8] ^ RK[8]];
+            int t25 = x5 ^ x8;
+            int t23 = x2 ^ x15;
+            int t42 = x5 ^ t23;
+            int t32 = x8 ^ t23;
+            int t33 = t15 ^ t32;
+            D[4] = (byte)t33;
+            int t46 = x2 ^ t25;
+            int t28 = x15 ^ t25;
+            int t29 = t11 ^ t28;
+            D[1] = (byte)t29;
+            int t27 = x1 ^ t16;
+            int t21 = t16 ^ t20;
+            D[2] = (byte)t21;
+            int t47 = t27 ^ t46;
+            D[15] = (byte)t47;
+            int x13 = SB2_sbox[D[13] ^ RK[13]];
+            int t1 = x3 ^ x13;
+            int t4 = x8 ^ t1;
+            int t24 = x7 ^ x10;
+            int t30 = x13 ^ t24;
+            int t31 = t15 ^ t30;
+            D[3] = (byte)t31;
+            int t22 = t4 ^ t20;
+            D[7] = (byte)t22;
+            int t26 = x0 ^ x13;
+            int t38 = x7 ^ t26;
+            int t39 = t27 ^ t38;
+            D[8] = (byte)t39;
+            int t36 = x10 ^ t26;
+            int t37 = t11 ^ t36;
+            D[6] = (byte)t37;
+            int t13 = x6 ^ t4;
+            int t43 = t13 ^ t42;
+            D[10] = (byte)t43;
+            int t44 = x0 ^ t24;
+            int t45 = t13 ^ t44;
+            D[13] = (byte)t45;
+            int t14 = t8 ^ t13;
+            D[0] = (byte)t14;
         }
 
         /// <summary>Compute the round keys.</summary>
