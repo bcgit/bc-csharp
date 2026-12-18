@@ -1,6 +1,4 @@
-using System;
-
-using Org.BouncyCastle.Crypto.Utilities;
+﻿using System;
 
 namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
 {
@@ -64,47 +62,16 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
         {
             int n = m_engine.N;
             int wotsLen = m_engine.WotsLen;
-            int wotsLen1 = m_engine.WotsLen1;
-            int wotsLen2 = m_engine.WotsLen2;
-            int wotsLogW = m_engine.WotsLogW;
-            uint w = (uint)m_engine.WotsW;
 
             Adrs adrs = new Adrs(paramAdrs);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Span<uint> msg = stackalloc uint[wotsLen];
-
-            // convert message to base w
-            BaseW(M, w, msg[..wotsLen1]);
 #else
             uint[] msg = new uint[wotsLen];
-
-            // convert message to base w
-            BaseW(M, 0, w, msg, 0, wotsLen1);
 #endif
 
-            // compute checksum
-            uint csum = 0;
-            for (int i = 0; i < wotsLen1; i++)
-            {
-                csum += w - 1 - msg[i];
-            }
-
-            // convert csum to base w
-            if ((wotsLogW % 8) != 0)
-            {
-                csum <<= 8 - (wotsLen2 * wotsLogW % 8);
-            }
-            int len_2_bytes = (wotsLen2 * wotsLogW + 7) / 8;
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Span<byte> csum_bytes = stackalloc byte[4];
-            Pack.UInt32_To_BE(csum, csum_bytes);
-            BaseW(csum_bytes[^len_2_bytes..], w, msg[wotsLen1..]);
-#else
-            byte[] csum_bytes = Pack.UInt32_To_BE(csum);
-            BaseW(csum_bytes, 4 - len_2_bytes, w, msg, wotsLen1, wotsLen2);
-#endif
+            ChainLengths(M, m_engine.WotsLogW, m_engine.WotsLen1, msg);
 
             for (int i = 0; i < wotsLen; i++)
             {
@@ -124,92 +91,62 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
             }
         }
 
+        /// <summary>
+        /// The chain lengths for message M: M in base w = 2^lgW (len1 digits), followed by its checksum in base w
+        /// (the remaining len2 digits). FIPS 205 Algorithms 7 and 8 (lines 1 to 7), which must agree on these.
+        /// </summary>
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-        internal void BaseW(ReadOnlySpan<byte> X, uint w, Span<uint> output)
-        {
-            int wotsLogW = m_engine.WotsLogW;
-
-            int total = 0;
-            int bits = 0;
-            int XOff = 0;
-            int outOff = 0;
-
-            for (int consumed = 0; consumed < output.Length; consumed++)
-            {
-                if (bits == 0)
-                {
-                    total = X[XOff++];
-                    bits += 8;
-                }
-
-                bits -= wotsLogW;
-                output[outOff++] = (uint)((total >> bits) & (w - 1));
-            }
-        }
+        internal static void ChainLengths(ReadOnlySpan<byte> M, int lgW, int len1, Span<uint> lengths)
 #else
-        internal void BaseW(byte[] X, int XOff, uint w, uint[] output, int outOff, int outLen)
+        internal static void ChainLengths(byte[] M, int lgW, int len1, uint[] lengths)
+#endif
         {
-            int wotsLogW = m_engine.WotsLogW;
+            int len2 = lengths.Length - len1;
+            uint mask = (1U << lgW) - 1U;
 
-            int total = 0;
-            int bits = 0;
-
-            for (int consumed = 0; consumed < outLen; consumed++)
+            // The 'bits' loop reads bytes as needed, so lgW need not divide 8 (FIPS 205 Algorithm 4, base_2b).
+            uint total = 0U, csum = 0U;
+            int bits = 0, pos = 0;
+            for (int i = 0; i < len1; ++i)
             {
-                if (bits == 0)
+                while (bits < lgW)
                 {
-                    total = X[XOff++];
+                    total = (total << 8) | M[pos++];
                     bits += 8;
                 }
 
-                bits -= wotsLogW;
-                output[outOff++] = (uint)((total >> bits) & (w - 1));
+                bits -= lgW;
+                uint digit = (total >> bits) & mask;
+                lengths[i] = digit;
+                csum += mask - digit;
+            }
+
+            /*
+             * FIPS 205 left-aligns csum in ceil(len2 * lgW / 8) bytes (a shift by (8 - ((len2 * lgW) mod 8)) mod 8)
+             * and takes the first len2 base-w digits of those bytes. csum < w^len2, so they are just the len2
+             * base-w digits of csum, most significant first.
+             */
+            for (int i = 0; i < len2; ++i)
+            {
+                lengths[len1 + i] = (csum >> (lgW * (len2 - 1 - i))) & mask;
             }
         }
-#endif
 
         internal void PKFromSig(byte[] sig, int sigOff, byte[] M, byte[] pkSeed, Adrs adrs, byte[] output, int outputOff)
         {
             int n = m_engine.N;
             int wotsLen = m_engine.WotsLen;
-            int wotsLen1 = m_engine.WotsLen1;
-            int wotsLen2 = m_engine.WotsLen2;
-            int wotsLogW = m_engine.WotsLogW;
             uint w = (uint)m_engine.WotsW;
 
             Adrs wotspkAdrs = new Adrs(adrs);
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Span<uint> msg = stackalloc uint[wotsLen];
-
-            // convert message to base w
-            BaseW(M, w, msg[..wotsLen1]);
 #else
             uint[] msg = new uint[wotsLen];
-
-            // convert message to base w
-            BaseW(M, 0, w, msg, 0, wotsLen1);
 #endif
 
-            // compute checksum
-            uint csum = 0;
-            for (int i = 0; i < wotsLen1; i++)
-            {
-                csum += w - 1 - msg[i];
-            }
-
-            // convert csum to base w
-            csum <<= 8 - (wotsLen2 * wotsLogW % 8);
-            int len_2_bytes = (wotsLen2 * wotsLogW + 7) / 8;
-
-#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
-            Span<byte> csum_bytes = stackalloc byte[4];
-            Pack.UInt32_To_BE(csum, csum_bytes);
-            BaseW(csum_bytes[^len_2_bytes..], w, msg[wotsLen1..]);
-#else
-            byte[] csum_bytes = Pack.UInt32_To_BE(csum);
-            BaseW(csum_bytes, 4 - len_2_bytes, w, msg, wotsLen1, wotsLen2);
-#endif
+            ChainLengths(M, m_engine.WotsLogW, m_engine.WotsLen1, msg);
 
             byte[] tmpConcat = new byte[wotsLen * n];
 

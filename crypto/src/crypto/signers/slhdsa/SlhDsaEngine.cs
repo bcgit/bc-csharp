@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Generators;
@@ -199,7 +199,7 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
                 int msgOff, int msgLen)
             {
                 int forsMsgBytes = ((A * K) + 7) / 8;
-                int leafBits = FH / D;
+                int leafBits = HPrime;
                 int treeBits = FH - leafBits;
                 int leafBytes = (leafBits + 7) / 8;
                 int treeBytes = (treeBits + 7) / 8;
@@ -224,9 +224,14 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
                     mgf1.GenerateBytes(output, 0, m);
                 }
 
-                // tree index; currently, only indexes up to 64 bits are supported
-                ulong treeIndex = Pack.BE_To_UInt64_Low(output, forsMsgBytes, treeBytes)
-                                & ulong.MaxValue >> (64 - treeBits);
+                // tree index; currently, only indexes up to 64 bits are supported. A single-layer hypertree (d = 1)
+                // has none: there are no bytes to read, and a shift by 64 would leave the mask as all ones.
+                ulong treeIndex = 0UL;
+                if (treeBits > 0)
+                {
+                    treeIndex = Pack.BE_To_UInt64_Low(output, forsMsgBytes, treeBytes)
+                              & ulong.MaxValue >> (64 - treeBits);
+                }
 
                 uint leafIndex = Pack.BE_To_UInt32_Low(output, forsMsgBytes + treeBytes, leafBytes)
                                & uint.MaxValue >> (32 - leafBits);
@@ -327,7 +332,7 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
                 int msgOff, int msgLen)
             {
                 int forsMsgBytes = ((A * K) + 7) / 8;
-                int leafBits = FH / D;
+                int leafBits = HPrime;
                 int treeBits = FH - leafBits;
                 int leafBytes = (leafBits + 7) / 8;
                 int treeBytes = (treeBits + 7) / 8;
@@ -340,10 +345,14 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
                 m_treeDigest.BlockUpdate(msg, msgOff, msgLen);
                 m_treeDigest.OutputFinal(output, 0, output.Length);
 
-                // tree index
-                // currently, only indexes up to 64 bits are supported
-                ulong treeIndex = Pack.BE_To_UInt64_Low(output, forsMsgBytes, treeBytes)
-                                & ulong.MaxValue >> (64 - treeBits);
+                // tree index; currently, only indexes up to 64 bits are supported. A single-layer hypertree (d = 1)
+                // has none: there are no bytes to read, and a shift by 64 would leave the mask as all ones.
+                ulong treeIndex = 0UL;
+                if (treeBits > 0)
+                {
+                    treeIndex = Pack.BE_To_UInt64_Low(output, forsMsgBytes, treeBytes)
+                              & ulong.MaxValue >> (64 - treeBits);
+                }
 
                 uint leafIndex = Pack.BE_To_UInt32_Low(output, forsMsgBytes + treeBytes, leafBytes)
                                & uint.MaxValue >> (32 - leafBits);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 using Org.BouncyCastle.Utilities;
@@ -59,8 +59,7 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
             for (uint j = 1; j < engine.D; j++)
             {
                 // least significant bits of idx_tree;
-                // TODO[slh-dsa] Might not be working as intended
-                idx_leaf = (uint)(idx_tree & (ulong)((1 << engine.HPrime) - 1));
+                idx_leaf = (uint)idx_tree & (uint.MaxValue >> (32 - engine.HPrime));
                 // most significant bits of idx_tree;
                 idx_tree >>= engine.HPrime;
                 adrs.SetLayerAddress(j);
@@ -190,7 +189,8 @@ namespace Org.BouncyCastle.Crypto.Signers.SlhDsa
 
             for (uint j = 1; j < engine.D; j++)
             {
-                idx_leaf = (uint)(idx_tree & (ulong)((1 << engine.HPrime) - 1)); // least significant bits of idx_tree;
+                // least significant bits of idx_tree;
+                idx_leaf = (uint)idx_tree & (uint.MaxValue >> (32 - engine.HPrime));
                 idx_tree >>= engine.HPrime; // most significant bits of idx_tree;
 
                 adrs.SetLayerAddress(j);
