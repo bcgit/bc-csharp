@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,7 +11,6 @@ using Org.BouncyCastle.Asn1.Gsma;
 using Org.BouncyCastle.Asn1.X500;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Security.Certificates;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Collections;
@@ -1353,7 +1352,7 @@ namespace Org.BouncyCastle.Pkix
                     //
                     cert.Verify(workingPublicKey);
                 }
-                catch (GeneralSecurityException e)
+                catch (Exception e)
                 {
                     throw new PkixCertPathValidatorException("Could not validate certificate signature.", e, index,
                         PkixCertPathValidatorReason.InvalidSignature);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -466,7 +466,7 @@ namespace Org.BouncyCastle.X509
             buf.Append("           Public Key: ").Append(GetPublicKey()).AppendLine();
             buf.Append("  Signature Algorithm: ").Append(SigAlgName).AppendLine();
 
-            byte[] sig = GetSignature();
+            byte[] sig = c.Signature.GetBytes();
             int sigPos = System.Math.Min(20, sig.Length);
 
             buf.Append("            Signature: ").AppendLine(Hex.ToHexString(sig, 0, sigPos));

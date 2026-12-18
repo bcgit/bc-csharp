@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 using Org.BouncyCastle.Asn1;
@@ -226,6 +226,10 @@ namespace Org.BouncyCastle.X509
 
         internal static bool VerifyMac(IMacFactory macFactory, Asn1Encodable asn1Encodable, DerBitString expected)
         {
+            // A MAC is a whole number of octets, so a BIT STRING with unused bits can't match one.
+            if (!expected.IsOctetAligned())
+                return false;
+
             var result = CalculateResult(macFactory.CreateCalculator(), asn1Encodable).Collect();
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
@@ -238,6 +242,10 @@ namespace Org.BouncyCastle.X509
         internal static bool VerifySignature(IVerifierFactory verifierFactory, Asn1Encodable asn1Encodable,
             DerBitString signature)
         {
+            // Verifiers take the signature as octets, so a BIT STRING with unused bits can't hold a valid one.
+            if (!signature.IsOctetAligned())
+                return false;
+
             var result = CalculateResult(verifierFactory.CreateCalculator(), asn1Encodable);
 
             // TODO[api] Use GetOctetsSpan() once IsVerified(ReadOnlySpan<byte>) is available
