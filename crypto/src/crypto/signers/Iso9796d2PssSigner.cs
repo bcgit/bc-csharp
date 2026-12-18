@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Utilities;
@@ -209,7 +209,6 @@ namespace Org.BouncyCastle.Crypto.Signers
             recoveredMessage = new byte[dbMask.Length - mStart - saltLength];
 
             Array.Copy(block, mStart, recoveredMessage, 0, recoveredMessage.Length);
-            recoveredMessage.CopyTo(mBuf, 0);
 
             preSig = signature;
             preBlock = block;

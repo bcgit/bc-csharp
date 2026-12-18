@@ -1,8 +1,9 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Encodings;
 using Org.BouncyCastle.Crypto.Engines;
+using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 using Org.BouncyCastle.Math;
@@ -808,6 +809,78 @@ namespace Org.BouncyCastle.Crypto.Tests
             {
                 // expected
             }
+        }
+
+        // Iso9796d2PssSigner has to compare the message passed in with the one recovered from the signature.
+        [Test]
+        public void RecoveredMessageBinding()
+        {
+            AsymmetricCipherKeyPair kp = GenerateRsaKeyPair();
+
+            // 1024 bit modulus, SHA-1, 20 byte salt, implicit trailer
+            int capacity = 128 - 20 - 20 - 2;
+
+            byte[] shortMsg = new byte[16];
+            Arrays.Fill(shortMsg, 0x41);
+            byte[] sig = PssSign(kp, shortMsg);
+
+            Assert.IsTrue(PssVerify(kp, shortMsg, sig), "PSS short message rejected");
+            byte[] other = Arrays.Clone(shortMsg);
+            other[0] ^= 1;
+            Assert.IsFalse(PssVerify(kp, other, sig), "PSS accepted a different message in the recoverable part");
+            other = new byte[16];
+            Arrays.Fill(other, 0x42);
+            Assert.IsFalse(PssVerify(kp, other, sig), "PSS accepted a different message of the same length");
+            Assert.IsFalse(PssVerify(kp, Arrays.CopyOf(shortMsg, 15), sig), "PSS accepted a shorter message");
+            Assert.IsFalse(PssVerify(kp, Arrays.CopyOf(shortMsg, 17), sig), "PSS accepted a longer message");
+
+            byte[] longMsg = new byte[300];
+            for (int i = 0; i != longMsg.Length; i++)
+            {
+                longMsg[i] = (byte)i;
+            }
+            sig = PssSign(kp, longMsg);
+
+            Assert.IsTrue(PssVerify(kp, longMsg, sig), "PSS long message rejected");
+            int[] changes = { 0, capacity - 1, capacity, longMsg.Length - 1 };
+            for (int i = 0; i != changes.Length; i++)
+            {
+                other = Arrays.Clone(longMsg);
+                other[changes[i]] ^= 1;
+                Assert.IsFalse(PssVerify(kp, other, sig), "PSS accepted a long message changed at " + changes[i]);
+            }
+
+            // Recovery first, then the rest of the message, has to keep working.
+            Iso9796d2PssSigner verifier = new Iso9796d2PssSigner(new RsaEngine(), new Sha1Digest(), 20, true);
+            verifier.Init(false, kp.Public);
+            verifier.UpdateWithRecoveredMessage(sig);
+            Assert.IsTrue(Arrays.AreEqual(Arrays.CopyOf(longMsg, capacity), verifier.GetRecoveredMessage()),
+                "PSS recovered the wrong part of a long message");
+            verifier.BlockUpdate(longMsg, capacity, longMsg.Length - capacity);
+            Assert.IsTrue(verifier.VerifySignature(sig), "PSS long message rejected after recovery");
+        }
+
+        private static AsymmetricCipherKeyPair GenerateRsaKeyPair()
+        {
+            RsaKeyPairGenerator kpGen = new RsaKeyPairGenerator();
+            kpGen.Init(new RsaKeyGenerationParameters(BigInteger.ValueOf(65537), new SecureRandom(), 1024, 100));
+            return kpGen.GenerateKeyPair();
+        }
+
+        private static byte[] PssSign(AsymmetricCipherKeyPair kp, byte[] msg)
+        {
+            Iso9796d2PssSigner signer = new Iso9796d2PssSigner(new RsaEngine(), new Sha1Digest(), 20, true);
+            signer.Init(true, kp.Private);
+            signer.BlockUpdate(msg, 0, msg.Length);
+            return signer.GenerateSignature();
+        }
+
+        private static bool PssVerify(AsymmetricCipherKeyPair kp, byte[] msg, byte[] sig)
+        {
+            Iso9796d2PssSigner verifier = new Iso9796d2PssSigner(new RsaEngine(), new Sha1Digest(), 20, true);
+            verifier.Init(false, kp.Public);
+            verifier.BlockUpdate(msg, 0, msg.Length);
+            return verifier.VerifySignature(sig);
         }
     }
 }
