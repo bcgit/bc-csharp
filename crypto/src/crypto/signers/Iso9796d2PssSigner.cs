@@ -365,6 +365,7 @@ namespace Org.BouncyCastle.Crypto.Signers
                 }
                 catch (Exception)
                 {
+                    Reset();
                     return false;
                 }
             }
@@ -421,6 +422,7 @@ namespace Org.BouncyCastle.Crypto.Signers
             {
                 fullMessage = false;
                 messageLength = 0;
+                ClearBlock(mBuf);
                 ClearBlock(recoveredMessage);
                 return false;
             }

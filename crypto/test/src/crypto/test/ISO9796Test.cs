@@ -1,4 +1,6 @@
-﻿using NUnit.Framework;
+﻿using System;
+
+using NUnit.Framework;
 
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Encodings;
@@ -858,6 +860,76 @@ namespace Org.BouncyCastle.Crypto.Tests
                 "PSS recovered the wrong part of a long message");
             verifier.BlockUpdate(longMsg, capacity, longMsg.Length - capacity);
             Assert.IsTrue(verifier.VerifySignature(sig), "PSS long message rejected after recovery");
+        }
+
+        // A failed verify has to leave the signer as it was after Init, not holding the message for the next verify.
+        [Test]
+        public void FailedVerifyState()
+        {
+            AsymmetricCipherKeyPair kp = GenerateRsaKeyPair();
+
+            int[] lengths = { 10, 300 };
+            for (int i = 0; i != lengths.Length; i++)
+            {
+                for (int j = 0; j != lengths.Length; j++)
+                {
+                    CheckFailedVerifyState("Iso9796d2Signer",
+                        new Iso9796d2Signer(new RsaEngine(), new Sha1Digest(), true),
+                        new Iso9796d2Signer(new RsaEngine(), new Sha1Digest(), true), kp, lengths[i], lengths[j]);
+                    CheckFailedVerifyState("Iso9796d2PssSigner",
+                        new Iso9796d2PssSigner(new RsaEngine(), new Sha1Digest(), 20, true),
+                        new Iso9796d2PssSigner(new RsaEngine(), new Sha1Digest(), 20, true), kp, lengths[i],
+                        lengths[j]);
+                }
+            }
+        }
+
+        internal static void CheckFailedVerifyState(string label, ISigner signer, ISigner verifier,
+            AsymmetricCipherKeyPair kp, int aLen, int bLen)
+        {
+            byte[] a = new byte[aLen];
+            Arrays.Fill(a, 0x61);
+            byte[] b = new byte[bLen];
+            Arrays.Fill(b, 0x62);
+            byte[] msg = Arrays.Concatenate(a, b);
+
+            signer.Init(true, kp.Private);
+            signer.BlockUpdate(msg, 0, msg.Length);
+            byte[] sig = signer.GenerateSignature();
+
+            verifier.Init(false, kp.Public);
+
+            // a signature too long for the RSA engine fails, and must not leave a in place as a prefix for b
+            verifier.BlockUpdate(a, 0, a.Length);
+            Assert.IsFalse(verifier.VerifySignature(new byte[sig.Length + 2]),
+                label + " accepted an over-long signature");
+            verifier.BlockUpdate(b, 0, b.Length);
+            Assert.IsFalse(verifier.VerifySignature(sig),
+                label + " accepted a signature over a || b for b alone, a " + aLen + ", b " + bLen);
+
+            // a corrupted signature fails, and the next verify of the right message succeeds
+            byte[] corrupt = Arrays.Clone(sig);
+            corrupt[corrupt.Length / 2] ^= 1;
+            verifier.BlockUpdate(msg, 0, msg.Length);
+            bool corruptOk;
+            try
+            {
+                corruptOk = verifier.VerifySignature(corrupt);
+            }
+            catch (ArgumentException)
+            {
+                // Iso9796d2Signer throws for an unrecognised trailer
+                corruptOk = false;
+            }
+            catch (InvalidOperationException)
+            {
+                // Iso9796d2Signer throws for a trailer naming another digest
+                corruptOk = false;
+            }
+            Assert.IsFalse(corruptOk, label + " accepted a corrupted signature");
+            verifier.BlockUpdate(msg, 0, msg.Length);
+            Assert.IsTrue(verifier.VerifySignature(sig),
+                label + " rejected a valid signature after a failed verify, a " + aLen + ", b " + bLen);
         }
 
         private static AsymmetricCipherKeyPair GenerateRsaKeyPair()

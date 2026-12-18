@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Utilities;
@@ -367,7 +367,7 @@ namespace Org.BouncyCastle.Crypto.Signers
                 }
                 catch (Exception)
                 {
-                    return false;
+                    return ReturnFalse(null);
                 }
             }
             else
@@ -402,10 +402,16 @@ namespace Org.BouncyCastle.Crypto.Signers
                 int sigTrail = ((block[block.Length - 2] & 0xFF) << 8) | (block[block.Length - 1] & 0xFF);
 
                 if (IsoTrailers.NoTrailerAvailable(digest))
+                {
+                    ReturnFalse(block);
                     throw new ArgumentException("unrecognised hash in signature");
+                }
 
                 if (sigTrail != IsoTrailers.GetTrailer(digest))
+                {
+                    ReturnFalse(block);
                     throw new InvalidOperationException("signer initialised with wrong digest for trailer " + sigTrail);
+                }
 
                 delta = 2;
             }
@@ -546,10 +552,14 @@ namespace Org.BouncyCastle.Crypto.Signers
 
         private bool ReturnFalse(byte[] block)
         {
+            digest.Reset();
             messageLength = 0;
 
             ClearBlock(mBuf);
-            ClearBlock(block);
+            if (block != null)
+            {
+                ClearBlock(block);
+            }
 
             return false;
         }

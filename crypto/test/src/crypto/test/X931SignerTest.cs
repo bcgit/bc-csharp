@@ -54,6 +54,18 @@ namespace Org.BouncyCastle.Crypto.Tests
             ShouldPassSignatureTest1();
             ShouldPassSignatureTest2();
             ShouldPassSignatureTest3();
+
+            // a failed verify must not leave the message in the digest for the next one
+            AsymmetricCipherKeyPair kp = new AsymmetricCipherKeyPair(rsaPublic, rsaPrivate);
+            int[] lengths = { 10, 300 };
+            for (int i = 0; i != lengths.Length; i++)
+            {
+                for (int j = 0; j != lengths.Length; j++)
+                {
+                    ISO9796Test.CheckFailedVerifyState("X931Signer", new X931Signer(new RsaEngine(), new Sha1Digest()),
+                        new X931Signer(new RsaEngine(), new Sha1Digest()), kp, lengths[i], lengths[j]);
+                }
+            }
         }
 
         private void ShouldPassSignatureTest1()

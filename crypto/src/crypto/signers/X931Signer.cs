@@ -131,6 +131,7 @@ namespace Org.BouncyCastle.Crypto.Signers
             }
             catch (Exception)
             {
+                Reset();
                 return false;
             }
 
@@ -150,6 +151,7 @@ namespace Org.BouncyCastle.Crypto.Signers
                 }
                 else
                 {
+                    Reset();
                     return false;
                 }
             }
