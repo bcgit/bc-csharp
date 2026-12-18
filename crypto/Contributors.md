@@ -118,3 +118,4 @@ The following people and organisations donated financially to help with the rele
 - **danielbarsh** <https://github.com/danielbarsh> – Fixed GOST 2012 SubjectPublicKeyInfo algorithm OID for legacy CryptoPro parameter sets.
 - **Alexandre Laroche** <https://github.com/AlexLaroche> – ChaCha7539Engine: allow block counter 0xFFFFFFFF and refuse every block after it. X25519, X448: leave the output buffer unchanged when the agreement fails. CCM, KCCM, EAX, OCB: refuse a second encryption without a new Init. GCM, ChaCha20-Poly1305, EAX, OCB, Sparkle, Grain-128AEAD: don't return the expected tag from GetMac() after a failed decryption.
 - **Zach Sylvester** <https://github.com/zjs81> – Reported missing SecureRandom overrides for Random methods added in .NET 6. Bounded cache of validated RSA moduli.
+- **verifyhash** <https://github.com/verifyhash> – Reduced the ARIA diffusion layer to 48 XORs.
