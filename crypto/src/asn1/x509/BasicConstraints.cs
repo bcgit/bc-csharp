@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Org.BouncyCastle.Math;
 
@@ -61,25 +61,56 @@ namespace Org.BouncyCastle.Asn1.X509
 
             if (pos != count)
                 throw new ArgumentException("Unexpected elements in sequence", nameof(seq));
+
+            if (m_pathLenConstraint != null && m_pathLenConstraint.IsNegative)
+                throw new ArgumentException("pathLenConstraint cannot be negative", nameof(seq));
         }
 
         /// <summary>Create a new <see cref="BasicConstraints"/>.</summary>
-        /// <param name="cA">true if c a, false otherwise.</param>
+        /// <param name="cA">
+        /// A boolean indicating whether the certified public key may be used to verify certificate signatures.
+        /// </param>
         public BasicConstraints(bool cA)
         {
-            m_cA = cA ? DerBoolean.True : DerBoolean.False;
+            m_cA = DerBoolean.GetInstance(cA);
             m_pathLenConstraint = null;
         }
 
-        /**
-         * create a cA=true object for the given path length constraint.
-         *
-         * @param pathLenConstraint
-         */
+        /// <summary>
+        /// Create a new <see cref="BasicConstraints"/> with cA <c>true</c> and the given path length constraint.
+        /// </summary>
+        /// <param name="pathLenConstraint">
+        /// The maximum number of non-self-issued intermediate certificates that may follow this certificate in a valid
+        /// certification path.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="pathLenConstraint"/> is negative.</exception>
         public BasicConstraints(int pathLenConstraint)
         {
+            if (pathLenConstraint < 0)
+                throw new ArgumentOutOfRangeException(nameof(pathLenConstraint), "cannot be negative");
+
             m_cA = DerBoolean.True;
             m_pathLenConstraint = DerInteger.ValueOf(pathLenConstraint);
+        }
+
+        /// <summary>Create a new <see cref="BasicConstraints"/> from its fields.</summary>
+        /// <param name="cA">
+        /// Whether the certified public key may be used to verify certificate signatures, or null for the default value
+        /// of FALSE.
+        /// </param>
+        /// <param name="pathLenConstraint">
+        /// The maximum number of non-self-issued intermediate certificates that may follow this certificate in a valid
+        /// certification path, which may be of any size, or null for no limit. Only meaningful if
+        /// <paramref name="cA"/> is TRUE.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="pathLenConstraint"/> is negative.</exception>
+        public BasicConstraints(DerBoolean cA, DerInteger pathLenConstraint)
+        {
+            if (pathLenConstraint != null && pathLenConstraint.IsNegative)
+                throw new ArgumentOutOfRangeException(nameof(pathLenConstraint), "cannot be negative");
+
+            m_cA = cA ?? DerBoolean.False;
+            m_pathLenConstraint = pathLenConstraint;
         }
 
         /// <summary>Determine whether the subject is a CA.</summary>
@@ -92,15 +123,14 @@ namespace Org.BouncyCastle.Asn1.X509
         /// <summary>Gets the path len constraint integer.</summary>
         public DerInteger PathLenConstraintInteger => m_pathLenConstraint;
 
-        /**
-         * Produce an object suitable for an Asn1OutputStream.
-         * <pre>
-         * BasicConstraints := Sequence {
-         *    cA                  Boolean DEFAULT FALSE,
-         *    pathLenConstraint   Integer (0..MAX) OPTIONAL
-         * }
-         * </pre>
-         */
+        /// <remarks>
+        /// <code>
+        /// BasicConstraints ::= SEQUENCE {
+        ///     cA                  BOOLEAN DEFAULT FALSE,
+        ///     pathLenConstraint   INTEGER (0..MAX) OPTIONAL
+        /// }
+        /// </code>
+        /// </remarks>
         public override Asn1Object ToAsn1Object()
         {
             Asn1EncodableVector v = new Asn1EncodableVector(2);
