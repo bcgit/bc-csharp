@@ -43,6 +43,18 @@ namespace Org.BouncyCastle.Crypto.Tests
                 + "6116",
                 "1ae10b594f09e26a7e902ecbd0600691",
             },
+            // The Poly1305 tag needs a longer final carry chain in a 26-bit representation (from BoringSSL, commit
+            // 18d1ab4f10ed, "Add a missing carry to the generic poly1305 implementation")
+            new string[]
+            {
+                "Test Case 2",
+                "0000000000000000000000000000000000000000000000000000000000000000",
+                "03052a6a2cb1347e6872c8b9481459fd",
+                "",
+                "000000000000000000000000",
+                "9c02cdd479e00c04f0c85fc53b3951f0",
+                "bdd219c0a08ded1aa836efcc8b770dc7",
+            },
         };
 
         private readonly SecureRandom Random = new SecureRandom();
