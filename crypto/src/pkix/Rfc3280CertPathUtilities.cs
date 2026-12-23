@@ -1655,23 +1655,10 @@ namespace Org.BouncyCastle.Pkix
         {
             Debug.Assert(caBasicConstraints != null && caBasicConstraints.IsCA());
 
-            var cert = certPath.Certificates[index];
-
             //
             // (m)
             //
-            var pathLenConstraint = caBasicConstraints.PathLenConstraintInteger;
-            if (pathLenConstraint != null)
-            {
-                if (pathLenConstraint.IsNegative)
-                    throw new PkixCertPathValidatorException(
-                        "Basic constraints violated: invalid path length constraint");
-
-                if (pathLenConstraint.TryGetIntValueExact(out int newPathLength) && newPathLength < maxPathLength)
-                    return newPathLength;
-            }
-
-            return maxPathLength;
+            return System.Math.Min(maxPathLength, ExtensionUtilities.GetPathLenConstraint(caBasicConstraints));
         }
 
         /// <exception cref="PkixCertPathValidatorException"/>

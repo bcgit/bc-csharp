@@ -290,19 +290,9 @@ namespace Org.BouncyCastle.X509
         /// <summary>Return the maximum path length from the basic constraints extension.</summary>
         /// <returns>
         /// -1 if the certificate is not a CA certificate, <see cref="int.MaxValue"/> if it is a CA certificate with no
-        /// path length limit, otherwise the limit.
+        /// path length limit (or a limit too large for an int), otherwise the limit.
         /// </returns>
-        public virtual int GetBasicConstraints()
-        {
-            if (basicConstraints == null || !basicConstraints.IsCA())
-                return -1;
-
-            var pathLenConstraint = basicConstraints.PathLenConstraintInteger;
-            if (pathLenConstraint == null)
-                return int.MaxValue;
-
-            return pathLenConstraint.IntPositiveValueExact;
-        }
+        public virtual int GetBasicConstraints() => ExtensionUtilities.GetPathLenConstraint(basicConstraints);
 
         /// <summary>Return the issuer alternative names extension, or null if not present.</summary>
         public virtual GeneralNames GetIssuerAlternativeNameExtension() =>
