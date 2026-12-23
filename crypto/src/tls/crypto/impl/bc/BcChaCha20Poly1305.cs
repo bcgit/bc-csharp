@@ -147,7 +147,7 @@ namespace Org.BouncyCastle.Tls.Crypto.Impl.BC
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             Span<byte> firstBlock = stackalloc byte[64];
             m_cipher.ProcessBytes(firstBlock, firstBlock);
-            m_mac.Init(new KeyParameter(firstBlock[..32]));
+            m_mac.Init(firstBlock[..32]);
             firstBlock.Fill(0x00);
 #else
             byte[] firstBlock = new byte[64];

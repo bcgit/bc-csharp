@@ -24,6 +24,7 @@ namespace Org.BouncyCastle.Crypto.Macs
     /// by Andrew M (@floodyberry).
     /// </remarks>
     /// <seealso cref="Poly1305KeyGenerator"/>
+    // TODO[api] Make sealed
     public class Poly1305
         : IMac
     {

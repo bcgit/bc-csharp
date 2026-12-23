@@ -864,7 +864,17 @@ namespace Org.BouncyCastle.Crypto.Modes
             try
             {
                 m_chacha20.ProcessBytes(firstBlock, firstBlock);
-                m_poly1305.Init(new KeyParameter(firstBlock[..32]));
+
+                // Avoids a KeyParameter, with its heap copy of the one-time key, for every message. The type test is
+                // exact because Poly1305 is not sealed: a subclass must still see Init(ICipherParameters).
+                if (m_poly1305.GetType() == typeof(Poly1305))
+                {
+                    ((Poly1305)m_poly1305).Init(firstBlock[..32]);
+                }
+                else
+                {
+                    m_poly1305.Init(new KeyParameter(firstBlock[..32]));
+                }
             }
             finally
             {
