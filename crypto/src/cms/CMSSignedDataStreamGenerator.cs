@@ -9,6 +9,8 @@ using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.IO;
+using Org.BouncyCastle.Crypto.Operators;
+using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.Collections;
 using Org.BouncyCastle.Utilities.IO;
@@ -18,10 +20,11 @@ namespace Org.BouncyCastle.Cms
 {
     /// <summary>
     /// Streaming generator for CMS SignedData (PKCS#7 signed-data) messages. Configure signers with
-    /// <see cref="AddSigner(AsymmetricKeyParameter, X509Certificate, string)"/> (and overloads), add
-    /// certificates and CRLs via the base <see cref="CmsSignedGenerator"/> methods, then call
-    /// <see cref="Open(Stream)"/> to obtain a <see cref="Stream"/> to which the content being signed is written.
-    /// Closing that stream finalizes the CMS structure.
+    /// <see cref="AddSigner(AsymmetricKeyParameter, X509Certificate, string)"/> (and overloads) or
+    /// <see cref="AddSignerInfoGenerator(SignerInfoGenerator)"/>, add certificates and CRLs via the base
+    /// <see cref="CmsSignedGenerator"/> methods, then call <see cref="Open(Stream)"/> to obtain a
+    /// <see cref="Stream"/> to which the content being signed is written. Closing that stream finalizes the CMS
+    /// structure.
     /// </summary>
     /// <remarks>
     /// The returned stream must be closed (disposed) to finalize the CMS structure, i.e. to write the
@@ -47,6 +50,7 @@ namespace Org.BouncyCastle.Cms
             new Dictionary<DerObjectIdentifier, IDigest>();
         private bool _messageDigestsLocked;
         private int _bufferSize;
+        private int m_addedSignerInfoGenerators;
 
         private class SignerInfoGeneratorImpl
         {
@@ -59,6 +63,8 @@ namespace Org.BouncyCastle.Cms
             private readonly CmsAttributeTableGenerator m_unsAttrGen;
             private readonly string m_encName;
             private readonly ISigner m_signer;
+            private readonly ISignatureFactory m_signatureFactory;
+            private IStreamCalculator<IBlockResult> m_signatureCalculator;
 
             internal SignerInfoGeneratorImpl(
                 CmsSignedDataStreamGenerator outer,
@@ -122,12 +128,72 @@ namespace Org.BouncyCastle.Cms
                 m_signer = signer;
             }
 
+            internal SignerInfoGeneratorImpl(CmsSignedDataStreamGenerator outer,
+                SignerInfoGenerator signerInfoGenerator)
+            {
+                m_outer = outer;
+                m_signerID = signerInfoGenerator.SignerID;
+                m_sAttrGen = signerInfoGenerator.SignedAttributeTableGenerator;
+                m_unsAttrGen = signerInfoGenerator.UnsignedAttributeTableGenerator;
+                m_signatureFactory = signerInfoGenerator.SignatureFactory;
+
+                var sigAlgID = (AlgorithmIdentifier)m_signatureFactory.AlgorithmDetails;
+                m_sigAlgOid = sigAlgID.Algorithm;
+
+                if (EdECObjectIdentifiers.id_Ed25519.Equals(m_sigAlgOid))
+                {
+                    if (sigAlgID.Parameters != null)
+                        throw new CmsException("Ed25519 signature cannot specify algorithm parameters");
+
+                    m_digAlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha512);
+                }
+                else if (MLDsaParameters.ByOid.TryGetValue(m_sigAlgOid, out MLDsaParameters mlDsaParameters))
+                {
+                    if (mlDsaParameters.IsPreHash)
+                        throw new CmsException($"{mlDsaParameters} prehash signature is not supported");
+
+                    if (sigAlgID.Parameters != null)
+                        throw new CmsException($"{mlDsaParameters} signature cannot specify algorithm parameters");
+
+                    m_digAlgID = new AlgorithmIdentifier(NistObjectIdentifiers.IdSha512);
+                }
+                else if (SlhDsaParameters.ByOid.TryGetValue(m_sigAlgOid, out SlhDsaParameters slhDsaParameters))
+                {
+                    if (slhDsaParameters.IsPreHash)
+                        throw new CmsException($"{slhDsaParameters} prehash signature is not supported");
+
+                    if (sigAlgID.Parameters != null)
+                        throw new CmsException($"{slhDsaParameters} signature cannot specify algorithm parameters");
+
+                    m_digAlgID = new AlgorithmIdentifier(CmsSignedHelper.GetSlhDsaDigestOid(m_sigAlgOid));
+                }
+                else
+                {
+                    m_digAlgID = outer.DigestAlgorithmFinder.Find(sigAlgID);
+                }
+
+                m_encName = null;
+                m_signer = null;
+            }
+
             internal AlgorithmIdentifier DigestAlgorithm => m_digAlgID;
 
             internal int GeneratedVersion => m_signerID.IsTagged ? 3 : 1;
 
+            internal Stream GetDirectSignatureStream()
+            {
+                if (m_signatureFactory == null || m_sAttrGen != null)
+                    return null;
+
+                m_signatureCalculator = m_signatureFactory.CreateCalculator();
+                return m_signatureCalculator.Stream;
+            }
+
             internal SignerInfo Generate(DerObjectIdentifier contentType, byte[] calculatedDigest)
             {
+                if (m_signatureFactory != null)
+                    return GenerateWithSignatureFactory(contentType, calculatedDigest);
+
                 AlgorithmIdentifier digAlgID = m_digAlgID;
                 DerObjectIdentifier digAlgOid = digAlgID.Algorithm;
 
@@ -215,6 +281,66 @@ namespace Org.BouncyCastle.Cms
                 {
                     throw new CmsStreamException("error creating signature.", e);
                 }
+            }
+
+            private SignerInfo GenerateWithSignatureFactory(DerObjectIdentifier contentType, byte[] calculatedDigest)
+            {
+                AlgorithmIdentifier digAlgID = m_digAlgID;
+                string digestName = CmsSignedHelper.GetDigestAlgName(digAlgID.Algorithm);
+                string signatureName = digestName + "with" + CmsSignedHelper.GetEncryptionAlgName(m_sigAlgOid);
+
+                AlgorithmIdentifier sigAlgID;
+                if (EdECObjectIdentifiers.id_Ed25519.Equals(m_sigAlgOid) ||
+                    MLDsaParameters.ByOid.ContainsKey(m_sigAlgOid) ||
+                    SlhDsaParameters.ByOid.ContainsKey(m_sigAlgOid))
+                {
+                    sigAlgID = (AlgorithmIdentifier)m_signatureFactory.AlgorithmDetails;
+                }
+                else
+                {
+                    // TODO[RSAPSS] Need the ability to specify non-default parameters
+                    Asn1Encodable sigAlgParams = SignerUtilities.GetDefaultX509Parameters(signatureName);
+                    sigAlgID = CmsSignedHelper.GetSigAlgID(m_sigAlgOid, sigAlgParams);
+                }
+
+                Asn1Set signedAttrs = null;
+                IStreamCalculator<IBlockResult> calculator =
+                    m_signatureCalculator ?? m_signatureFactory.CreateCalculator();
+
+                if (m_sAttrGen != null)
+                {
+                    var parameters = m_outer.GetBaseParameters(contentType, digAlgID, sigAlgID, calculatedDigest);
+                    Asn1.Cms.AttributeTable signed = m_sAttrGen.GetAttributes(
+                        CollectionUtilities.ReadOnly(parameters));
+
+                    if (contentType == null)
+                    {
+                        signed = signed?.Remove(CmsAttributes.ContentType);
+                    }
+
+                    signedAttrs = m_outer.GetAttributeSet(signed);
+                    using (Stream sigStr = calculator.Stream)
+                    {
+                        signedAttrs.EncodeTo(sigStr, Asn1Encodable.Der);
+                    }
+                }
+
+                byte[] sigBytes = calculator.GetResult().Collect();
+
+                Asn1Set unsignedAttrs = null;
+                if (m_unsAttrGen != null)
+                {
+                    var parameters = m_outer.GetBaseParameters(contentType, digAlgID, sigAlgID, calculatedDigest);
+                    parameters[CmsAttributeTableParameter.Signature] = sigBytes.Clone();
+
+                    Asn1.Cms.AttributeTable unsigned = m_unsAttrGen.GetAttributes(
+                        CollectionUtilities.ReadOnly(parameters));
+
+                    unsignedAttrs = m_outer.GetAttributeSet(unsigned);
+                }
+
+                return new SignerInfo(m_signerID, digAlgID, signedAttrs, sigAlgID, new DerOctetString(sigBytes),
+                    unsignedAttrs);
             }
         }
 
@@ -526,6 +652,15 @@ namespace Org.BouncyCastle.Cms
             if (dataOutputStream != null && !dataOutputStream.CanWrite)
                 throw new ArgumentException("Expected writeable stream", nameof(dataOutputStream));
 
+            while (m_addedSignerInfoGenerators < m_signerInfoGenerators.Count)
+            {
+                SignerInfoGenerator signerInfoGenerator = m_signerInfoGenerators[m_addedSignerInfoGenerators];
+                SignerInfoGeneratorImpl signerInfoGen = new SignerInfoGeneratorImpl(this, signerInfoGenerator);
+                ConfigureDigest(signerInfoGen.DigestAlgorithm.Algorithm);
+                m_signerInfoGens.Add(signerInfoGen);
+                ++m_addedSignerInfoGenerators;
+            }
+
             _messageDigestsLocked = true;
 
             // ContentInfo
@@ -553,6 +688,11 @@ namespace Org.BouncyCastle.Cms
 
             // Also send the data to 'dataOutputStream' if necessary
             Stream teeStream = GetSafeTeeOutputStream(dataOutputStream, ecStream);
+
+            foreach (SignerInfoGeneratorImpl signerInfoGen in m_signerInfoGens)
+            {
+                teeStream = GetSafeTeeOutputStream(teeStream, signerInfoGen.GetDirectSignatureStream());
+            }
 
             // Let all the digests see the data as it is written
             Stream digStream = AttachDigestsToOutputStream(m_messageDigests.Values, teeStream);

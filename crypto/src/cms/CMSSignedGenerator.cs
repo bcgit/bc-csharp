@@ -130,6 +130,7 @@ namespace Org.BouncyCastle.Cms
         internal List<Asn1Encodable> _certs = new List<Asn1Encodable>();
         internal List<Asn1Encodable> _crls = new List<Asn1Encodable>();
         internal List<SignerInformation> _signers = new List<SignerInformation>();
+        internal readonly List<SignerInfoGenerator> m_signerInfoGenerators = new List<SignerInfoGenerator>();
         internal Dictionary<DerObjectIdentifier, byte[]> m_digests = new Dictionary<DerObjectIdentifier, byte[]>();
         internal IDigestAlgorithmFinder m_digestAlgorithmFinder = DefaultDigestAlgorithmFinder.Instance;
         internal bool _useDerForCerts = false;
@@ -264,6 +265,16 @@ namespace Org.BouncyCastle.Cms
                 _signers.Add(o);
                 AddSignerCallback(o);
             }
+        }
+
+        /// <summary>Adds a signer using a pre-configured <see cref="SignerInfoGenerator"/>.</summary>
+        /// <param name="signerInfoGenerator">The signer configuration to add.</param>
+        public void AddSignerInfoGenerator(SignerInfoGenerator signerInfoGenerator)
+        {
+            if (signerInfoGenerator == null)
+                throw new ArgumentNullException(nameof(signerInfoGenerator));
+
+            m_signerInfoGenerators.Add(signerInfoGenerator);
         }
 
         /// <summary>Gets or sets the finder used to determine digest algorithm identifiers.</summary>
