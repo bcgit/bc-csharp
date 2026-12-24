@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 
 using Org.BouncyCastle.Utilities;
@@ -180,23 +180,13 @@ namespace Org.BouncyCastle.Asn1
             return Arrays.GetHashCode(m_contents);
         }
 
-        /**
-         * return true if the passed in String can be represented without
-         * loss as an IA5String, false otherwise.
-         *
-         * @param str the string to check.
-         * @return true if character set in IA5String set, false otherwise.
-         */
-        public static bool IsIA5String(string str)
-        {
-            foreach (char ch in str)
-            {
-                if (ch > 0x007f)
-                    return false;
-            }
-
-            return true;
-        }
+        /// <summary>
+        /// Return <c>true</c> if the passed in string can be represented without loss as an IA5String, <c>false</c>
+        /// otherwise.
+        /// </summary>
+        /// <param name="str">The string to check.</param>
+        /// <returns><c>true</c> if character set in IA5String set, <c>false</c> false otherwise.</returns>
+        public static bool IsIA5String(string str) => Strings.IsValidAscii(str);
 
         internal static DerIA5String CreatePrimitive(byte[] contents)
         {

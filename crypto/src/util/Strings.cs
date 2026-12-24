@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Text;
 
@@ -33,6 +33,21 @@ namespace Org.BouncyCastle.Utilities
                     return true;
             }
             return false;
+        }
+
+        internal static bool IsValidAscii(string s)
+        {
+#if NET8_0_OR_GREATER
+            return Ascii.IsValid(s);
+#else
+            foreach (char c in s)
+            {
+                if (c > 127)
+                    return false;
+            }
+
+            return true;
+#endif
         }
 
         /// <summary>
