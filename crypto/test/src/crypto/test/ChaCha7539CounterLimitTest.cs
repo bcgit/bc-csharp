@@ -147,6 +147,54 @@ namespace Org.BouncyCastle.Crypto.Tests
             Assert.Throws<InvalidOperationException>(() => engine.ProcessBytes(new byte[65], output));
             Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(65), output));
         }
+
+        [Test]
+        public void LastEightCounterBlocksAreUsableSpan()
+        {
+            var engine = CreateEngine(0xFFFFFFF8U);
+            byte[] output = new byte[512];
+            engine.ProcessBytes(new byte[512], output);
+
+            // Whichever SIMD width processed the blocks, the result matches the byte-array path, and the
+            // last two blocks are the known keystream.
+            Assert.AreEqual(Hex.ToHexString(ProcessBytes(CreateEngine(0xFFFFFFF8U), 512)),
+                Hex.ToHexString(output));
+            Assert.AreEqual(KeystreamFFFFFFFE + KeystreamFFFFFFFF, Hex.ToHexString(output, 384, 128));
+
+            // The counter has wrapped to 0: a further block would repeat the keystream of counter 0.
+            Assert.Throws<InvalidOperationException>(() => ProcessBytes(engine, 1));
+        }
+
+        [Test]
+        public void BlocksPastTheLastAreRefusedSpan()
+        {
+            var engine = CreateEngine(0xFFFFFFFBU);
+            byte[] output = CreateSentinelBuffer(512);
+            Assert.Throws<InvalidOperationException>(() => engine.ProcessBytes(new byte[512], output));
+            Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(512), output));
+
+            // Nothing was consumed, so the five remaining blocks are still available.
+            Assert.AreEqual(KeystreamFFFFFFFE + KeystreamFFFFFFFF,
+                Hex.ToHexString(ProcessBytes(engine, 320), 192, 128));
+        }
+
+        [Test]
+        public void BlockPastTheLastIsRefusedBeforeAnyOutputSpanMidBlock()
+        {
+            var engine = CreateEngine(0xFFFFFFFEU);
+            byte[] head = ProcessBytes(engine, 10);
+
+            // 54 bytes of the first block and the whole last block (118 bytes) are left.
+            byte[] output = CreateSentinelBuffer(200);
+            Assert.Throws<InvalidOperationException>(() => engine.ProcessBytes(new byte[200], output));
+            Assert.IsTrue(Arrays.AreEqual(CreateSentinelBuffer(200), output));
+
+            output = new byte[118];
+            engine.ProcessBytes(new byte[118], output);
+            Assert.AreEqual(KeystreamFFFFFFFE + KeystreamFFFFFFFF,
+                Hex.ToHexString(Arrays.Concatenate(head, output)));
+            Assert.Throws<InvalidOperationException>(() => ProcessBytes(engine, 1));
+        }
 #endif
 
         [Test]
