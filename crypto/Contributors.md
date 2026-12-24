@@ -120,3 +120,4 @@ The following people and organisations donated financially to help with the rele
 - **Zach Sylvester** <https://github.com/zjs81> – Reported missing SecureRandom overrides for Random methods added in .NET 6. Bounded cache of validated RSA moduli.
 - **verifyhash** <https://github.com/verifyhash> – Reduced the ARIA diffusion layer to 48 XORs.
 - **Tom Deseyn** <https://github.com/tmds> – Initial implementation of SSE2 core for Poly1305.
+- **hidingmyname** <https://github.com/hidingmyname> – Misc. method documentation fixes.
