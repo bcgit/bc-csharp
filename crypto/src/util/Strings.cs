@@ -7,11 +7,18 @@ namespace Org.BouncyCastle.Utilities
     /// <summary> General string utilities.</summary>
     public static class Strings
     {
-        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false,
-            throwOnInvalidBytes: true);
+        private static readonly Encoding StrictAscii = Encoding.GetEncoding(Encoding.ASCII.CodePage,
+            EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        private static readonly Encoding StrictUtf8 = Encoding.GetEncoding(Encoding.UTF8.CodePage,
+            EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
         /// <summary>
-        /// Use instead of <see cref="System.Text.Encoding.UTF8"/> to enable validation.
+        /// Use instead of <see cref="Encoding.ASCII"/> to enable validation.
+        /// </summary>
+        public static Encoding ASCII => StrictAscii;
+
+        /// <summary>
+        /// Use instead of <see cref="Encoding.UTF8"/> to enable validation.
         /// </summary>
         public static Encoding UTF8 => StrictUtf8;
 
