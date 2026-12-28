@@ -8,6 +8,7 @@ using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Asn1.Nist;
 using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Operators;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.Utilities.Encoders;
@@ -348,6 +349,56 @@ namespace Org.BouncyCastle.Cms.Tests
             Assert.AreEqual(2, col.Count);
             Assert.IsTrue(col.Contains(SignCrl));
             Assert.IsTrue(col.Contains(OrigCrl));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestSignerInfoGenerator(bool directSignature)
+        {
+            byte[] testBytes = Encoding.ASCII.GetBytes(TestMessage);
+            MemoryStream bOut = new MemoryStream();
+
+            CmsSignedDataStreamGenerator gen = new CmsSignedDataStreamGenerator();
+            SignerInfoGenerator signerInfoGenerator = new SignerInfoGeneratorBuilder()
+                .SetDirectSignature(directSignature)
+                .Build(new Asn1SignatureFactory("SHA256withRSA", OrigKP.Private), OrigCert);
+            CmsSignedGenerator signedGenerator = gen;
+            signedGenerator.AddSignerInfoGenerator(signerInfoGenerator);
+            gen.AddCertificate(OrigCert);
+
+            using (var sigOut = gen.Open(bOut))
+            {
+                sigOut.Write(testBytes, 0, testBytes.Length);
+            }
+
+            byte[] signedDataBytes = bOut.ToArray();
+            CmsSignedDataParser parser = new CmsSignedDataParser(
+                new CmsTypedStream(new MemoryStream(testBytes, false)), signedDataBytes);
+            parser.GetSignedContent().Drain();
+
+            byte[] hash = directSignature ? null : DigestUtilities.CalculateDigest("SHA256", testBytes);
+            VerifySignatures(parser, hash);
+        }
+
+        [Test]
+        public void TestSignerInfoGeneratorWithCmsSignedDataGenerator()
+        {
+            byte[] testBytes = Encoding.ASCII.GetBytes(TestMessage);
+
+            CmsSignedDataGenerator gen = new CmsSignedDataGenerator();
+            CmsSignedGenerator signedGenerator = gen;
+            signedGenerator.AddSignerInfoGenerator(new SignerInfoGeneratorBuilder().Build(
+                new Asn1SignatureFactory("SHA256withRSA", OrigKP.Private), OrigCert));
+            gen.AddCertificate(OrigCert);
+
+            CmsSignedData signedData = gen.Generate(new CmsProcessableByteArray(testBytes), encapsulate: true);
+            SignerInformationStore signers = signedData.GetSignerInfos();
+
+            Assert.AreEqual(1, signers.Count);
+            foreach (SignerInformation signer in signers.GetSigners())
+            {
+                Assert.IsTrue(signer.Verify(OrigCert));
+            }
         }
 
         [Test]
