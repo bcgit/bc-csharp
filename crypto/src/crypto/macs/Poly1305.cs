@@ -269,6 +269,13 @@ namespace Org.BouncyCastle.Crypto.Macs
                 pos += Poly1305_X86.ProcessBlocks(input[pos..], r0, r1, r2, r3, r4, ref h0, ref h1, ref h2, ref h3,
                     ref h4);
             }
+#if NET5_0_OR_GREATER
+            else if (Poly1305_Arm64.IsSupported && input.Length - pos >= Poly1305_Arm64.MinLength)
+            {
+                pos += Poly1305_Arm64.ProcessBlocks(input[pos..], r0, r1, r2, r3, r4, ref h0, ref h1, ref h2, ref h3,
+                    ref h4);
+            }
+#endif
 #endif
 
             int remaining;
